@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoShortlist — Institute Console</title>
+  <link rel="stylesheet" href="/assets/glass.css" />
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="glass sidebar">
+      <div class="brand">
+        <div class="brand-badge">AS</div>
+        <div>
+          <h1 id="instTitle">Institute</h1>
+          <p>Academy Console</p>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="instNav">
+        <button type="button" class="nav-item active" data-view="students">1. Students &amp; Sessions</button>
+        <button type="button" class="nav-item" data-view="onboard">2. Add Student</button>
+        <button type="button" class="nav-item" data-view="cvstudio">3. AI CV Studio</button>
+      </nav>
+
+      <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--glass-border);">
+        <button type="button" class="btn" onclick="AS.logout()">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <section class="grid-2">
+        <div class="glass panel">
+          <div class="muted">Student Slots Used</div>
+          <div id="slotText" style="font-size:24px;font-weight:700;margin-top:6px;">0 / 0</div>
+          <div class="meter-bar"><div class="meter-fill" id="slotBar" style="width:0%"></div></div>
+        </div>
+        <div class="glass panel">
+          <div class="muted">AI Token Usage</div>
+          <div id="tokenText" style="font-size:24px;font-weight:700;margin-top:6px;">0 / 0</div>
+          <div class="meter-bar"><div class="meter-fill" id="tokenBar" style="width:0%"></div></div>
+        </div>
+      </section>
+
+      <!-- View 1: Students -->
+      <div data-panel="students" class="view-panel" style="display:flex;flex-direction:column;gap:16px;">
+        <section class="glass panel">
+          <h2>Enrolled Students &amp; Batch Progress</h2>
+          <table>
+            <thead><tr><th>Student</th><th>Portals</th><th>Master CV Score</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody id="studentsBody"><tr><td colspan="5" class="muted">Loading students...</td></tr></tbody>
+          </table>
+        </section>
+      </div>
+
+      <!-- View 2: Add Student -->
+      <div data-panel="onboard" class="view-panel" style="display:none;flex-direction:column;gap:16px;">
+        <section class="glass panel">
+          <h2>Add New Student</h2>
+          <p class="muted" style="margin-bottom:14px;">Onboard a trainee within your institute slot quota.</p>
+          <form id="studentForm" novalidate>
+            <div class="field">
+              <label>Student Full Name</label>
+              <input id="sName" required placeholder="e.g. Aarav Sharma" />
+              <div class="field-error" id="err-sName"></div>
+            </div>
+            <div class="field">
+              <label>Student Email</label>
+              <input id="sEmail" type="email" required placeholder="aarav@academy.in" />
+              <div class="field-error" id="err-sEmail"></div>
+            </div>
+            <div class="field">
+              <label>Job Portals for Student</label>
+              <div class="chip-grid" id="sModulesGroup">
+                <label class="chip-check"><input type="checkbox" name="sModules" value="naukri" /> NaukriGhost</label>
+                <label class="chip-check"><input type="checkbox" name="sModules" value="indeed" /> IndeedGhost</label>
+                <label class="chip-check"><input type="checkbox" name="sModules" value="global" /> GlobalGhost</label>
+              </div>
+              <div class="field-error" id="err-sModules"></div>
+            </div>
+            <div class="field">
+              <label>Current City / Target Regions</label>
+              <div class="chip-grid" id="sCitiesGroup">
+                <label class="chip-check"><input type="checkbox" name="sCities" value="Bengaluru" checked /> Bengaluru</label>
+                <label class="chip-check"><input type="checkbox" name="sCities" value="Mumbai" /> Mumbai</label>
+                <label class="chip-check"><input type="checkbox" name="sCities" value="Pune" /> Pune</label>
+                <label class="chip-check"><input type="checkbox" name="sCities" value="Chennai" /> Chennai</label>
+                <label class="chip-check"><input type="checkbox" name="sCities" value="Hyderabad" /> Hyderabad</label>
+                <label class="chip-check"><input type="checkbox" name="sCities" value="Gurugram" /> Gurugram</label>
+                <label class="chip-check"><input type="checkbox" name="sCities" value="Noida" /> Noida</label>
+                <label class="chip-check"><input type="checkbox" name="sCities" value="Ahmedabad" /> Ahmedabad</label>
+                <label class="chip-check"><input type="checkbox" name="sCities" value="Kolkata" /> Kolkata</label>
+                <label class="chip-check"><input type="checkbox" name="sCities" value="Delhi / NCR" /> Delhi / NCR</label>
+                <label class="chip-check"><input type="checkbox" name="sCities" value="Remote" /> Remote</label>
+              </div>
+              <div class="field-error" id="err-sCities"></div>
+            </div>
+            <div class="field">
+              <label>Target Job Roles (comma-separated)</label>
+              <input id="sRoles" required placeholder="Node.js Developer, Full Stack" />
+              <div class="field-error" id="err-sRoles"></div>
+            </div>
+            <div class="field">
+              <label>Verified Skills (comma-separated)</label>
+              <input id="sKw" required placeholder="Node.js, React, PostgreSQL" />
+              <div class="field-error" id="err-sKw"></div>
+            </div>
+            <div class="field" id="naukriPassField">
+              <label>Naukri Password (encrypted in vault)</label>
+              <input id="sPass" type="password" placeholder="Required for NaukriGhost (min 6 chars)" />
+              <div class="field-error" id="err-sPass"></div>
+            </div>
+            <div class="field" id="indeedPassField">
+              <label>Indeed Password (encrypted in vault)</label>
+              <input id="sIndeedPass" type="password" placeholder="Required for IndeedGhost (min 6 chars)" />
+              <div class="field-error" id="err-sIndeedPass"></div>
+            </div>
+            <button type="submit" class="btn btn-accent" id="addStudentBtn">Add Student</button>
+          </form>
+        </section>
+      </div>
+
+      <!-- View 3: AI CV Studio -->
+      <div data-panel="cvstudio" class="view-panel" style="display:none;flex-direction:column;gap:16px;">
+        <section class="glass panel">
+          <h2>AI CV Studio (Groq Builder &amp; Role Ratings)</h2>
+          <p class="muted" style="margin-bottom:14px;">Select a student, upload their existing resume or paste a Groq profile description, rate it against their target job roles, and download the tailored Master CV PDF.</p>
+
+          <div class="field">
+            <label>Select Student</label>
+            <select id="cvStudentSelect"></select>
+          </div>
+
+          <div class="muted" id="cvTargetRolesLabel" style="margin-bottom:14px;">Target Job Roles: -</div>
+
+          <div class="glass panel" style="margin-bottom:16px;">
+            <div class="muted">Groq Master CV Rating</div>
+            <div id="instMasterScore" style="font-size:28px;font-weight:700;margin-top:6px;color:var(--emerald);">- / 100</div>
+            <div class="muted" id="instMasterHint" style="margin-top:4px;">Generated Master CV score</div>
+          </div>
+
+          <div id="instBreakdownBox" class="glass panel" style="display:none;margin-bottom:16px;"></div>
+
+          <div class="field">
+            <label>Upload Resume (Optional — PDF or DOCX)</label>
+            <input id="instCvFile" type="file" accept=".pdf,.docx,.txt" />
+          </div>
+          <div class="field">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <label style="margin:0;">Or Paste Resume / Groq Prompt (e.g. "Angular developer with RxJS &amp; REST API")</label>
+              <button type="button" class="btn btn-sm" id="instPasteBtn" title="Paste from clipboard" style="display:inline-flex;align-items:center;gap:5px;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
+                Paste
+              </button>
+            </div>
+            <textarea id="instCvText" rows="4" placeholder="Optional for Build Master CV — leave short or empty to generate directly from Target Roles &amp; Skills..."></textarea>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn btn-accent" id="instRecookBtn">Build Master CV (Groq)</button>
+            <a class="btn" id="instDownloadBtn" href="#" style="text-decoration:none;opacity:0.5;">Download Master CV (PDF)</a>
+            <button type="button" class="btn" id="instCopyCvBtn" title="Copy Master CV text" style="display:inline-flex;align-items:center;gap:6px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              Copy CV
+            </button>
+          </div>
+
+          <div id="instPreviewWrap" style="display:none;margin-top:18px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <strong>Formatted Master CV Preview</strong>
+              <span class="muted">Ready for PDF download &amp; job applications</span>
+            </div>
+            <iframe id="instCvPreview" title="Master CV Preview" style="width:100%;height:560px;border:1px solid var(--glass-border);border-radius:12px;background:#fff;"></iframe>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="/assets/app.js"></script>
+  <script>
+    document.getElementById('instNav').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-view]');
+      if (!btn) return;
+      document.querySelectorAll('#instNav .nav-item').forEach((n) => n.classList.remove('active'));
+      btn.classList.add('active');
+      const target = btn.dataset.view;
+      document.querySelectorAll('.view-panel').forEach((p) => {
+        p.style.display = p.dataset.panel === target ? 'flex' : 'none';
+      });
+    });
+
+    async function load() {
+      const data = await AS.api('/api/institute/overview');
+      const inst = data.institute;
+      document.getElementById('instTitle').textContent = inst.name;
+
+      document.getElementById('slotText').textContent = `${inst.candidates_created_count} / ${inst.max_candidates}`;
+      document.getElementById('slotBar').style.width = `${Math.min(100, (inst.candidates_created_count / inst.max_candidates) * 100)}%`;
+
+      document.getElementById('tokenText').textContent = `${inst.tokens_used} / ${inst.token_limit}`;
+      document.getElementById('tokenBar').style.width = `${Math.min(100, (inst.tokens_used / inst.token_limit) * 100)}%`;
+
+      const grantedMods = new Set(inst.granted_modules || []);
+      for (const mod of ['naukri', 'indeed', 'global']) {
+        const active = grantedMods.has(mod);
+        const cb = document.querySelector(`input[name="sModules"][value="${mod}"]`);
+        if (cb) {
+          cb.disabled = !active;
+          if (!active) cb.checked = false;
+        }
+      }
+
+      const addBtn = document.getElementById('addStudentBtn');
+      const quotaFull = inst.candidates_created_count >= inst.max_candidates;
+      addBtn.disabled = quotaFull;
+      addBtn.style.opacity = quotaFull ? '0.5' : '1';
+      addBtn.style.cursor = quotaFull ? 'not-allowed' : 'pointer';
+      addBtn.textContent = quotaFull
+        ? `Slot Limit Reached (${inst.candidates_created_count} / ${inst.max_candidates})`
+        : 'Add Student';
+
+      window.__students = data.students || [];
+      const cvSel = document.getElementById('cvStudentSelect');
+      const prevStud = cvSel.value;
+      cvSel.innerHTML = window.__students.length
+        ? window.__students.map((s) => `<option value="${AS.escapeHtml(s.id)}">${AS.escapeHtml(s.locked_full_name)} (${AS.escapeHtml((s.target_roles || []).join(', ') || 'No roles')})</option>`).join('')
+        : '<option value="">No students enrolled yet</option>';
+      if (prevStud) cvSel.value = prevStud;
+      syncSelectedStudentCv();
+
+      document.getElementById('studentsBody').innerHTML = window.__students.map((s) => `
+        <tr>
+          <td><strong>${AS.escapeHtml(s.locked_full_name)}</strong><div class="muted">${AS.escapeHtml(s.email || '-')}</div></td>
+          <td>${(s.granted_modules || []).map((m) => `<span class="badge badge-blue" style="margin-right:4px;">${AS.escapeHtml(m)}</span>`).join('') || '-'}</td>
+          <td>${s.master_cv_score != null ? `${s.master_cv_score} / 100` : '-'}</td>
+          <td><span class="badge ${s.status === 'ACTIVE' ? 'badge-green' : 'badge-amber'}">${AS.escapeHtml(s.status)}</span></td>
+          <td style="white-space:nowrap;">
+            <button class="btn btn-sm" onclick="seedSession('${AS.escapeHtml(s.id)}')">Seed Session</button>
+            ${s.master_cv_score != null ? `<a class="btn btn-sm" href="/api/cv/download/${AS.escapeHtml(s.id)}" style="text-decoration:none;">Download PDF</a>` : ''}
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="5" class="muted">No students yet. Click "2. Add Student" to enroll your first trainee.</td></tr>';
+    }
+
+    function syncSelectedStudentCv() {
+      const id = document.getElementById('cvStudentSelect').value;
+      const s = (window.__students || []).find((x) => x.id === id);
+      document.getElementById('cvTargetRolesLabel').textContent = s
+        ? `Target Job Roles: ${(s.target_roles || []).join(', ') || 'Not set'} | Approved Keywords: ${(s.approved_keywords || []).join(', ') || 'None'}`
+        : 'Target Job Roles: -';
+      document.getElementById('instMasterScore').textContent = s && s.master_cv_score != null ? `${s.master_cv_score} / 100` : '- / 100';
+      document.getElementById('instMasterHint').textContent = s && s.master_cv_score != null
+        ? 'Score of Formatted Master CV Preview below'
+        : 'Click Build Master CV (Groq) to generate';
+      if (s) {
+        const savedText = localStorage.getItem(`cvText_${s.id}`) || '';
+        if (!document.getElementById('instCvText').value) {
+          document.getElementById('instCvText').value = savedText;
+        }
+      }
+
+      const dlBtn = document.getElementById('instDownloadBtn');
+      const previewWrap = document.getElementById('instPreviewWrap');
+      const previewFrame = document.getElementById('instCvPreview');
+      if (s && s.master_cv_score != null) {
+        dlBtn.href = `/api/cv/download/${encodeURIComponent(s.id)}`;
+        dlBtn.style.opacity = '1';
+        dlBtn.dataset.ready = 'true';
+        if (s.base_cv_html) {
+          previewWrap.style.display = 'block';
+          previewFrame.srcdoc = s.base_cv_html;
+        }
+      } else {
+        dlBtn.href = '#';
+        dlBtn.style.opacity = '0.5';
+        dlBtn.dataset.ready = 'false';
+        previewWrap.style.display = 'none';
+      }
+    }
+
+    document.getElementById('instDownloadBtn').addEventListener('click', (e) => {
+      if (e.currentTarget.dataset.ready !== 'true') {
+        e.preventDefault();
+        AS.showToast('Build Master CV (Groq) first before downloading');
+      }
+    });
+
+    document.getElementById('cvStudentSelect').addEventListener('change', syncSelectedStudentCv);
+
+    function renderBreakdown(elId, bd) {
+      const box = document.getElementById(elId);
+      if (!bd) { box.style.display = 'none'; return; }
+      box.style.display = 'block';
+      box.innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;gap:16px;margin-bottom:10px;">
+          <span><strong>ATS Readability:</strong> ${bd.atsReadability ?? '-'}/100</span>
+          <span><strong>Role Keyword Match:</strong> ${bd.keywordAlignment ?? '-'}/100</span>
+          <span><strong>Impact Metrics:</strong> ${bd.impactMetrics ?? '-'}/100</span>
+        </div>
+        ${(bd.missingKeywords || []).length ? `<div class="muted" style="margin-bottom:6px;"><strong>Missing Keywords:</strong> ${AS.escapeHtml(bd.missingKeywords.join(', '))}</div>` : ''}
+        ${(bd.suggestions || []).length ? `<div class="muted"><strong>Suggestions:</strong> ${AS.escapeHtml(bd.suggestions.join(' • '))}</div>` : ''}
+      `;
+    }
+
+    document.getElementById('instPasteBtn').addEventListener('click', async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (!text) return AS.showToast('Clipboard is empty');
+        document.getElementById('instCvText').value = text;
+        AS.showToast('Pasted from clipboard');
+      } catch {
+        AS.showToast('Clipboard permission denied — press Cmd+V inside the box');
+      }
+    });
+
+    document.getElementById('instCopyCvBtn').addEventListener('click', async () => {
+      const frame = document.getElementById('instCvPreview');
+      const text = frame?.contentDocument?.body?.innerText?.trim() || '';
+      if (!text) return AS.showToast('Build Master CV (Groq) first before copying');
+      try {
+        await navigator.clipboard.writeText(text);
+        AS.showToast('Master CV copied to clipboard!');
+      } catch {
+        AS.showToast('Unable to access clipboard');
+      }
+    });
+
+    document.getElementById('instRecookBtn').addEventListener('click', async () => {
+      const candidateId = document.getElementById('cvStudentSelect').value;
+      if (!candidateId) return AS.showToast('Select a student first');
+      const fileInput = document.getElementById('instCvFile');
+      const sourceCvText = document.getElementById('instCvText').value.trim();
+      if (sourceCvText) localStorage.setItem(`cvText_${candidateId}`, sourceCvText);
+      try {
+        let res;
+        if (fileInput.files && fileInput.files[0]) {
+          const form = new FormData();
+          form.append('candidateId', candidateId);
+          form.append('cvFile', fileInput.files[0]);
+          if (sourceCvText) form.append('sourceCvText', sourceCvText);
+          res = await AS.api('/api/cv/recook', { method: 'POST', body: form });
+        } else {
+          res = await AS.api('/api/cv/recook', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ candidateId, sourceCvText }),
+          });
+        }
+        if (res.masterHtml) {
+          document.getElementById('instPreviewWrap').style.display = 'block';
+          document.getElementById('instCvPreview').srcdoc = res.masterHtml;
+        }
+        if (res.breakdown) renderBreakdown('instBreakdownBox', res.breakdown);
+        AS.showToast(`Master CV Built (${res.masterCvScore}/100)`);
+        load();
+      } catch (err) {
+        AS.showToast(err.message);
+      }
+    });
+
+    async function seedSession(id) {
+      await AS.api(`/api/institute/students/${id}/seed-session`, { method: 'POST' });
+      AS.showToast('Session seeding queued');
+    }
+
+    function setFieldErr(fieldId, errId, msg) {
+      const errEl = document.getElementById(errId);
+      const inputEl = fieldId ? document.getElementById(fieldId) : null;
+      if (msg) {
+        errEl.textContent = msg;
+        errEl.style.display = 'block';
+        if (inputEl) inputEl.classList.add('input-invalid');
+        return false;
+      }
+      errEl.textContent = '';
+      errEl.style.display = 'none';
+      if (inputEl) inputEl.classList.remove('input-invalid');
+      return true;
+    }
+
+    function syncPortalPasswordFields() {
+      const checked = new Set(Array.from(document.querySelectorAll('input[name="sModules"]:checked')).map((el) => el.value));
+      document.getElementById('naukriPassField').style.display = checked.has('naukri') ? 'block' : 'none';
+      document.getElementById('indeedPassField').style.display = checked.has('indeed') ? 'block' : 'none';
+    }
+    document.getElementById('sModulesGroup').addEventListener('change', syncPortalPasswordFields);
+    syncPortalPasswordFields();
+
+    document.getElementById('studentForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const fullName = document.getElementById('sName').value.trim();
+      const email = document.getElementById('sEmail').value.trim().toLowerCase();
+      const roles = document.getElementById('sRoles').value.split(',').map((s) => s.trim()).filter((s) => s.length >= 2);
+      const skills = document.getElementById('sKw').value.split(',').map((s) => s.trim()).filter(Boolean);
+      const naukriPass = document.getElementById('sPass').value;
+      const indeedPass = document.getElementById('sIndeedPass').value;
+      const selectedCities = Array.from(document.querySelectorAll('input[name="sCities"]:checked')).map((el) => el.value);
+      const selectedModules = Array.from(document.querySelectorAll('input[name="sModules"]:checked')).map((el) => el.value);
+
+      const v1 = setFieldErr('sName', 'err-sName',
+        fullName.length < 2 || !/^[a-zA-Z.\s'-]+$/.test(fullName)
+          ? 'Enter at least 2 letters (no numbers or symbols).'
+          : ''
+      );
+      const v2 = setFieldErr('sEmail', 'err-sEmail',
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+          ? 'Enter a valid email address.'
+          : ''
+      );
+      const v3 = setFieldErr(null, 'err-sModules',
+        !selectedModules.length ? 'Select at least one Job Portal.' : ''
+      );
+      const v4 = setFieldErr(null, 'err-sCities',
+        !selectedCities.length ? 'Select at least one City / Target Region.' : ''
+      );
+      const v5 = setFieldErr('sRoles', 'err-sRoles',
+        !roles.length ? 'Enter at least one Target Job Role (e.g. Node.js Developer).' : ''
+      );
+      const v6 = setFieldErr('sKw', 'err-sKw',
+        skills.length < 2 ? 'Enter at least two Verified Skills (e.g. Node.js, React).' : ''
+      );
+      const needsNaukri = selectedModules.includes('naukri');
+      const needsIndeed = selectedModules.includes('indeed');
+      const v7 = setFieldErr('sPass', 'err-sPass',
+        needsNaukri && (!naukriPass || naukriPass.length < 6)
+          ? 'Naukri Password (min 6 characters) is required when NaukriGhost is selected.'
+          : ''
+      );
+      const v8 = setFieldErr('sIndeedPass', 'err-sIndeedPass',
+        needsIndeed && (!indeedPass || indeedPass.length < 6)
+          ? 'Indeed Password (min 6 characters) is required when IndeedGhost is selected.'
+          : ''
+      );
+
+      if (!(v1 && v2 && v3 && v4 && v5 && v6 && v7 && v8)) return;
+
+      try {
+        await AS.api('/api/institute/students', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            lockedFullName: fullName,
+            email,
+            currentLocation: selectedCities[0],
+            grantedModules: selectedModules,
+            targetRegions: selectedCities,
+            targetRoles: roles,
+            approvedKeywords: skills,
+            naukriPassword: needsNaukri ? naukriPass : undefined,
+            indeedPassword: needsIndeed ? indeedPass : undefined,
+          }),
+        });
+        AS.showToast('Student added!');
+        document.getElementById('studentForm').reset();
+        syncPortalPasswordFields();
+        load();
+      } catch (err) {
+        AS.showToast(err.message);
+      }
+    });
+
+    load();
+  </script>
+</body>
+</html>

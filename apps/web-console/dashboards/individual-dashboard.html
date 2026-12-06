@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoShortlist — My Job Console</title>
+  <link rel="stylesheet" href="/assets/glass.css" />
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="glass sidebar">
+      <div class="brand">
+        <div class="brand-badge">AS</div>
+        <div>
+          <h1 id="candName">My Console</h1>
+          <p>AutoShortlist Candidate</p>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="indNav">
+        <button type="button" class="nav-item active" data-view="prefs">1. Job Preferences</button>
+        <button type="button" class="nav-item" data-view="cv">2. Resume &amp; CV Studio</button>
+        <button type="button" class="nav-item" data-view="apps">3. My Applications</button>
+      </nav>
+
+      <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--glass-border);">
+        <div class="muted" id="sideModules">Portals: -</div>
+        <button type="button" class="btn" onclick="AS.logout()">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <!-- Top Summary Strip -->
+      <section class="grid-4">
+        <div class="glass panel">
+          <div class="muted">Naukri</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
+            <strong>NaukriGhost</strong>
+            <span class="badge badge-blue" id="mod-naukri">-</span>
+          </div>
+        </div>
+        <div class="glass panel">
+          <div class="muted">Indeed</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
+            <strong>IndeedGhost</strong>
+            <span class="badge badge-blue" id="mod-indeed">-</span>
+          </div>
+        </div>
+        <div class="glass panel">
+          <div class="muted">Global</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
+            <strong>GlobalGhost</strong>
+            <span class="badge badge-blue" id="mod-global">-</span>
+          </div>
+        </div>
+        <div class="glass panel">
+          <div class="muted">Daily Limit</div>
+          <div id="dailyCap" style="font-size:22px;font-weight:700;margin-top:4px;">25 / day</div>
+        </div>
+      </section>
+
+      <!-- Step 1: Job Preferences -->
+      <div data-panel="prefs" class="view-panel" style="display:flex;flex-direction:column;gap:16px;">
+        <section class="glass panel">
+          <h2>Step 1: Set Your Job Preferences</h2>
+          <p class="muted" style="margin-bottom:16px;">Tell AutoShortlist which roles, skills, and cities to apply for automatically.</p>
+          <form id="profileForm">
+            <div class="field">
+              <label>Current City</label>
+              <input id="cLoc" placeholder="e.g. Bengaluru" />
+            </div>
+            <div class="field">
+              <label>Target Job Roles (comma-separated)</label>
+              <input id="cRoles" placeholder="e.g. Node.js Developer, Full Stack Engineer" />
+            </div>
+            <div class="field">
+              <label>Verified Skills &amp; Keywords (comma-separated)</label>
+              <input id="cKw" placeholder="e.g. Node.js, TypeScript, React, PostgreSQL" />
+            </div>
+            <div class="field">
+              <label>Preferred Regions (comma-separated)</label>
+              <input id="cRegions" placeholder="e.g. Bengaluru, Chennai, Remote" />
+            </div>
+            <button type="submit" class="btn btn-accent">Save Preferences</button>
+          </form>
+        </section>
+      </div>
+
+      <!-- Step 2: Resume & AI CV Studio -->
+      <div data-panel="cv" class="view-panel" style="display:none;flex-direction:column;gap:16px;">
+        <section class="glass panel">
+          <div class="muted">Tailored Master CV Score</div>
+          <div id="masterScoreNum" style="font-size:30px;font-weight:700;margin-top:6px;color:var(--emerald);">- / 100</div>
+        </section>
+
+        <section class="glass panel">
+          <h2>Step 2: Upload &amp; Optimize Your Resume (Groq)</h2>
+          <p class="muted" id="indTargetRolesHint" style="margin-bottom:14px;">Ratings are scored against your Target Job Roles.</p>
+          <div id="indBreakdownBox" class="glass panel" style="display:none;margin-bottom:16px;"></div>
+          <div class="field">
+            <label>Upload Resume (Optional — PDF or DOCX)</label>
+            <input id="cvFile" type="file" accept=".pdf,.docx,.txt" />
+          </div>
+          <div class="field">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <label style="margin:0;">Or Paste Resume / Groq Prompt</label>
+              <button type="button" class="btn btn-sm" id="indPasteBtn" title="Paste from clipboard" style="display:inline-flex;align-items:center;gap:5px;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
+                Paste
+              </button>
+            </div>
+            <textarea id="cvText" rows="4" placeholder="Optional for Build Master CV — write a short description or leave empty to generate from your Target Roles &amp; Skills..."></textarea>
+          </div>
+          <div class="actions">
+            <button class="btn btn-accent" id="recookBtn" type="button">Build Master CV (Groq)</button>
+            <a class="btn" id="indDownloadBtn" href="/api/cv/download" style="text-decoration:none;opacity:0.5;">Download Master CV (PDF)</a>
+            <button type="button" class="btn" id="indCopyCvBtn" title="Copy Master CV text" style="display:inline-flex;align-items:center;gap:6px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              Copy CV
+            </button>
+          </div>
+          <div id="indPreviewWrap" style="display:none;margin-top:18px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <strong>Formatted Master CV Preview</strong>
+              <span class="muted">Ready for PDF download</span>
+            </div>
+            <iframe id="indCvPreview" title="Master CV Preview" style="width:100%;height:560px;border:1px solid var(--glass-border);border-radius:12px;background:#fff;"></iframe>
+          </div>
+        </section>
+      </div>
+
+      <!-- Step 3: My Applications -->
+      <div data-panel="apps" class="view-panel" style="display:none;flex-direction:column;gap:16px;">
+        <section class="glass panel">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
+            <h2 style="margin:0;">Step 3: Application History</h2>
+            <div class="chip-grid" id="appModTabs">
+              <button type="button" class="btn btn-sm btn-accent" data-mod="naukri">Naukri (<span id="count-naukri">0</span>)</button>
+              <button type="button" class="btn btn-sm" data-mod="indeed">Indeed (<span id="count-indeed">0</span>)</button>
+              <button type="button" class="btn btn-sm" data-mod="global">Global (<span id="count-global">0</span>)</button>
+            </div>
+          </div>
+          <table>
+            <thead><tr><th>Role &amp; Company</th><th>Fit Score</th><th>Status</th><th>Applied At</th></tr></thead>
+            <tbody id="appsTableBody"><tr><td colspan="4" class="muted">No applications yet</td></tr></tbody>
+          </table>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="/assets/app.js"></script>
+  <script>
+    let currentAppMod = 'naukri';
+    let allApps = [];
+
+    document.getElementById('indNav').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-view]');
+      if (!btn) return;
+      document.querySelectorAll('#indNav .nav-item').forEach((n) => n.classList.remove('active'));
+      btn.classList.add('active');
+      const target = btn.dataset.view;
+      document.querySelectorAll('.view-panel').forEach((p) => {
+        p.style.display = p.dataset.panel === target ? 'flex' : 'none';
+      });
+    });
+
+    function renderApps() {
+      const list = allApps.filter((a) => a.module === currentAppMod);
+      document.getElementById('appsTableBody').innerHTML = list.length
+        ? list.map((a) => `
+            <tr>
+              <td>
+                <a href="${AS.escapeHtml(a.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:none;font-weight:600;">${AS.escapeHtml(a.title)}</a>
+                <div class="muted">${AS.escapeHtml(a.company || '-')}</div>
+              </td>
+              <td>${a.fit_score ?? '-'}%</td>
+              <td><span class="badge ${a.status === 'APPLIED' ? 'badge-green' : a.status === 'FAILED' ? 'badge-rose' : 'badge-amber'}">${AS.escapeHtml(a.status)}</span></td>
+              <td class="muted">${a.applied_at ? new Date(a.applied_at).toLocaleString() : '-'}</td>
+            </tr>
+          `).join('')
+        : `<tr><td colspan="4" class="muted">No ${AS.escapeHtml(currentAppMod)} applications yet</td></tr>`;
+    }
+
+    document.getElementById('appModTabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-mod]');
+      if (!btn) return;
+      document.querySelectorAll('#appModTabs button').forEach((b) => b.classList.remove('btn-accent'));
+      btn.classList.add('btn-accent');
+      currentAppMod = btn.dataset.mod;
+      renderApps();
+    });
+
+    async function load() {
+      const data = await AS.api('/api/individual/overview');
+      const c = data.candidate;
+      document.getElementById('candName').textContent = c.locked_full_name;
+      document.getElementById('cLoc').value = c.current_location || '';
+      document.getElementById('cRoles').value = (c.target_roles || []).join(', ');
+      document.getElementById('cKw').value = (c.approved_keywords || []).join(', ');
+      document.getElementById('cRegions').value = (c.target_regions || []).join(', ');
+      document.getElementById('dailyCap').textContent = `${c.daily_apply_cap ?? 25} / day`;
+      document.getElementById('sideModules').textContent = `Active: ${(c.granted_modules || []).join(', ') || 'None'}`;
+      document.getElementById('masterScoreNum').textContent = c.master_cv_score != null ? `${c.master_cv_score} / 100` : '- / 100';
+      document.getElementById('indTargetRolesHint').textContent = `Scored against Target Job Roles: ${(c.target_roles || []).join(', ') || 'Not set'}`;
+      const indDl = document.getElementById('indDownloadBtn');
+      const hasMaster = c.master_cv_score != null;
+      indDl.style.opacity = hasMaster ? '1' : '0.5';
+      indDl.dataset.ready = hasMaster ? 'true' : 'false';
+      if (c.base_cv_html) {
+        document.getElementById('indPreviewWrap').style.display = 'block';
+        document.getElementById('indCvPreview').srcdoc = c.base_cv_html;
+      }
+      if (c.cv_rating_breakdown && Object.keys(c.cv_rating_breakdown).length) {
+        renderIndBreakdown(c.cv_rating_breakdown);
+      }
+
+      const granted = new Set(c.granted_modules || []);
+      for (const mod of ['naukri', 'indeed', 'global']) {
+        const el = document.getElementById(`mod-${mod}`);
+        const active = granted.has(mod);
+        el.textContent = active ? 'ACTIVE' : 'LOCKED';
+        el.className = `badge ${active ? 'badge-green' : 'badge-rose'}`;
+      }
+
+      allApps = data.applications || [];
+      for (const mod of ['naukri', 'indeed', 'global']) {
+        document.getElementById(`count-${mod}`).textContent = String(allApps.filter((a) => a.module === mod).length);
+      }
+      renderApps();
+    }
+
+    document.getElementById('profileForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const loc = document.getElementById('cLoc').value.trim();
+      const roles = document.getElementById('cRoles').value.split(',').map((s) => s.trim()).filter(Boolean);
+      const kw = document.getElementById('cKw').value.split(',').map((s) => s.trim()).filter(Boolean);
+      const regions = document.getElementById('cRegions').value.split(',').map((s) => s.trim()).filter(Boolean);
+      if (!loc || !roles.length || !kw.length) {
+        return AS.showToast('City, Target Roles, and Verified Skills are required');
+      }
+      try {
+        await AS.api('/api/individual/profile', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            currentLocation: loc,
+            targetRoles: roles,
+            approvedKeywords: kw,
+            targetRegions: regions,
+          }),
+        });
+        AS.showToast('Preferences saved!');
+        document.getElementById('indDownloadBtn').addEventListener('click', (e) => {
+      if (e.currentTarget.dataset.ready !== 'true') {
+        e.preventDefault();
+        AS.showToast('Build Master CV (Groq) first before downloading');
+      }
+    });
+
+    load();
+      } catch (err) {
+        AS.showToast(err.message);
+      }
+    });
+
+    function renderIndBreakdown(bd) {
+      const box = document.getElementById('indBreakdownBox');
+      if (!bd) { box.style.display = 'none'; return; }
+      box.style.display = 'block';
+      box.innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;gap:16px;margin-bottom:10px;">
+          <span><strong>ATS Readability:</strong> ${bd.atsReadability ?? '-'}/100</span>
+          <span><strong>Role Keyword Match:</strong> ${bd.keywordAlignment ?? '-'}/100</span>
+          <span><strong>Impact Metrics:</strong> ${bd.impactMetrics ?? '-'}/100</span>
+        </div>
+        ${(bd.missingKeywords || []).length ? `<div class="muted" style="margin-bottom:6px;"><strong>Missing Keywords:</strong> ${AS.escapeHtml(bd.missingKeywords.join(', '))}</div>` : ''}
+        ${(bd.suggestions || []).length ? `<div class="muted"><strong>Suggestions:</strong> ${AS.escapeHtml(bd.suggestions.join(' • '))}</div>` : ''}
+      `;
+    }
+
+    document.getElementById('indPasteBtn').addEventListener('click', async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (!text) return AS.showToast('Clipboard is empty');
+        document.getElementById('cvText').value = text;
+        AS.showToast('Pasted from clipboard');
+      } catch {
+        AS.showToast('Clipboard permission denied — press Cmd+V inside the box');
+      }
+    });
+
+    document.getElementById('indCopyCvBtn').addEventListener('click', async () => {
+      const frame = document.getElementById('indCvPreview');
+      const text = frame?.contentDocument?.body?.innerText?.trim() || '';
+      if (!text) return AS.showToast('Build Master CV (Groq) first before copying');
+      try {
+        await navigator.clipboard.writeText(text);
+        AS.showToast('Master CV copied to clipboard!');
+      } catch {
+        AS.showToast('Unable to access clipboard');
+      }
+    });
+
+    document.getElementById('recookBtn').addEventListener('click', async () => {
+      const fileInput = document.getElementById('cvFile');
+      const sourceCvText = document.getElementById('cvText').value.trim();
+      try {
+        let res;
+        if (fileInput.files && fileInput.files[0]) {
+          const form = new FormData();
+          form.append('cvFile', fileInput.files[0]);
+          if (sourceCvText) form.append('sourceCvText', sourceCvText);
+          res = await AS.api('/api/cv/recook', { method: 'POST', body: form });
+        } else {
+          res = await AS.api('/api/cv/recook', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sourceCvText }),
+          });
+        }
+        if (res.masterHtml) {
+          document.getElementById('indPreviewWrap').style.display = 'block';
+          document.getElementById('indCvPreview').srcdoc = res.masterHtml;
+        }
+        if (res.breakdown) renderIndBreakdown(res.breakdown);
+        AS.showToast(`Master CV Built (${res.masterCvScore}/100)`);
+        load();
+      } catch (err) {
+        AS.showToast(err.message);
+      }
+    });
+
+    document.getElementById('indDownloadBtn').addEventListener('click', (e) => {
+      if (e.currentTarget.dataset.ready !== 'true') {
+        e.preventDefault();
+        AS.showToast('Build Master CV (Groq) first before downloading');
+      }
+    });
+
+    load();
+  </script>
+</body>
+</html>

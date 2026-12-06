@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoShortlist — Closed-Door Sign In</title>
+  <link rel="stylesheet" href="/assets/glass.css" />
+  <style>
+    body { display: grid; place-items: center; }
+    .login-card { width: 100%; max-width: 410px; padding: 34px 30px; }
+    .error-box { display: none; margin-bottom: 14px; padding: 10px 12px; border-radius: 10px; background: #ffe4e6; border: 1px solid #fecdd3; color: #9f1239; font-size: 13px; font-weight: 500; }
+  </style>
+</head>
+<body>
+  <main class="glass login-card">
+    <div class="brand" style="margin-bottom:22px;">
+      <div class="brand-badge">AS</div>
+      <div>
+        <h1>AutoShortlist</h1>
+        <p>Closed-Door Enterprise Console</p>
+      </div>
+    </div>
+
+    <div id="errorBox" class="error-box"></div>
+
+    <form id="loginForm">
+      <div class="field">
+        <label for="email">Work / Registered Email</label>
+        <input id="email" type="email" required placeholder="name@institute.com" />
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" type="password" required placeholder="Enter password" />
+      </div>
+      <button type="submit" class="btn btn-accent" style="width:100%;padding:12px;">Sign In</button>
+    </form>
+  </main>
+
+  <script>
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errorBox = document.getElementById('errorBox');
+      errorBox.style.display = 'none';
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: document.getElementById('email').value.trim(),
+            password: document.getElementById('password').value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Login failed');
+        window.location.href = data.mustResetPassword ? '/change-password' : '/';
+      } catch (err) {
+        errorBox.textContent = err.message;
+        errorBox.style.display = 'block';
+      }
+    });
+  </script>
+</body>
+</html>

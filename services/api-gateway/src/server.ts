@@ -1,0 +1,140 @@
+import path from 'path';
+import express from 'express';
+import { Queue } from 'bullmq';
+import {
+  createRedisClient,
+  createSupabaseAdmin,
+  hashPassword,
+  loadEnv,
+} from '@autoshortlist/shared-core';
+import { createAuthMiddleware } from './middleware/auth';
+import { MailerService } from './services/mailer.service';
+import { createAuthRoutes } from './routes/auth.routes';
+import { createFatherRoutes } from './routes/father.routes';
+import { createInstituteRoutes } from './routes/institute.routes';
+import { createIndividualRoutes } from './routes/individual.routes';
+import { createCvRoutes } from './routes/cv.routes';
+
+const WEB_CONSOLE_DIR = path.resolve(__dirname, '../../../apps/web-console');
+
+async function seedFatherAdminIfMissing() {
+  const env = loadEnv();
+  const supabase = createSupabaseAdmin(env);
+
+  const { data: existing } = await supabase
+    .from('platform_users')
+    .select('id')
+    .eq('role', 'FATHER_ADMIN')
+    .limit(1);
+
+  if (!existing || existing.length === 0) {
+    const passwordHash = await hashPassword(env.FATHER_ADMIN_PASS);
+    await supabase.from('platform_users').insert({
+      email: env.FATHER_ADMIN_EMAIL.toLowerCase(),
+      password_hash: passwordHash,
+      role: 'FATHER_ADMIN',
+      must_reset_password: false,
+      is_active: true,
+    });
+    console.log(`[Bootstrap] Seeded FATHER_ADMIN (${env.FATHER_ADMIN_EMAIL})`);
+  }
+}
+
+async function start() {
+  const env = loadEnv();
+  const supabase = createSupabaseAdmin(env);
+  const redis = createRedisClient(env.REDIS_URL);
+  const mailer = new MailerService(env);
+
+  await seedFatherAdminIfMissing();
+
+  const dispatchQueue = new Queue('autoshortlist-dispatch', { connection: redis });
+  const naukriQueue = new Queue('worker-naukri', { connection: redis });
+  const indeedQueue = new Queue('worker-indeed', { connection: redis });
+  const globalQueue = new Queue('worker-global', { connection: redis });
+
+  const { requireAuth, requirePasswordResetCompleted, requireRole, antiTamper } =
+    createAuthMiddleware(env, supabase);
+
+  const app = express();
+  app.use(express.json({ limit: '2mb' }));
+  app.use('/assets', express.static(path.join(WEB_CONSOLE_DIR, 'assets')));
+
+  app.get('/health', async (_req, res) => {
+    try {
+      await redis.ping();
+      res.json({ status: 'ok', service: 'api-gateway' });
+    } catch (err) {
+      res.status(503).json({ status: 'error', error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // Public login & forced password reset pages
+  app.get('/login', (_req, res) => res.sendFile(path.join(WEB_CONSOLE_DIR, 'login.html')));
+  app.get('/change-password', requireAuth, (_req, res) =>
+    res.sendFile(path.join(WEB_CONSOLE_DIR, 'change-password.html'))
+  );
+
+  // Explicit role-protected dashboard routes + automatic "/" router
+  app.get('/father-dashboard', requireAuth, requirePasswordResetCompleted, requireRole('FATHER_ADMIN', 'OPS_SUPPORT'), (_req, res) =>
+    res.sendFile(path.join(WEB_CONSOLE_DIR, 'dashboards/father-dashboard.html'))
+  );
+  app.get('/institute-dashboard', requireAuth, requirePasswordResetCompleted, requireRole('INSTITUTE_ADMIN', 'FATHER_ADMIN'), (_req, res) =>
+    res.sendFile(path.join(WEB_CONSOLE_DIR, 'dashboards/institute-dashboard.html'))
+  );
+  app.get('/individual-dashboard', requireAuth, requirePasswordResetCompleted, requireRole('INDIVIDUAL_USER', 'FATHER_ADMIN'), (_req, res) =>
+    res.sendFile(path.join(WEB_CONSOLE_DIR, 'dashboards/individual-dashboard.html'))
+  );
+
+  app.get('/', requireAuth, requirePasswordResetCompleted, (req: express.Request & { user?: { role: string } }, res) => {
+    const role = req.user?.role;
+    if (role === 'FATHER_ADMIN' || role === 'OPS_SUPPORT') {
+      return res.redirect('/father-dashboard');
+    }
+    if (role === 'INSTITUTE_ADMIN') {
+      return res.redirect('/institute-dashboard');
+    }
+    return res.redirect('/individual-dashboard');
+  });
+
+  // API routes
+  app.use('/api/auth', createAuthRoutes(env, supabase, requireAuth));
+  app.use(
+    '/api/admin',
+    requireAuth,
+    requirePasswordResetCompleted,
+    requireRole('FATHER_ADMIN', 'OPS_SUPPORT'),
+    createFatherRoutes(supabase, mailer, {
+      dispatch: dispatchQueue,
+      naukri: naukriQueue,
+      indeed: indeedQueue,
+      global: globalQueue,
+    })
+  );
+  app.use(
+    '/api/institute',
+    requireAuth,
+    requirePasswordResetCompleted,
+    antiTamper,
+    requireRole('INSTITUTE_ADMIN'),
+    createInstituteRoutes(env, supabase, naukriQueue)
+  );
+  app.use(
+    '/api/individual',
+    requireAuth,
+    requirePasswordResetCompleted,
+    antiTamper,
+    requireRole('INDIVIDUAL_USER'),
+    createIndividualRoutes(supabase)
+  );
+  app.use('/api/cv', requireAuth, requirePasswordResetCompleted, antiTamper, createCvRoutes(env, supabase));
+
+  app.listen(env.PORT, () => {
+    console.log(`[api-gateway] Listening on http://localhost:${env.PORT}`);
+  });
+}
+
+start().catch((err) => {
+  console.error('[FATAL] api-gateway failed to start:', err);
+  process.exit(1);
+});

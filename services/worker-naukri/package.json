@@ -1,0 +1,20 @@
+{
+  "name": "@autoshortlist/worker-naukri",
+  "version": "1.0.0",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@autoshortlist/shared-core": "*",
+    "bullmq": "^5.40.0",
+    "nodemailer": "^6.10.0",
+    "playwright": "1.50.0"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^6.4.17",
+    "typescript": "^5.7.3"
+  }
+}

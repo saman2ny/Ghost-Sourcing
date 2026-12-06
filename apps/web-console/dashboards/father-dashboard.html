@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoShortlist — Father Admin Console</title>
+  <link rel="stylesheet" href="/assets/glass.css" />
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="glass sidebar">
+      <div class="brand">
+        <div class="brand-badge">AS</div>
+        <div>
+          <h1>AutoShortlist</h1>
+          <p>Father Control Plane</p>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="sidebarNav">
+        <button type="button" class="nav-item active" data-view="overview">Overview &amp; Tenants</button>
+        <button type="button" class="nav-item" data-view="provision">Provision Tenant</button>
+        <button type="button" class="nav-item" data-view="queues">Cron &amp; Queues</button>
+        <button type="button" class="nav-item" data-view="outcomes">Applications &amp; Alerts</button>
+      </nav>
+
+      <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--glass-border);">
+        <button type="button" class="btn btn-accent" id="dispatchBtn">Run Dispatch Now</button>
+        <button type="button" class="btn" onclick="AS.logout()">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <!-- View 1: Overview & Tenants -->
+      <div data-panel="overview" class="view-panel" style="display:flex;flex-direction:column;gap:18px;">
+        <section class="grid-4">
+          <div class="glass panel"><div class="muted">Institutes</div><div id="kInstitutes" style="font-size:26px;font-weight:700;margin-top:6px;">0</div></div>
+          <div class="glass panel"><div class="muted">Individuals</div><div id="kIndividuals" style="font-size:26px;font-weight:700;margin-top:6px;">0</div></div>
+          <div class="glass panel"><div class="muted">Mismatch Alerts</div><div id="kMismatches" style="font-size:26px;font-weight:700;margin-top:6px;color:var(--rose);">0</div></div>
+          <div class="glass panel"><div class="muted">Applications</div><div id="kApps" style="font-size:26px;font-weight:700;margin-top:6px;color:var(--emerald);">0</div></div>
+        </section>
+
+        <section class="glass panel">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
+            <h2 style="margin:0;">Tenants Directory</h2>
+            <div class="actions">
+              <input id="tenantSearch" type="text" placeholder="Search institute, name, or email..." style="width:240px;" />
+              <button type="button" class="btn btn-sm btn-accent" id="modeInstituteBtn">Institute Mode</button>
+              <button type="button" class="btn btn-sm" id="modeIndividualBtn">Individual Mode</button>
+            </div>
+          </div>
+
+          <div id="instituteSection">
+            <table>
+              <thead><tr><th>Institute</th><th>Modules</th><th>Slots</th><th>Tokens</th><th>Status</th><th>RBAC</th></tr></thead>
+              <tbody id="institutesBody"></tbody>
+            </table>
+          </div>
+
+          <div id="individualSection" style="display:none;">
+            <table>
+              <thead><tr><th>Locked Name</th><th>Email</th><th>Modules</th><th>Regions</th><th>Status</th><th>RBAC</th></tr></thead>
+              <tbody id="individualsBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- View 2: Provision Tenant -->
+      <div data-panel="provision" class="view-panel" style="display:none;">
+        <section class="glass panel">
+          <h2>Provision Tenant (Closed-Door)</h2>
+          <form id="provisionForm">
+            <div class="field">
+              <label>Tenant Type</label>
+              <select id="pType">
+                <option value="INSTITUTE">INSTITUTE</option>
+                <option value="INDIVIDUAL">INDIVIDUAL</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Admin / User Email</label>
+              <input id="pEmail" type="email" required placeholder="admin@academy.in" />
+            </div>
+            <div class="field">
+              <label id="pNameLabel">Institute Name</label>
+              <input id="pName" type="text" required placeholder="DREAM PLACERS ACADEMY" />
+            </div>
+            <div class="field" id="pQuotaRow" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+              <div>
+                <label>Max Candidates (Monthly Cap)</label>
+                <input id="pMaxCand" type="number" min="1" required placeholder="e.g. 50" />
+              </div>
+              <div>
+                <label>Token Limit</label>
+                <input id="pTokenLimit" type="number" min="10000" value="1000000" />
+              </div>
+            </div>
+            <div class="field">
+              <label>Granted Modules</label>
+              <div class="chip-grid">
+                <label class="chip-check"><input type="checkbox" name="pModules" value="naukri" checked /> NaukriGhost</label>
+                <label class="chip-check"><input type="checkbox" name="pModules" value="indeed" checked /> IndeedGhost</label>
+                <label class="chip-check"><input type="checkbox" name="pModules" value="global" checked /> GlobalGhost</label>
+              </div>
+            </div>
+            <div class="field">
+              <label>Granted Regions</label>
+              <div class="chip-grid">
+                <label class="chip-check"><input type="checkbox" name="pRegions" value="Bengaluru" checked /> Bengaluru</label>
+                <label class="chip-check"><input type="checkbox" name="pRegions" value="Mumbai" /> Mumbai</label>
+                <label class="chip-check"><input type="checkbox" name="pRegions" value="Pune" /> Pune</label>
+                <label class="chip-check"><input type="checkbox" name="pRegions" value="Chennai" checked /> Chennai</label>
+                <label class="chip-check"><input type="checkbox" name="pRegions" value="Hyderabad" /> Hyderabad</label>
+                <label class="chip-check"><input type="checkbox" name="pRegions" value="Gurugram" /> Gurugram</label>
+                <label class="chip-check"><input type="checkbox" name="pRegions" value="Noida" /> Noida</label>
+                <label class="chip-check"><input type="checkbox" name="pRegions" value="Ahmedabad" /> Ahmedabad</label>
+                <label class="chip-check"><input type="checkbox" name="pRegions" value="Kolkata" /> Kolkata</label>
+                <label class="chip-check"><input type="checkbox" name="pRegions" value="Delhi / NCR" /> Delhi / NCR</label>
+                <label class="chip-check"><input type="checkbox" name="pRegions" value="Remote" /> Remote</label>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-accent">Create &amp; Email Credentials</button>
+          </form>
+        </section>
+      </div>
+
+      <!-- View 3: Cron & Queues -->
+      <div data-panel="queues" class="view-panel" style="display:none;flex-direction:column;gap:16px;">
+        <!-- Daily Cron Strip -->
+        <section class="glass panel" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+          <div>
+            <h2 style="margin:0;">Daily Cron Scheduler</h2>
+            <div class="muted" id="cronLabel">0 9 * * * (Asia/Kolkata)</div>
+          </div>
+          <div class="actions" id="cronSummaryBadges">
+            <span class="badge badge-blue">Scheduled: 0</span>
+            <span class="badge badge-green">Completed: 0</span>
+            <span class="badge badge-rose">Failed: 0</span>
+          </div>
+        </section>
+
+        <!-- 3 Portal Worker Cards (No Delayed clutter) -->
+        <section class="grid-2" style="grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));" id="workerCardsGrid"></section>
+
+        <!-- Job Inspector -->
+        <section class="glass panel">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;">
+            <div class="actions">
+              <select id="qScopeSelect" style="width:190px;">
+                <option value="ALL">All Jobs</option>
+                <option value="INDIVIDUAL">Individual Users</option>
+              </select>
+              <input id="qSearch" type="text" placeholder="Search candidate or job..." style="width:260px;" />
+            </div>
+            <div class="chip-grid" id="qStatusTabs">
+              <button type="button" class="btn btn-sm btn-accent" data-qstatus="active">Active</button>
+              <button type="button" class="btn btn-sm" data-qstatus="waiting">Waiting</button>
+              <button type="button" class="btn btn-sm" data-qstatus="completed">Completed</button>
+              <button type="button" class="btn btn-sm" data-qstatus="failed">Failed</button>
+              <button type="button" class="btn btn-sm" data-qstatus="delayed">Scheduled</button>
+            </div>
+          </div>
+
+          <table>
+            <thead><tr><th>Tenant &amp; Candidate</th><th>Portal</th><th>Job ID</th><th>Details / Error</th><th>Action</th></tr></thead>
+            <tbody id="queueJobsBody"><tr><td colspan="5" class="muted">Loading jobs...</td></tr></tbody>
+          </table>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;">
+            <span class="muted" id="qPageInfo">0 jobs</span>
+            <div class="actions">
+              <button type="button" class="btn btn-sm" id="qPrevBtn">Prev</button>
+              <button type="button" class="btn btn-sm" id="qNextBtn">Next</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- View 4: Applications & Alerts -->
+      <div data-panel="outcomes" class="view-panel" style="display:none;flex-direction:column;gap:18px;">
+        <section class="glass panel">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
+            <h2 style="margin:0;">Job Application Outcomes</h2>
+            <div class="chip-grid" id="appFilterTabs">
+              <button type="button" class="btn btn-sm btn-accent" data-appfilter="ALL">All</button>
+              <button type="button" class="btn btn-sm" data-appfilter="APPLIED">Applied</button>
+              <button type="button" class="btn btn-sm" data-appfilter="EXTERNAL_REDIRECT">External</button>
+              <button type="button" class="btn btn-sm" data-appfilter="FAILED">Failed</button>
+            </div>
+          </div>
+          <table>
+            <thead><tr><th>Module</th><th>Role &amp; Company</th><th>Fit</th><th>Status</th><th>Applied At</th></tr></thead>
+            <tbody id="recentAppsBody"><tr><td colspan="5" class="muted">No applications recorded yet</td></tr></tbody>
+          </table>
+        </section>
+
+        <section class="glass panel">
+          <h2>Name Mismatch &amp; Tamper Alerts</h2>
+          <table>
+            <thead><tr><th>Candidate</th><th>Detected Name</th><th>Action</th></tr></thead>
+            <tbody id="mismatchBody"><tr><td colspan="3" class="muted">No mismatch alerts</td></tr></tbody>
+          </table>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="/assets/app.js"></script>
+  <script>
+    let currentQStatus = 'active';
+    let currentQPage = 1;
+    let currentQTotal = 0;
+    let currentAppFilter = 'ALL';
+
+    document.getElementById('sidebarNav').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-view]');
+      if (!btn) return;
+      document.querySelectorAll('#sidebarNav .nav-item').forEach((n) => n.classList.remove('active'));
+      btn.classList.add('active');
+      const target = btn.dataset.view;
+      document.querySelectorAll('.view-panel').forEach((p) => {
+        p.style.display = p.dataset.panel === target ? 'flex' : 'none';
+      });
+    });
+
+    const instSec = document.getElementById('instituteSection');
+    const indSec = document.getElementById('individualSection');
+    const btnInst = document.getElementById('modeInstituteBtn');
+    const btnInd = document.getElementById('modeIndividualBtn');
+
+    function setMode(mode) {
+      const isInst = mode === 'INSTITUTE';
+      instSec.style.display = isInst ? 'block' : 'none';
+      indSec.style.display = isInst ? 'none' : 'block';
+      btnInst.classList.toggle('btn-accent', isInst);
+      btnInd.classList.toggle('btn-accent', !isInst);
+    }
+    btnInst.onclick = () => setMode('INSTITUTE');
+    btnInd.onclick = () => setMode('INDIVIDUAL');
+
+    document.getElementById('pType').addEventListener('change', (e) => {
+      const isInst = e.target.value === 'INSTITUTE';
+      document.getElementById('pNameLabel').textContent = isInst ? 'Institute Name' : 'Locked Full Name (Immutable)';
+      document.getElementById('pQuotaRow').style.display = isInst ? 'grid' : 'none';
+      document.getElementById('pMaxCand').required = isInst;
+    });
+
+    async function load() {
+      const data = await AS.api('/api/admin/overview');
+      document.getElementById('kInstitutes').textContent = data.institutes.length;
+      document.getElementById('kIndividuals').textContent = data.individuals.length;
+      document.getElementById('kMismatches').textContent = data.mismatchAlerts.length;
+      document.getElementById('kApps').textContent = data.recentApplications.length;
+
+      window.__institutes = data.institutes || [];
+      window.__individuals = data.individuals || [];
+      renderTenants();
+
+      document.getElementById('mismatchBody').innerHTML = data.mismatchAlerts.map((m) => `
+        <tr>
+          <td>${AS.escapeHtml(m.locked_full_name)}</td>
+          <td class="muted">${AS.escapeHtml(m.mismatch_detected_name || '-')}</td>
+          <td><button class="btn btn-sm" onclick="clearMismatch('${AS.escapeHtml(m.id)}')">Unpause</button></td>
+        </tr>
+      `).join('') || '<tr><td colspan="3" class="muted">No mismatch alerts</td></tr>';
+
+      if (data.cronSchedule) {
+        document.getElementById('cronLabel').textContent = data.cronSchedule;
+      }
+      const stats = data.queueStats || {};
+      const d = stats.dispatch || {};
+      document.getElementById('cronSummaryBadges').innerHTML = `
+        <span class="badge badge-blue">Scheduled: ${d.delayed ?? 0}</span>
+        <span class="badge badge-green">Completed: ${d.completed ?? 0}</span>
+        <span class="badge badge-rose">Failed: ${d.failed ?? 0}</span>
+      `;
+
+      const portalTitles = { naukri: 'NaukriGhost', indeed: 'IndeedGhost', global: 'GlobalGhost' };
+      document.getElementById('workerCardsGrid').innerHTML = ['naukri', 'indeed', 'global'].map((key) => {
+        const c = stats[key] || {};
+        return `
+          <div class="glass panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+              <h2 style="margin:0;">${portalTitles[key]}</h2>
+              <span class="badge badge-blue">${key}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center;">
+              <div><div class="muted">Active</div><strong style="font-size:18px;">${c.active ?? 0}</strong></div>
+              <div><div class="muted">Waiting</div><strong style="font-size:18px;">${c.waiting ?? 0}</strong></div>
+              <div><div class="muted">Done</div><strong style="font-size:18px;color:var(--emerald);">${c.completed ?? 0}</strong></div>
+              <div><div class="muted">Failed</div><strong style="font-size:18px;color:var(--rose);">${c.failed ?? 0}</strong></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      window.__recentApps = data.recentApplications || [];
+      renderRecentApps();
+      await loadQueueJobs();
+    }
+
+    function renderRecentApps() {
+      const list = (window.__recentApps || []).filter((a) => currentAppFilter === 'ALL' || a.status === currentAppFilter);
+      document.getElementById('recentAppsBody').innerHTML = list.length
+        ? list.map((a) => `
+            <tr>
+              <td><span class="badge badge-blue">${AS.escapeHtml(a.module)}</span></td>
+              <td>
+                <a href="${AS.escapeHtml(a.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:none;font-weight:600;">${AS.escapeHtml(a.title)}</a>
+                <div class="muted">${AS.escapeHtml(a.company || '-')}</div>
+              </td>
+              <td>${a.fit_score ?? '-'}%</td>
+              <td><span class="badge ${a.status === 'APPLIED' ? 'badge-green' : a.status === 'FAILED' ? 'badge-rose' : 'badge-amber'}">${AS.escapeHtml(a.status)}</span></td>
+              <td class="muted">${a.applied_at ? new Date(a.applied_at).toLocaleString() : '-'}</td>
+            </tr>
+          `).join('')
+        : '<tr><td colspan="5" class="muted">No matching applications</td></tr>';
+    }
+
+    document.getElementById('appFilterTabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-appfilter]');
+      if (!btn) return;
+      document.querySelectorAll('#appFilterTabs button').forEach((b) => b.classList.remove('btn-accent'));
+      btn.classList.add('btn-accent');
+      currentAppFilter = btn.dataset.appfilter;
+      renderRecentApps();
+    });
+
+    function renderTenants() {
+      const q = document.getElementById('tenantSearch').value.trim().toLowerCase();
+      const insts = (window.__institutes || []).filter((i) =>
+        !q || i.name.toLowerCase().includes(q) || (i.admin_email || '').toLowerCase().includes(q)
+      );
+      const inds = (window.__individuals || []).filter((c) =>
+        !q || c.locked_full_name.toLowerCase().includes(q) || (c.email || '').toLowerCase().includes(q)
+      );
+
+      document.getElementById('institutesBody').innerHTML = insts.map((i) => `
+        <tr>
+          <td><strong>${AS.escapeHtml(i.name)}</strong><div class="muted">${AS.escapeHtml(i.admin_email)}</div></td>
+          <td>${AS.escapeHtml((i.granted_modules || []).join(', '))}</td>
+          <td>${i.candidates_created_count} / ${i.max_candidates} <button type="button" class="btn btn-sm" style="margin-left:6px;" onclick="editInstituteSlots('${AS.escapeHtml(i.id)}',${i.max_candidates})">Edit</button></td>
+          <td>${i.tokens_used} / ${i.token_limit}</td>
+          <td><span class="badge ${i.status === 'ACTIVE' ? 'badge-green' : i.status === 'PAUSED' ? 'badge-amber' : 'badge-rose'}">${AS.escapeHtml(i.status)}</span></td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn btn-sm" onclick="toggleInstituteStatus('${AS.escapeHtml(i.id)}','${i.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE'}')">${i.status === 'ACTIVE' ? 'Pause' : 'Activate'}</button>
+            <button type="button" class="btn btn-sm" onclick="toggleInstituteStatus('${AS.escapeHtml(i.id)}','${i.status === 'REVOKED' ? 'ACTIVE' : 'REVOKED'}')">${i.status === 'REVOKED' ? 'Restore' : 'Revoke'}</button>
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="6" class="muted">No matching institutes</td></tr>';
+
+      document.getElementById('individualsBody').innerHTML = inds.map((c) => `
+        <tr>
+          <td>${AS.escapeHtml(c.locked_full_name)}</td>
+          <td>${AS.escapeHtml(c.email)}</td>
+          <td>${AS.escapeHtml((c.granted_modules || []).join(', '))}</td>
+          <td>${AS.escapeHtml((c.target_regions || []).join(', '))}</td>
+          <td><span class="badge ${c.name_mismatch_flag || c.auto_apply_paused ? 'badge-rose' : 'badge-green'}">${AS.escapeHtml(c.auto_apply_paused ? 'PAUSED' : c.status)}</span></td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn btn-sm" onclick="toggleCandidatePause('${AS.escapeHtml(c.id)}',${!c.auto_apply_paused})">${c.auto_apply_paused ? 'Resume' : 'Pause'}</button>
+            <button type="button" class="btn btn-sm" onclick="revokeCandidateLogin('${AS.escapeHtml(c.id)}',true)">Revoke</button>
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="6" class="muted">No matching individuals</td></tr>';
+    }
+
+    document.getElementById('tenantSearch').addEventListener('input', renderTenants);
+
+    async function editInstituteSlots(id, currentMax) {
+      const next = window.prompt('Enter new Max Candidates slot limit:', String(currentMax));
+      if (!next) return;
+      const num = Number(next);
+      if (!Number.isInteger(num) || num < 1) {
+        return AS.showToast('Please enter a valid positive number');
+      }
+      await AS.api(`/api/admin/institutes/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ max_candidates: num }),
+      });
+      AS.showToast(`Updated max candidates to ${num}`);
+      load();
+    }
+
+    async function toggleInstituteStatus(id, nextStatus) {
+      await AS.api(`/api/admin/institutes/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      AS.showToast(`Institute set to ${nextStatus}`);
+      load();
+    }
+
+    async function revokeCandidateLogin(id, revoke) {
+      await AS.api(`/api/admin/candidates/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ auto_apply_paused: revoke, isLoginRevoked: revoke }),
+      });
+      AS.showToast(revoke ? 'Candidate login revoked' : 'Candidate login restored');
+      load();
+    }
+
+    async function toggleCandidatePause(id, pause) {
+      await AS.api(`/api/admin/candidates/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ auto_apply_paused: pause }),
+      });
+      AS.showToast(pause ? 'Candidate paused' : 'Candidate resumed');
+      load();
+    }
+
+    function formatJobDetails(j, status) {
+      if (j.failedReason) {
+        const cleanRaw = String(j.failedReason).replace(/[╔╗╚╝═║]/g, ' ').replace(/\s+/g, ' ').trim();
+        let friendly = cleanRaw;
+        if (cleanRaw.includes("Executable doesn't exist") || cleanRaw.includes('Playwright')) {
+          friendly = 'Browser executable mismatch — rebuild worker containers to sync Playwright v1.50.0';
+        } else if (cleanRaw.length > 140) {
+          friendly = `${cleanRaw.slice(0, 140)}…`;
+        }
+        return `<span title="${AS.escapeHtml(cleanRaw)}" style="color:var(--rose);font-weight:500;">${AS.escapeHtml(friendly)}</span>`;
+      }
+      if (j.returnvalue && typeof j.returnvalue === 'object') {
+        const rv = j.returnvalue;
+        if (rv.halted) return `<span style="color:var(--amber);font-weight:500;">Halted: ${AS.escapeHtml(rv.halted)}</span>`;
+        if (rv.enqueued != null) return `Dispatched ${rv.enqueued} portal job(s)${rv.istDate ? ` for ${AS.escapeHtml(rv.istDate)}` : ''}`;
+        if (rv.scouted != null) return `Scouted ${rv.scouted} JDs · ${rv.applied != null ? `Applied ${rv.applied}` : `Recorded ${rv.recorded ?? 0}`}`;
+        if (rv.recorded != null) return `Recorded ${rv.recorded} job(s)`;
+        if (rv.skipped) return 'Skipped (inactive or paused)';
+      }
+      const timeStr = j.timestamp ? new Date(j.timestamp).toLocaleTimeString() : '';
+      if (j.queue === 'dispatch' && status === 'delayed') {
+        return 'Scheduled daily batch (09:00 IST)';
+      }
+      if (status === 'waiting') return `Queued for ${AS.escapeHtml(j.queue)} worker${timeStr ? ` · ${timeStr}` : ''}`;
+      if (status === 'active') return `Running on ${AS.escapeHtml(j.queue)} lane${timeStr ? ` · ${timeStr}` : ''}`;
+      return timeStr ? `Updated at ${timeStr}` : 'Ready';
+    }
+
+    async function loadQueueJobs() {
+      const body = document.getElementById('queueJobsBody');
+      body.innerHTML = '<tr><td colspan="5" class="muted">Loading jobs...</td></tr>';
+      try {
+        const tenantType = document.getElementById('qScopeSelect').value;
+        const search = document.getElementById('qSearch').value.trim();
+        const qs = new URLSearchParams({
+          tenantType,
+          search,
+          page: String(currentQPage),
+          limit: '20',
+        });
+        const res = await AS.api(`/api/admin/queues/all/${encodeURIComponent(currentQStatus)}?${qs.toString()}`);
+        const jobs = res.jobs || [];
+        currentQTotal = Number(res.total || jobs.length);
+        const totalPages = Math.max(1, Math.ceil(currentQTotal / 20));
+        document.getElementById('qPageInfo').textContent = `Page ${currentQPage} of ${totalPages} (${currentQTotal} jobs)`;
+        document.getElementById('qPrevBtn').disabled = currentQPage <= 1;
+        document.getElementById('qNextBtn').disabled = currentQPage >= totalPages;
+
+        body.innerHTML = jobs.length
+          ? jobs.map((j) => {
+              const tenantLabel = j.tenantType === 'INSTITUTE'
+                ? `${j.instituteName || 'Institute'} · ${j.candidateName || 'Candidate'}`
+                : j.tenantType === 'INDIVIDUAL'
+                  ? `Individual · ${j.candidateName || 'Candidate'}`
+                  : 'SYSTEM CRON';
+              const rawId = String(j.id || '-');
+              const shortId = rawId.length > 22 ? `${rawId.slice(0, 8)}…${rawId.slice(-10)}` : rawId;
+              return `
+                <tr>
+                  <td style="white-space:nowrap;"><span class="badge ${j.tenantType === 'INSTITUTE' ? 'badge-amber' : j.tenantType === 'INDIVIDUAL' ? 'badge-green' : 'badge-blue'}">${AS.escapeHtml(tenantLabel)}</span></td>
+                  <td style="white-space:nowrap;"><span class="badge badge-blue">${AS.escapeHtml(j.queue || 'dispatch')}</span></td>
+                  <td style="white-space:nowrap;"><code title="${AS.escapeHtml(rawId)}">${AS.escapeHtml(shortId)}</code></td>
+                  <td class="muted">${formatJobDetails(j, currentQStatus)}</td>
+                  <td style="white-space:nowrap;">${currentQStatus === 'failed' ? `<button class="btn btn-sm" onclick="retryQueueJob('${AS.escapeHtml(j.queue)}','${AS.escapeHtml(rawId)}')">Retry</button>` : '-'}</td>
+                </tr>
+              `;
+            }).join('')
+          : `<tr><td colspan="5" class="muted">No ${AS.escapeHtml(currentQStatus)} jobs matching filters</td></tr>`;
+      } catch (err) {
+        body.innerHTML = `<tr><td colspan="5" class="muted" style="color:var(--rose);">${AS.escapeHtml(err.message)}</td></tr>`;
+      }
+    }
+
+    document.getElementById('qScopeSelect').addEventListener('change', (e) => {
+      const val = e.target.value;
+      const searchInput = document.getElementById('qSearch');
+      searchInput.placeholder = val === 'INDIVIDUAL'
+        ? 'Search individual candidate...'
+        : 'Search candidate or job...';
+      currentQPage = 1;
+      loadQueueJobs();
+    });
+    document.getElementById('qSearch').addEventListener('input', () => { currentQPage = 1; loadQueueJobs(); });
+    document.getElementById('qPrevBtn').addEventListener('click', () => { if (currentQPage > 1) { currentQPage -= 1; loadQueueJobs(); } });
+    document.getElementById('qNextBtn').addEventListener('click', () => { currentQPage += 1; loadQueueJobs(); });
+
+    async function retryQueueJob(qKey, id) {
+      await AS.api(`/api/admin/queues/${qKey}/jobs/${encodeURIComponent(id)}/retry`, { method: 'POST' });
+      AS.showToast(`Retried ${id}`);
+      load();
+    }
+
+    document.getElementById('qStatusTabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-qstatus]');
+      if (!btn) return;
+      document.querySelectorAll('#qStatusTabs button').forEach((b) => b.classList.remove('btn-accent'));
+      btn.classList.add('btn-accent');
+      currentQStatus = btn.dataset.qstatus;
+      loadQueueJobs();
+    });
+
+    async function clearMismatch(id) {
+      await AS.api(`/api/admin/candidates/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name_mismatch_flag: false, auto_apply_paused: false }),
+      });
+      AS.showToast('Candidate unpaused');
+      load();
+    }
+
+    document.getElementById('provisionForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const tenantType = document.getElementById('pType').value;
+        const nameVal = document.getElementById('pName').value.trim();
+        const grantedModules = Array.from(document.querySelectorAll('input[name="pModules"]:checked')).map((el) => el.value);
+        const grantedRegions = Array.from(document.querySelectorAll('input[name="pRegions"]:checked')).map((el) => el.value);
+        if (!grantedModules.length) return AS.showToast('Select at least one module');
+        if (!grantedRegions.length) return AS.showToast('Select at least one region');
+        const payload = {
+          tenantType,
+          email: document.getElementById('pEmail').value.trim(),
+          grantedModules,
+          grantedRegions,
+        };
+        if (tenantType === 'INSTITUTE') {
+          payload.name = nameVal;
+          payload.maxCandidates = Number(document.getElementById('pMaxCand').value);
+          payload.tokenLimit = Number(document.getElementById('pTokenLimit').value || 1000000);
+        } else {
+          payload.lockedFullName = nameVal;
+        }
+
+        const res = await AS.api('/api/admin/create-tenant', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        AS.showToast(res.emailSent ? 'Provisioned & emailed!' : `Provisioned (SMTP: ${res.emailError || 'off'})`);
+        document.getElementById('provisionForm').reset();
+        load();
+      } catch (err) {
+        AS.showToast(err.message);
+      }
+    });
+
+    document.getElementById('dispatchBtn').addEventListener('click', async () => {
+      try {
+        await AS.api('/api/admin/dispatch', { method: 'POST' });
+        AS.showToast('Manual dispatch queued');
+        setTimeout(load, 1500);
+      } catch (err) {
+        AS.showToast(err.message);
+      }
+    });
+
+    load();
+  </script>
+</body>
+</html>

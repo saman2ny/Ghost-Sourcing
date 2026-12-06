@@ -1,97 +1,88 @@
-# AutoShortlist (NaukriGhost)
+# AutoShortlist (Level-5 Microservices Platform)
 
-Automated, multi-tenant 24/7 Naukri job application engine with a **Glassmorphism Console**, **4-lane BullMQ worker**, **Groq ATS tailoring**, and **pgcrypto-encrypted Supabase storage**.
-
----
-
-## Project Structure
-
-| Path | Purpose |
-| :--- | :--- |
-| [supabase/schema.sql](file:///Users/ramyadhamodharan/Sam-hub/Ghost-Sourcing/supabase/schema.sql) | Tables (`institutes`, `candidates`, `applied_jobs`) & `pgcrypto` RPCs |
-| [docker-compose.yml](file:///Users/ramyadhamodharan/Sam-hub/Ghost-Sourcing/docker-compose.yml) | Redis + `naukri-ghost-agent` with hot reload (`node --watch`) |
-| [agent/index.js](file:///Users/ramyadhamodharan/Sam-hub/Ghost-Sourcing/agent/index.js) | App entrypoint (boots worker, scheduler, and web server) |
-| [agent/onboard.js](file:///Users/ramyadhamodharan/Sam-hub/Ghost-Sourcing/agent/onboard.js) | CLI tool to onboard a candidate + capture live Naukri `storageState` |
-| [agent/seed_sample.js](file:///Users/ramyadhamodharan/Sam-hub/Ghost-Sourcing/agent/seed_sample.js) | Quick script to seed `DREAM PLACERS ACADEMY` + 1 sample candidate |
-| [agent/templates/base_cv.html](file:///Users/ramyadhamodharan/Sam-hub/Ghost-Sourcing/agent/templates/base_cv.html) | Single-page ATS HTML resume template |
-| [agent/src/](file:///Users/ramyadhamodharan/Sam-hub/Ghost-Sourcing/agent/src) | Modular core: `config.js`, `groq.js`, `pdf.js`, `naukri.js`, `worker.js`, `server.js` |
-| [agent/public/](file:///Users/ramyadhamodharan/Sam-hub/Ghost-Sourcing/agent/public) | Glassmorphism UI: `login.html` and `dashboard.html` |
+Multi-tenant, 24/7 automated job application platform built with TypeScript, Supabase (`pgcrypto`), Redis/BullMQ, Playwright, Groq LLM, Nodemailer, and a Glassmorphism Web Console.
 
 ---
 
-## How the CV Pipeline Works
+## Architecture & Core Concepts
 
-1. **Tailor:** `tailorResumeWithGroq` scores the JD (`0–100`) and tailors headline, summary, skills, and projects using **only** the candidate's `approved_keywords` (skips JDs `< 70`).
-2. **Render PDF:** `buildTailoredHtml` fills `base_cv_html` (or `agent/templates/base_cv.html` if `NULL`), renders an A4 PDF in `/tmp` via Playwright `page.pdf()`, and deletes the temp file immediately after reading the buffer.
-3. **Upload & Apply:** `uploadTailoredCvToProfile` uploads the PDF to `#attachCV` on Naukri, opens the JD, clicks **Apply**, and auto-answers the screening chatbot drawer.
-4. **Save to DB & Email:** Logs the result (`APPLIED` / `EXTERNAL_REDIRECT` / `FAILED`) to `applied_jobs`, emails the candidate with the JD + tailored PDF, and saves refreshed `storageState` cookies back to `candidates` (never calls `/logout`).
+| Component | Path | Responsibility |
+| :--- | :--- | :--- |
+| **Database Schema** | [supabase/migrations/001_autoshortlist_schema.sql](file:///Users/ramyadhamodharan/Sam-hub/Ghost-Sourcing/supabase/migrations/001_autoshortlist_schema.sql) | `institutes`, `candidates`, `platform_users`, `applied_jobs`, `pgcrypto` vault & atomic RPCs |
+| **Shared Core** | [packages/shared-core](file:///Users/ramyadhamodharan/Sam-hub/Ghost-Sourcing/packages/shared-core/src/index.ts) | Env loader, Supabase/Redis clients, `crypto.randomBytes` + `bcryptjs`, `nameAnchorGuard`, `cvSanitizer`, `quotaGuard` |
+| **API Gateway** | [services/api-gateway](file:///Users/ramyadhamodharan/Sam-hub/Ghost-Sourcing/services/api-gateway/src/server.ts) | Closed-door auth, 3 role APIs, AI CV Studio, PDF rendering, Nodemailer receipts |
+| **Web Console** | [apps/web-console](file:///Users/ramyadhamodharan/Sam-hub/Ghost-Sourcing/apps/web-console/login.html) | Glassmorphism UI for `/login`, `/change-password`, Father, Institute & Individual dashboards |
+| **Dispatch Scheduler** | [services/dispatch-scheduler](file:///Users/ramyadhamodharan/Sam-hub/Ghost-Sourcing/services/dispatch-scheduler/src/index.ts) | 9:00 AM IST cron + manual dispatch intersecting module/region grants |
+| **Naukri Worker** | [services/worker-naukri](file:///Users/ramyadhamodharan/Sam-hub/Ghost-Sourcing/services/worker-naukri/src/index.ts) | 4-lane Playwright worker, one-shot `Master_CV.pdf` seeding, 3-gate tailoring, modal/drawer apply |
+| **Indeed Worker** | [services/worker-indeed](file:///Users/ramyadhamodharan/Sam-hub/Ghost-Sourcing/services/worker-indeed/src/index.ts) | 4-lane Indeed scouting & dual DB logging |
+| **Global Worker** | [services/worker-global](file:///Users/ramyadhamodharan/Sam-hub/Ghost-Sourcing/services/worker-global/src/index.ts) | 4-lane region-scoped scouting (`target_regions`) & dual DB logging |
+
+### Key Business & Security Rules
+- **Closed-Door Auth:** No public `/signup`. Only `FATHER_ADMIN` provisions `INSTITUTE` or `INDIVIDUAL` accounts (`POST /api/admin/create-tenant`), generating a 12-char random temporary password with `must_reset_password = true`.
+- **Name Anchor Guard (`nameAnchorGuard.ts`):** Pure-code check on the top 8 non-empty lines of uploaded/updated CVs against `locked_full_name`. Mismatches set `name_mismatch_flag = true`, pause auto-apply, lock edits (`403`), invalidate the session, and alert the Father Dashboard.
+- **Zero-Hallucination CV Studio (`cvSanitizer.ts`):** Rewrites CVs strictly from verified facts + `approved_keywords` within institute token quotas (`tokens_used < token_limit`), renders `/tmp/tailored_<jobId>.pdf` inside `try/finally`, and leaves `Master_CV.pdf` untouched on `#attachCV`.
+- **Permission-Gated Dispatch:** Runs daily at `09:00` IST (`Asia/Kolkata`) for `ACTIVE` candidates (`auto_apply_paused = false`, `name_mismatch_flag = false`) with deterministic `jobId`s (`<candidateId>_<module>_YYYY-MM-DD`).
 
 ---
 
-## Quick Start (End-to-End)
+## How to Run All the Apps
 
-### 1. Database Setup (Supabase)
-Run [supabase/schema.sql](file:///Users/ramyadhamodharan/Sam-hub/Ghost-Sourcing/supabase/schema.sql) in **Supabase Dashboard → SQL Editor**.
+### 1. Provision Supabase Database
+1. Open **Supabase Dashboard → SQL Editor → New query**.
+2. Paste and run [supabase/migrations/001_autoshortlist_schema.sql](file:///Users/ramyadhamodharan/Sam-hub/Ghost-Sourcing/supabase/migrations/001_autoshortlist_schema.sql).
 
-### 2. Environment (`.env`)
-Copy `.env.example` to `.env` and set:
-- `SUPABASE_URL` — your Supabase project URL
-- `SUPABASE_SERVICE_ROLE_KEY` — **`sb_secret_...`** key from **Settings → API Keys → Secret keys** *(not the `anon`/publishable key)*
-- `DB_ENCRYPTION_SECRET` — 32+ char secret for `pgcrypto`
-- `GROQ_API_KEY` — your Groq API key (`GROQ_MODEL=llama-3.3-70b-versatile`)
-- `DASHBOARD_USER` / `DASHBOARD_PASS` — Glassmorphism Console login
-- `LANE_PROXIES`, `SMTP_*`, `ADMIN_ALERT_EMAIL`
+### 2. Configure `.env`
+Copy `.env.example` to `.env` and fill in:
+- `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` (`sb_secret_...` from **Settings → API Keys → Secret keys**)
+- `DB_ENCRYPTION_SECRET` (32+ char random secret)
+- `GROQ_API_KEY` & `GROQ_MODEL` (`llama-3.3-70b-versatile`)
+- `FATHER_ADMIN_EMAIL`, `FATHER_ADMIN_PASS`, `WEB_BASE_URL`
+- `SMTP_*`, `ADMIN_ALERT_EMAIL`, `LANE_PROXIES`
 
-### 3. Start the Stack
+### 3. Option A — Run Everything with Docker Compose (Recommended)
+Starts `redis`, `api-gateway`, `dispatch-scheduler`, `worker-naukri`, `worker-indeed`, and `worker-global` with a shared `/tmp` scratch volume:
 ```bash
 docker compose up -d --build
 ```
-- **Console:** `http://localhost:3001/login`
-- **Health:** `http://localhost:3001/health`
-- **Logs:** `docker compose logs -f naukri-ghost-agent`
 
----
-
-## Manual Data Feeding Commands
-
-### Option 1: Seed Sample Institute & Candidate
+Check status & logs:
 ```bash
-node agent/seed_sample.js
+docker compose ps
+docker compose logs -f api-gateway dispatch-scheduler worker-naukri
 ```
 
-### Option 2: Onboard a Real Candidate (Interactive + Live Naukri Login)
+### 4. Option B — Build & Run Locally (Without Docker for Node Services)
+Ensure Redis is running locally (`REDIS_URL=redis://localhost:6379` in `.env`), then build all workspaces:
 ```bash
-cd agent && npm install && node onboard.js
+npm install
+npm run build
 ```
 
-### Option 3: Onboard via CLI Flags
+Start each service in its own terminal:
 ```bash
-node agent/onboard.js \
-  --institute-id "<INSTITUTE_UUID>" \
-  --full-name "Aarav Sharma" \
-  --email "aarav.sharma@dreamplacers.in" \
-  --naukri-email "aarav.naukri@gmail.com" \
-  --naukri-password "YourNaukriPassword" \
-  --keywords "Node.js,React,PostgreSQL,Express.js,JavaScript" \
-  --notice-period "Immediate" \
-  --expected-ctc "6 LPA" \
-  --location "Bengaluru" \
-  --experience "1 Year"
+# Terminal 1: API Gateway + Glassmorphism Console (port 3001)
+node services/api-gateway/dist/server.js
+
+# Terminal 2: 9:00 AM IST Dispatch Scheduler
+node services/dispatch-scheduler/dist/index.js
+
+# Terminal 3: Naukri 4-Lane Worker
+node services/worker-naukri/dist/index.js
+
+# Terminal 4: Indeed 4-Lane Worker
+node services/worker-indeed/dist/index.js
+
+# Terminal 5: Global 4-Lane Worker
+node services/worker-global/dist/index.js
 ```
 
-### Option 4: Direct SQL Management (Supabase SQL Editor)
-```sql
--- Add an institute
-INSERT INTO institutes (name, admin_email, plan_tier, daily_candidate_limit)
-VALUES ('DREAM PLACERS ACADEMY', 'admin@dreamplacers.in', 'ACTIVE', 20)
-RETURNING id, name;
-
--- Check candidates & status
-SELECT id, full_name, email, status, current_location FROM candidates;
-
--- Re-activate a candidate after OTP/CAPTCHA verification
-UPDATE candidates SET status = 'ACTIVE' WHERE email = 'aarav.sharma@dreamplacers.in';
-
--- Stop applications for a placed candidate
-UPDATE candidates SET status = 'PLACED' WHERE email = 'aarav.sharma@dreamplacers.in';
-```
+### 5. Dashboard & Console URLs
+| Page | URL | Who Can Access |
+| :--- | :--- | :--- |
+| **Login** | `http://localhost:3001/login` | Public (sign in with `FATHER_ADMIN_EMAIL` / `FATHER_ADMIN_PASS` or provisioned credentials) |
+| **Change Password** | `http://localhost:3001/change-password` | Any signed-in user with `must_reset_password = true` |
+| **Father Dashboard** | `http://localhost:3001/father-dashboard` | `FATHER_ADMIN`, `OPS_SUPPORT` |
+| **Institute Dashboard** | `http://localhost:3001/institute-dashboard` | `INSTITUTE_ADMIN` (and `FATHER_ADMIN`) |
+| **Individual Dashboard** | `http://localhost:3001/individual-dashboard` | `INDIVIDUAL_USER` (and `FATHER_ADMIN`) |
+| **Auto Role Router** | `http://localhost:3001/` | Redirects automatically to the signed-in user's dashboard |
+| **Health Check** | `http://localhost:3001/health` | Public (`{ status: "ok" }`) |

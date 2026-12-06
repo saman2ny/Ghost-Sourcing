@@ -12,28 +12,94 @@ services:
       timeout: 5s
       retries: 5
 
-  naukri-ghost-agent:
+  api-gateway:
     build:
-      context: ./agent
+      context: .
       dockerfile: Dockerfile
-    container_name: naukri-ghost-agent
+    command: ["node", "services/api-gateway/dist/server.js"]
     init: true
-    ipc: host
     restart: unless-stopped
-    command: ["node", "--watch", "index.js"]
-    volumes:
-      - ./agent:/app
-      - /app/node_modules
-    env_file:
-      - .env
+    env_file: .env
     environment:
       REDIS_URL: redis://redis:6379
       PORT: "3001"
     ports:
       - "3001:3001"
+    volumes:
+      - scratch_tmp:/tmp
+      - ./apps/web-console:/app/apps/web-console:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  dispatch-scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["node", "services/dispatch-scheduler/dist/index.js"]
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  worker-naukri:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["node", "services/worker-naukri/dist/index.js"]
+    init: true
+    ipc: host
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - scratch_tmp:/tmp
+      - ./apps/web-console:/app/apps/web-console:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  worker-indeed:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["node", "services/worker-indeed/dist/index.js"]
+    init: true
+    ipc: host
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - scratch_tmp:/tmp
+      - ./apps/web-console:/app/apps/web-console:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  worker-global:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["node", "services/worker-global/dist/index.js"]
+    init: true
+    ipc: host
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - scratch_tmp:/tmp
+      - ./apps/web-console:/app/apps/web-console:ro
     depends_on:
       redis:
         condition: service_healthy
 
 volumes:
   redis_data:
+  scratch_tmp:
