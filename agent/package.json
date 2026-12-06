@@ -1,0 +1,20 @@
+{
+  "name": "naukri-ghost-agent",
+  "version": "1.0.0",
+  "description": "AutoShortlist NaukriGhost 24/7 automated Naukri job application engine",
+  "main": "index.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node index.js",
+    "onboard": "node onboard.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.1",
+    "bullmq": "^5.40.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "ioredis": "^5.5.0",
+    "nodemailer": "^6.10.0",
+    "playwright": "^1.50.0"
+  }
+}

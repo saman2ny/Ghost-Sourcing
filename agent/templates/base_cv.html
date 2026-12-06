@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{FULL_NAME}} - Resume</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 12mm 14mm;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 10.5pt;
+      line-height: 1.42;
+      color: #111827;
+      background: #ffffff;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 780px;
+      margin: 0 auto;
+    }
+
+    header {
+      border-bottom: 1.5px solid #1f2937;
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      font-size: 19pt;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      color: #111827;
+      margin-bottom: 3px;
+    }
+
+    .headline {
+      font-size: 11pt;
+      font-weight: 600;
+      color: #374151;
+      margin-bottom: 5px;
+    }
+
+    .contact-row {
+      font-size: 9.5pt;
+      color: #4b5563;
+    }
+
+    .contact-row span + span::before {
+      content: " | ";
+      color: #9ca3af;
+      margin: 0 4px;
+    }
+
+    section {
+      margin-bottom: 12px;
+    }
+
+    h2 {
+      font-size: 11pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #111827;
+      border-bottom: 1px solid #d1d5db;
+      padding-bottom: 3px;
+      margin-bottom: 6px;
+    }
+
+    p {
+      font-size: 10pt;
+      color: #1f2937;
+    }
+
+    .skills-list {
+      font-size: 10pt;
+      color: #1f2937;
+      line-height: 1.5;
+    }
+
+    .projects-list {
+      font-size: 10pt;
+      color: #1f2937;
+    }
+
+    .project-item {
+      margin-bottom: 8px;
+    }
+
+    .project-title {
+      font-weight: 700;
+      color: #111827;
+      margin-bottom: 2px;
+    }
+
+    ul {
+      padding-left: 16px;
+    }
+
+    li {
+      margin-bottom: 2px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>{{FULL_NAME}}</h1>
+      <div class="headline">{{HEADLINE}}</div>
+      <div class="contact-row">
+        <span>{{EMAIL}}</span>
+        <span>{{LOCATION}}</span>
+      </div>
+    </header>
+
+    <section>
+      <h2>Professional Summary</h2>
+      <p>{{SUMMARY}}</p>
+    </section>
+
+    <section>
+      <h2>Technical Skills</h2>
+      <div class="skills-list">{{SKILLS}}</div>
+    </section>
+
+    <section>
+      <h2>Projects &amp; Experience</h2>
+      <div class="projects-list">{{PROJECTS}}</div>
+    </section>
+  </div>
+</body>
+</html>

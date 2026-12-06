@@ -1,0 +1,11 @@
+# Environment files
+.env
+.env.example
+.env.*
+
+# Dependencies
+node_modules/
+
+# Logs & OS files
+*.log
+.DS_Store

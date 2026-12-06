@@ -1,0 +1,39 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: autoshortlist-redis
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  naukri-ghost-agent:
+    build:
+      context: ./agent
+      dockerfile: Dockerfile
+    container_name: naukri-ghost-agent
+    init: true
+    ipc: host
+    restart: unless-stopped
+    command: ["node", "--watch", "index.js"]
+    volumes:
+      - ./agent:/app
+      - /app/node_modules
+    env_file:
+      - .env
+    environment:
+      REDIS_URL: redis://redis:6379
+      PORT: "3001"
+    ports:
+      - "3001:3001"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  redis_data:
