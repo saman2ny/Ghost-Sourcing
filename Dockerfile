@@ -11,6 +11,7 @@ COPY services/worker-indeed/package.json services/worker-indeed/
 COPY services/worker-global/package.json services/worker-global/
 
 RUN npm install
+RUN npx playwright install chrome || true
 
 COPY . .
 RUN npm run build

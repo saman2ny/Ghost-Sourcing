@@ -16,6 +16,7 @@ export interface SetupSessionState {
         expiresInSec: number;
         requestedAt: string;
     } | null;
+    debugScreenshotPath?: string | null;
     error?: string | null;
     updatedAt: string;
 }

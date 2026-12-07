@@ -124,7 +124,10 @@
               </div>
               <div class="field">
                 <label>${label} Password ${mod === 'naukri' ? '*' : '(optional for OTP)'}</label>
-                <input id="invPortalPass-${mod}" type="password" placeholder="Enter your ${label} password" />
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <input id="invPortalPass-${mod}" type="password" placeholder="Enter your ${label} password" style="flex:1;" />
+                  <button type="button" class="btn btn-sm" id="invPortalPassToggle-${mod}" title="Show / Hide Password" aria-label="Show password" style="padding:8px 10px;">👁</button>
+                </div>
               </div>
               <button type="button" class="btn btn-accent btn-sm" id="invConnectBtn-${mod}">
                 Connect ${label} Account
@@ -149,6 +152,16 @@
         let mode = 'CONNECT_EXISTING_ACCOUNT';
         let activeSessionId = null;
         let pollTimer = null;
+
+        const passInputEl = document.getElementById(`invPortalPass-${mod}`);
+        const passToggleEl = document.getElementById(`invPortalPassToggle-${mod}`);
+        if (passInputEl && passToggleEl) {
+          passToggleEl.addEventListener('click', () => {
+            const show = passInputEl.type === 'password';
+            passInputEl.type = show ? 'text' : 'password';
+            passToggleEl.textContent = show ? '🙈' : '👁';
+          });
+        }
 
         document.querySelectorAll(`[data-invmode-${mod}]`).forEach((btn) => {
           btn.addEventListener('click', () => {

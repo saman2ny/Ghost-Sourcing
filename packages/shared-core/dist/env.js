@@ -40,6 +40,9 @@ function loadEnv() {
             .split(',')
             .map((s) => s.trim())
             .filter(Boolean),
+        PROXY_IN_URL: process.env.PROXY_IN_URL || '',
+        PROXY_GLOBAL_URL: process.env.PROXY_GLOBAL_URL || '',
+        HEADLESS_BROWSER: process.env.HEADLESS_BROWSER !== 'false',
         FATHER_ADMIN_EMAIL: process.env.FATHER_ADMIN_EMAIL || 'father@autoshortlist.local',
         FATHER_ADMIN_PASS: process.env.FATHER_ADMIN_PASS || 'ChangeMe@123',
         WEB_BASE_URL: process.env.WEB_BASE_URL || 'http://localhost:3001',

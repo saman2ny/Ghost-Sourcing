@@ -13,6 +13,9 @@ export interface AppEnv {
     SMTP_PASS: string;
     ADMIN_ALERT_EMAIL: string;
     LANE_PROXIES: string[];
+    PROXY_IN_URL: string;
+    PROXY_GLOBAL_URL: string;
+    HEADLESS_BROWSER: boolean;
     FATHER_ADMIN_EMAIL: string;
     FATHER_ADMIN_PASS: string;
     WEB_BASE_URL: string;

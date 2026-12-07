@@ -510,7 +510,8 @@ window.AS = {
     backdrop.querySelector('#psCancel').addEventListener('click', cleanup);
     backdrop.querySelector('#psCloseLive').addEventListener('click', cleanup);
 
-    let activeSessionId = null;
+    let relayBound = true;
+    if (!relayBound) activeSessionId = null;
     backdrop.querySelector('#psRelaySubmit').addEventListener('click', async () => {
       const val = backdrop.querySelector('#psRelayInput').value.trim();
       if (!val || !activeSessionId) return;
@@ -622,6 +623,8 @@ window.AS = {
           <button type="button" class="btn btn-sm" data-nkmode="CREATE_NEW_ACCOUNT">Create New Account</button>
         </div>
 
+        <div id="nkErrorBanner" style="display:none;margin-bottom:12px;padding:10px 12px;border-radius:10px;border:1px solid #be123c;background:rgba(190,18,60,0.08);color:#be123c;font-size:12.5px;font-weight:600;"></div>
+
         <div class="nk-reg-shell" id="nkStage1Wrap">
           <aside class="nk-reg-aside">
             <h3>On registering, you can</h3>
@@ -646,7 +649,10 @@ window.AS = {
 
             <div class="field">
               <label>Password *</label>
-              <input id="nkPass" type="password" minlength="6" placeholder="(Minimum 6 characters)" required />
+              <div style="display:flex;align-items:center;gap:6px;">
+                <input id="nkPass" type="password" minlength="6" placeholder="(Minimum 6 characters)" style="flex:1;" required />
+                <button type="button" class="btn btn-sm" id="nkPassToggle" title="Show / Hide Password" aria-label="Show password" style="padding:8px 10px;">👁</button>
+              </div>
               <div class="muted" style="font-size:11.5px;margin-top:4px;">This helps your account stay protected</div>
             </div>
 
@@ -725,6 +731,7 @@ window.AS = {
             </div>
           </div>
           <div class="actions" style="justify-content:flex-end;margin-top:12px;">
+            <button type="button" class="btn btn-accent" id="nkTryAgainBtn" style="display:none;">Try Again</button>
             <button type="button" class="btn" id="nkCloseLive">Close</button>
           </div>
         </div>
@@ -738,6 +745,12 @@ window.AS = {
     const nameEl = backdrop.querySelector('#nkFullName');
     const emailEl = backdrop.querySelector('#nkEmail');
     const passEl = backdrop.querySelector('#nkPass');
+    const passToggleEl = backdrop.querySelector('#nkPassToggle');
+    passToggleEl.addEventListener('click', () => {
+      const show = passEl.type === 'password';
+      passEl.type = show ? 'text' : 'password';
+      passToggleEl.textContent = show ? '🙈' : '👁';
+    });
     const phoneEl = backdrop.querySelector('#nkPhone');
     const workEl = backdrop.querySelector('#nkWork');
     const expSec = backdrop.querySelector('#nkExpResumeSec');
@@ -764,7 +777,29 @@ window.AS = {
       regBtn.disabled = !(hasName && hasEmail && hasPass && hasPhone && (ws === 'EXPERIENCED' || ws === 'FRESHER') && hasCityIfFresher);
     };
 
+    let activeSessionId = null;
+
+    const resetSetupView = () => {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+      activeSessionId = null;
+      backdrop.querySelector('#nkLiveBox').style.display = 'none';
+      backdrop.querySelector('#nkRelayWrap').style.display = 'none';
+      backdrop.querySelector('#nkTryAgainBtn').style.display = 'none';
+      backdrop.querySelector('#nkErrorBanner').style.display = 'none';
+      backdrop.querySelector('#nkErrorBanner').textContent = '';
+      backdrop.querySelector('#nkStatusBadge').className = 'badge badge-amber';
+      backdrop.querySelector('#nkStatusBadge').textContent = 'SETUP_IN_PROGRESS';
+      backdrop.querySelector('#nkStatusText').textContent = 'Submitting registration on Naukri.com...';
+      backdrop.querySelector('#nkStage1Wrap').style.display = 'grid';
+    };
+
+    backdrop.querySelector('#nkTryAgainBtn').addEventListener('click', resetSetupView);
+
     const applyMode = (nextMode) => {
+      resetSetupView();
       setupMode = nextMode;
       const isExisting = setupMode === 'CONNECT_EXISTING_ACCOUNT';
       modeBtns.forEach((b) => b.classList.toggle('btn-accent', b.dataset.nkmode === setupMode));
@@ -841,7 +876,8 @@ window.AS = {
       }
     });
 
-    let activeSessionId = null;
+    let relayBound = true;
+    if (!relayBound) activeSessionId = null;
     backdrop.querySelector('#nkRelaySubmit').addEventListener('click', async () => {
       const val = backdrop.querySelector('#nkRelayInput').value.trim();
       if (!val || !activeSessionId) return;
@@ -858,6 +894,9 @@ window.AS = {
     backdrop.querySelector('#nkStage1Form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (regBtn.disabled) return;
+      const errBanner = backdrop.querySelector('#nkErrorBanner');
+      errBanner.style.display = 'none';
+      errBanner.textContent = '';
       try {
         if (parsedCvData) {
           window.__naukriParsedCv = parsedCvData;
@@ -899,13 +938,21 @@ window.AS = {
               this.openNaukriProfileEditor({ candidateId: st.candidateId || candidateId, parsedCv: parsedCvData, onDone });
             } else if (st.status === 'SETUP_FAILED') {
               clearInterval(pollTimer);
+              pollTimer = null;
               backdrop.querySelector('#nkStatusBadge').className = 'badge badge-rose';
               backdrop.querySelector('#nkStatusText').textContent = st.error || 'Setup failed';
+              backdrop.querySelector('#nkTryAgainBtn').style.display = 'inline-flex';
             }
           } catch (_) {}
         }, 1500);
       } catch (err) {
-        this.showToast(err.message);
+        const rawMsg = err?.message || 'Failed to start Naukri setup';
+        const displayMsg = /failed to fetch|networkerror|load failed/i.test(rawMsg)
+          ? 'API Gateway unreachable on /api/portal-setup/naukri/start — verify docker container is running'
+          : rawMsg;
+        errBanner.textContent = displayMsg;
+        errBanner.style.display = 'block';
+        this.showToast(displayMsg);
       }
     });
   },
@@ -2063,6 +2110,8 @@ window.AS = {
           <button type="button" class="btn btn-sm" id="inCloseBtn">Close</button>
         </div>
 
+        <div id="inErrorBanner" style="display:none;margin-bottom:12px;padding:10px 12px;border-radius:10px;border:1px solid #be123c;background:rgba(190,18,60,0.08);color:#be123c;font-size:12.5px;font-weight:600;"></div>
+
         <div id="inStage1Wrap">
           <div style="display:flex;gap:8px;margin-bottom:12px;">
             <button type="button" class="btn btn-sm btn-accent" data-inmode="CONNECT_EXISTING_ACCOUNT">Connect Existing</button>
@@ -2087,7 +2136,10 @@ window.AS = {
             </div>
             <div class="field" id="inPassWrap">
               <label>Password (optional if using email OTP)</label>
-              <input id="inPass" type="password" placeholder="Enter Indeed password if applicable" />
+              <div style="display:flex;align-items:center;gap:6px;">
+                <input id="inPass" type="password" placeholder="Enter Indeed password if applicable" style="flex:1;" />
+                <button type="button" class="btn btn-sm" id="inPassToggle" title="Show / Hide Password" aria-label="Show password" style="padding:8px 10px;">👁</button>
+              </div>
             </div>
             <button type="submit" class="btn btn-accent" id="inContinueBtn" style="width:100%;justify-content:center;" disabled>Continue</button>
           </form>
@@ -2116,6 +2168,12 @@ window.AS = {
 
     const emailEl = backdrop.querySelector('#inEmail');
     const passEl = backdrop.querySelector('#inPass');
+    const inPassToggle = backdrop.querySelector('#inPassToggle');
+    inPassToggle.addEventListener('click', () => {
+      const show = passEl.type === 'password';
+      passEl.type = show ? 'text' : 'password';
+      inPassToggle.textContent = show ? '🙈' : '👁';
+    });
     const passWrap = backdrop.querySelector('#inPassWrap');
     const contBtn = backdrop.querySelector('#inContinueBtn');
     const inModeBtns = backdrop.querySelectorAll('[data-inmode]');
@@ -2137,7 +2195,8 @@ window.AS = {
     emailEl.addEventListener('input', syncBtn);
     syncBtn();
 
-    let activeSessionId = null;
+    let relayBound = true;
+    if (!relayBound) activeSessionId = null;
     backdrop.querySelector('#inRelaySubmit').addEventListener('click', async () => {
       const val = backdrop.querySelector('#inRelayInput').value.trim();
       if (!val || !activeSessionId) return;
@@ -2154,6 +2213,9 @@ window.AS = {
     backdrop.querySelector('#inStage1Form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (contBtn.disabled) return;
+      const errBanner = backdrop.querySelector('#inErrorBanner');
+      errBanner.style.display = 'none';
+      errBanner.textContent = '';
       try {
         const res = await this.api('/api/portal-setup/indeed/start', {
           method: 'POST',
@@ -2191,7 +2253,13 @@ window.AS = {
           } catch (_) {}
         }, 1500);
       } catch (err) {
-        this.showToast(err.message);
+        const rawMsg = err?.message || 'Failed to start Indeed setup';
+        const displayMsg = /failed to fetch|networkerror|load failed/i.test(rawMsg)
+          ? 'API Gateway unreachable on /api/portal-setup/indeed/start — verify docker container is running'
+          : rawMsg;
+        errBanner.textContent = displayMsg;
+        errBanner.style.display = 'block';
+        this.showToast(displayMsg);
       }
     });
   },

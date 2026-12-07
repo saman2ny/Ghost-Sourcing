@@ -9,7 +9,6 @@ async function start() {
     const env = (0, shared_core_1.loadEnv)();
     const supabase = (0, shared_core_1.createSupabaseAdmin)(env);
     const redis = (0, shared_core_1.createRedisClient)(env.REDIS_URL);
-    const browser = await playwright_1.chromium.launch({ headless: true, args: ['--no-sandbox'] });
     const worker = new bullmq_1.Worker('worker-indeed', async (job) => {
         const { candidateId } = job.data;
         const { data, error } = await supabase.from('candidates').select('*').eq('id', candidateId).single();
@@ -17,30 +16,47 @@ async function start() {
             return { skipped: true };
         const candidate = data;
         if (job.name === 'setup-indeed') {
-            const context = await browser.newContext({ viewport: { width: 1366, height: 820 } });
-            return (0, indeedSetupRunner_1.runIndeedSetup)(env, supabase, redis, context, candidate, job.data);
+            const stealth = await (0, shared_core_1.launchStealthContext)(playwright_1.chromium, {
+                region: 'IN',
+                proxyUrl: env.PROXY_IN_URL || undefined,
+                headless: env.HEADLESS_BROWSER,
+            });
+            try {
+                return await (0, indeedSetupRunner_1.runIndeedSetup)(env, supabase, redis, stealth.context, candidate, job.data);
+            }
+            finally {
+                await stealth.close();
+            }
         }
         const rawCipher = candidate.encrypted_indeed_storage_state || candidate.encrypted_storage_state;
         const stateJson = rawCipher
             ? await (0, shared_core_1.decryptVaultText)(supabase, rawCipher, env.DB_ENCRYPTION_SECRET).catch(() => null)
             : null;
-        const storageState = stateJson ? JSON.parse(stateJson) : undefined;
-        const context = await browser.newContext({ viewport: { width: 1366, height: 820 }, storageState });
+        const stealth = await (0, shared_core_1.launchStealthContext)(playwright_1.chromium, {
+            region: 'IN',
+            proxyUrl: env.PROXY_IN_URL || undefined,
+            storageState: stateJson || undefined,
+            headless: env.HEADLESS_BROWSER,
+        });
         if (job.name === 'profile-sync') {
             try {
-                const page = await context.newPage();
+                const page = await stealth.context.newPage();
                 await (0, indeedSetupRunner_1.syncIndeedProfile)(page, candidate, '');
                 return { ok: true, synced: 'indeed' };
             }
             finally {
-                await context.close().catch(() => { });
+                await stealth.close();
             }
         }
-        return (0, indeedRunner_1.runIndeedCandidateLane)(supabase, context, candidate);
+        try {
+            return await (0, indeedRunner_1.runIndeedCandidateLane)(supabase, stealth.context, candidate);
+        }
+        finally {
+            await stealth.close();
+        }
     }, { connection: redis, concurrency: 4, lockDuration: 5400000 });
     const shutdown = async () => {
         await worker.close();
-        await browser.close();
         await redis.quit();
         process.exit(0);
     };

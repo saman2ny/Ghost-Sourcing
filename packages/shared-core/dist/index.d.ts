@@ -7,3 +7,4 @@ export * from './cvSanitizer';
 export * from './quotaGuard';
 export * from './portalProfileValidator';
 export * from './setupRelay';
+export * from './stealthBrowser';

@@ -1,9 +1,17 @@
+import crypto from 'crypto';
 import { Worker } from 'bullmq';
-import { CandidateRow, createRedisClient, createSupabaseAdmin, loadEnv } from '@autoshortlist/shared-core';
-import { closeSharedBrowser, openIsolatedLaneContext } from './lanePool';
+import { chromium } from 'playwright';
+import { CandidateRow, createRedisClient, createSupabaseAdmin, launchStealthContext, loadEnv } from '@autoshortlist/shared-core';
 import { runSessionSeeding } from './sessionSeeding';
 import { decryptCandidateState, runNaukriCandidateLane } from './naukriRunner';
 import { NaukriSetupJob, runNaukriSetup, syncNaukriProfile } from './naukriSetupRunner';
+
+function pickCandidateProxy(env: ReturnType<typeof loadEnv>, candidateId: string): string | undefined {
+  if (env.PROXY_IN_URL) return env.PROXY_IN_URL;
+  if (!env.LANE_PROXIES.length) return undefined;
+  const idx = crypto.createHash('sha256').update(candidateId).digest().readUInt32BE(0) % env.LANE_PROXIES.length;
+  return env.LANE_PROXIES[idx];
+}
 
 async function start() {
   const env = loadEnv();
@@ -18,41 +26,59 @@ async function start() {
       if (error || !data) return { skipped: true };
 
       const candidate = data as CandidateRow;
+      const proxyUrl = pickCandidateProxy(env, candidate.id);
+
       if (job.name === 'setup-naukri') {
-        const context = await openIsolatedLaneContext(env, `setup_${job.id}`, undefined);
-        return runNaukriSetup(env, supabase, redis, context, candidate, job.data as NaukriSetupJob);
+        const stealth = await launchStealthContext(chromium, {
+          region: 'IN',
+          proxyUrl,
+          headless: env.HEADLESS_BROWSER,
+        });
+        try {
+          return await runNaukriSetup(env, supabase, redis, stealth.context, candidate, job.data as NaukriSetupJob);
+        } finally {
+          await stealth.close();
+        }
       }
 
-      const stateJson = await decryptCandidateState(supabase, candidate, env.DB_ENCRYPTION_SECRET);
-      const context = await openIsolatedLaneContext(env, String(job.id), stateJson);
+      const stateJson = await decryptCandidateState(supabase, candidate, env.DB_ENCRYPTION_SECRET).catch(() => null);
+      const stealth = await launchStealthContext(chromium, {
+        region: 'IN',
+        proxyUrl,
+        storageState: stateJson || undefined,
+        headless: env.HEADLESS_BROWSER,
+      });
 
       if (job.name === 'profile-sync') {
         try {
-          const page = await context.newPage();
+          const page = await stealth.context.newPage();
           await syncNaukriProfile(page, candidate, '');
           return { ok: true, synced: 'naukri' };
         } finally {
-          await context.close().catch(() => {});
+          await stealth.close();
         }
       }
 
       if (job.name === 'session-seed') {
         try {
-          const page = await context.newPage();
+          const page = await stealth.context.newPage();
           return await runSessionSeeding(page, candidate, supabase, env.DB_ENCRYPTION_SECRET);
         } finally {
-          await context.close().catch(() => {});
+          await stealth.close();
         }
       }
 
-      return runNaukriCandidateLane(env, supabase, context, candidate);
+      try {
+        return await runNaukriCandidateLane(env, supabase, stealth.context, candidate);
+      } finally {
+        await stealth.close();
+      }
     },
     { connection: redis, concurrency: 4, lockDuration: 5400000 }
   );
 
   const shutdown = async () => {
     await worker.close();
-    await closeSharedBrowser();
     await redis.quit();
     process.exit(0);
   };

@@ -61,6 +61,18 @@ async function start() {
     createAuthMiddleware(env, supabase);
 
   const app = express();
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    res.setHeader('Access-Control-Allow-Origin', origin || '*');
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-ext-token');
+    if (req.method === 'OPTIONS') {
+      return res.sendStatus(204);
+    }
+    return next();
+  });
   app.use(express.json({ limit: '2mb' }));
   app.use((req, res, next) => {
     if (!req.path.startsWith('/api/') && !req.path.startsWith('/assets/')) {
@@ -71,6 +83,8 @@ async function start() {
     next();
   });
   app.use('/assets', express.static(path.join(WEB_CONSOLE_DIR, 'assets')));
+
+  app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
   app.get('/health', async (_req, res) => {
     try {

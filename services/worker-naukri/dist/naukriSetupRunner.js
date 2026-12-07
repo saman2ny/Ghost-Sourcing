@@ -26,6 +26,21 @@ async function renderMasterPdfToTmp(baseCvHtml, candidate) {
         await browser.close().catch(() => { });
     }
 }
+async function gotoWithRetry(page, url, options = {}) {
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+        try {
+            await page.goto(url, { waitUntil: options.waitUntil || 'domcontentloaded', timeout: options.timeout || 30000 });
+            return;
+        }
+        catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            const isTransient = /ERR_HTTP2_PROTOCOL_ERROR|ERR_CONNECTION_RESET/i.test(msg);
+            if (!isTransient || attempt === 2)
+                throw err;
+            await page.waitForTimeout(2000);
+        }
+    }
+}
 async function getDomMaxLength(page, selector) {
     try {
         const val = await page.locator(selector).first().getAttribute('maxlength', { timeout: 2500 });
@@ -276,15 +291,25 @@ async function syncNaukriProfile(page, candidate, masterPdfPath, careerPrefs) {
     }
 }
 async function runNaukriSetup(env, supabase, redis, context, candidate, job) {
-    const page = await context.newPage();
+    let page = await context.newPage();
+    let activeContext = context;
+    let closeFallback;
     let tmpPdfPath = null;
+    const stealthOptions = { region: 'IN', proxyUrl: env.PROXY_IN_URL || undefined, headless: env.HEADLESS_BROWSER };
     try {
         tmpPdfPath = await renderMasterPdfToTmp(candidate.base_cv_html, candidate);
         if (job.mode === 'CREATE_NEW_ACCOUNT') {
-            await page.goto('https://www.naukri.com/registration/createAccount', {
-                waitUntil: 'domcontentloaded',
-                timeout: 45000,
+            const regNav = await (0, shared_core_1.navigateWithTlsFallback)({
+                page,
+                url: 'https://www.naukri.com/registration/createAccount',
+                gotoOptions: { waitUntil: 'commit', timeout: 60000 },
+                firefoxLauncher: playwright_1.firefox,
+                stealthOptions,
             });
+            page = regNav.page;
+            activeContext = regNav.context;
+            if (regNav.closeFallback)
+                closeFallback = regNav.closeFallback;
             await page.locator('#name, input[name="name"]').first().fill(candidate.locked_full_name).catch(() => { });
             await page.locator('#email, input[name="email"]').first().fill(job.portalEmail).catch(() => { });
             await page.locator('#password, input[name="password"]').first().fill(job.portalPassword).catch(() => { });
@@ -308,29 +333,113 @@ async function runNaukriSetup(env, supabase, redis, context, candidate, job) {
             }
         }
         else {
-            await page.goto('https://www.naukri.com/nlogin/login', {
-                waitUntil: 'domcontentloaded',
-                timeout: 45000,
+            const loginNav = await (0, shared_core_1.navigateWithTlsFallback)({
+                page,
+                url: 'https://www.naukri.com/nlogin/login',
+                gotoOptions: { waitUntil: 'commit', timeout: 60000 },
+                firefoxLauncher: playwright_1.firefox,
+                stealthOptions,
             });
-            await page.locator('#usernameField, input[placeholder*="Email" i]').first().fill(job.portalEmail).catch(() => { });
-            await page.locator('#passwordField, input[type="password"]').first().fill(job.portalPassword).catch(() => { });
-            await page.locator('button[type="submit"], button:has-text("Login")').first().click().catch(() => { });
-            await page.waitForTimeout(2500);
-            const otpInput = page.locator('input[name*="otp" i], input[placeholder*="OTP" i]').first();
-            if (await otpInput.isVisible({ timeout: 4000 }).catch(() => false)) {
-                const otp = await (0, shared_core_1.requestHumanRelay)(env.REDIS_URL, redis, supabase, job.sessionId, candidate.id, 'naukri', { promptType: 'OTP', label: 'Enter Naukri Login OTP' });
-                await otpInput.fill(otp);
-                await page.locator('button:has-text("Verify"), button[type="submit"]').first().click().catch(() => { });
-                await page.waitForTimeout(2500);
+            page = loginNav.page;
+            activeContext = loginNav.context;
+            if (loginNav.closeFallback)
+                closeFallback = loginNav.closeFallback;
+            const emailInput = page
+                .locator('input#usernameField:visible, input[placeholder*="Email" i]:visible, input[placeholder*="Username" i]:visible, input[type="email"]:visible')
+                .first();
+            const passInput = page
+                .locator('input#passwordField:visible, input[placeholder*="Password" i]:visible, input[type="password"]:visible')
+                .first();
+            await emailInput.waitFor({ state: 'visible', timeout: 25000 });
+            await passInput.waitFor({ state: 'visible', timeout: 25000 });
+            await page.waitForTimeout(900);
+            await emailInput.click();
+            await emailInput.fill('');
+            await emailInput.pressSequentially(job.portalEmail, { delay: 45 });
+            await page.waitForTimeout(450);
+            await passInput.click();
+            await passInput.fill('');
+            await passInput.pressSequentially(job.portalPassword, { delay: 45 });
+            await page.waitForTimeout(500);
+            await page.locator('button[type="submit"]:visible, button.blue-btn:visible, button:has-text("Login"):visible').first().click();
+            await page.waitForTimeout(3500);
+            const otpSingleDigitLoc = page.locator('input[maxlength="1"]:visible');
+            const otpCombinedLoc = page.locator('input[name*="otp" i]:visible, input[id*="otp" i]:visible, input[placeholder*="OTP" i]:visible, input[maxlength="6"]:visible');
+            const raceOutcome = async () => {
+                const graceMs = env.HEADLESS_BROWSER === false ? 45000 : 25000;
+                const deadline = Date.now() + graceMs;
+                while (Date.now() < deadline) {
+                    const url = page.url();
+                    if (/mnjuser\/(homepage|profile)/i.test(url))
+                        return 'SUCCESS';
+                    const navVisible = await page.locator('a[href*="mnjuser"], .nI-gNb-drawer, .user-name').first().isVisible().catch(() => false);
+                    if (navVisible)
+                        return 'SUCCESS';
+                    const hasSingleDigitOtp = (await otpSingleDigitLoc.count().catch(() => 0)) >= 4;
+                    const hasCombinedOtp = await otpCombinedLoc.first().isVisible().catch(() => false);
+                    if (hasSingleDigitOtp || hasCombinedOtp)
+                        return 'OTP_REQUIRED';
+                    const bodyLower = (await page.locator('body').innerText().catch(() => '')).toLowerCase();
+                    if (/otp|verification code|enter the code|sent to your email|sent to your mobile/i.test(bodyLower)) {
+                        return 'OTP_REQUIRED';
+                    }
+                    if (/invalid.*password|incorrect|not registered|invalid details/i.test(bodyLower)) {
+                        return 'INVALID_CREDENTIALS';
+                    }
+                    const titleLower = (await page.title().catch(() => '')).toLowerCase();
+                    const isHardBlock = titleLower.includes('access denied') ||
+                        bodyLower.includes('errors.edgesuite.net');
+                    if (isHardBlock) {
+                        return 'BLOCKED_OR_CAPTCHA';
+                    }
+                    const isCaptcha = bodyLower.includes('g-recaptcha') || bodyLower.includes('are you a human');
+                    if (isCaptcha && env.HEADLESS_BROWSER !== false) {
+                        return 'BLOCKED_OR_CAPTCHA';
+                    }
+                    await page.waitForTimeout(600);
+                }
+                return 'BLOCKED_OR_CAPTCHA';
+            };
+            const outcome = await raceOutcome();
+            if (outcome === 'INVALID_CREDENTIALS') {
+                throw new Error('INVALID_CREDENTIALS: Invalid Naukri email or password.');
             }
-            // Verify login actually succeeded before syncing profile or marking ACTIVE
+            if (outcome === 'BLOCKED_OR_CAPTCHA') {
+                const shotPath = `/tmp/naukri_debug_${candidate.id}_${Date.now()}.png`;
+                await page.screenshot({ path: shotPath, fullPage: true }).catch(() => { });
+                await (0, shared_core_1.updateSetupSession)(redis, job.sessionId, { debugScreenshotPath: shotPath });
+                throw new Error(`Blocked by Naukri WAF/CAPTCHA (debug screenshot: ${shotPath})`);
+            }
+            if (outcome === 'OTP_REQUIRED') {
+                const otp = await (0, shared_core_1.requestHumanRelay)(env.REDIS_URL, redis, supabase, job.sessionId, candidate.id, 'naukri', { promptType: 'OTP', label: 'Enter the OTP sent to your Naukri email or mobile number' }, 180000);
+                const digitBoxCount = await otpSingleDigitLoc.count().catch(() => 0);
+                if (digitBoxCount >= 4) {
+                    const digits = otp.replace(/\D/g, '').split('');
+                    for (let d = 0; d < Math.min(digitBoxCount, digits.length); d += 1) {
+                        const box = otpSingleDigitLoc.nth(d);
+                        await box.click().catch(() => { });
+                        await box.fill('');
+                        await box.pressSequentially(digits[d], { delay: 60 });
+                        await page.waitForTimeout(80);
+                    }
+                }
+                else {
+                    await otpCombinedLoc.first().fill(otp);
+                }
+                await page.locator('button:has-text("Verify"):visible, button:has-text("Submit"):visible, button[type="submit"]:visible').first().click().catch(() => { });
+                await page.waitForURL(/mnjuser\/(homepage|profile)/i, { timeout: 20000 }).catch(() => { });
+            }
+            // Final verification before profile sync or marking ACTIVE
             await page.goto('https://www.naukri.com/mnjuser/profile', {
-                waitUntil: 'domcontentloaded',
-                timeout: 45000,
+                waitUntil: 'commit',
+                timeout: 60000,
             });
             await page.waitForTimeout(1500);
             const profileTitle = (await page.title().catch(() => '')).toLowerCase();
             if (profileTitle.includes('access denied')) {
+                const shotPath = `/tmp/naukri_debug_${candidate.id}_${Date.now()}.png`;
+                await page.screenshot({ path: shotPath, fullPage: true }).catch(() => { });
+                await (0, shared_core_1.updateSetupSession)(redis, job.sessionId, { debugScreenshotPath: shotPath });
                 throw new Error('Blocked by Naukri CDN (Access Denied)');
             }
             if (page.url().includes('/nlogin/') || page.url().includes('/registration/')) {
@@ -368,7 +477,7 @@ async function runNaukriSetup(env, supabase, redis, context, candidate, job) {
             roleCategory: job.roleCategory,
             preferredAnnualSalary: job.preferredAnnualSalary,
         });
-        const stateJson = JSON.stringify(await context.storageState());
+        const stateJson = JSON.stringify(await activeContext.storageState());
         const encryptedState = await (0, shared_core_1.encryptVaultText)(supabase, stateJson, env.DB_ENCRYPTION_SECRET);
         const encryptedPass = await (0, shared_core_1.encryptVaultText)(supabase, job.portalPassword, env.DB_ENCRYPTION_SECRET);
         await supabase
@@ -390,11 +499,14 @@ async function runNaukriSetup(env, supabase, redis, context, candidate, job) {
     }
     catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
+        const shotPath = `/tmp/naukri_debug_${candidate.id}_${Date.now()}.png`;
+        await page.screenshot({ path: shotPath, fullPage: true }).catch(() => { });
         await supabase.from('candidates').update({ naukri_status: 'SETUP_FAILED' }).eq('id', candidate.id);
         await (0, shared_core_1.updateSetupSession)(redis, job.sessionId, {
             status: 'SETUP_FAILED',
             prompt: null,
             error: msg,
+            debugScreenshotPath: fs_1.default.existsSync(shotPath) ? shotPath : undefined,
         });
         return { ok: false, status: 'SETUP_FAILED' };
     }
@@ -402,7 +514,10 @@ async function runNaukriSetup(env, supabase, redis, context, candidate, job) {
         if (tmpPdfPath && fs_1.default.existsSync(tmpPdfPath)) {
             fs_1.default.unlinkSync(tmpPdfPath);
         }
-        await context.close().catch(() => { });
+        if (closeFallback) {
+            await closeFallback().catch(() => { });
+        }
+        await activeContext.close().catch(() => { });
     }
 }
 //# sourceMappingURL=naukriSetupRunner.js.map

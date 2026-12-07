@@ -6,6 +6,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.createPortalSetupRoutes = createPortalSetupRoutes;
 const express_1 = require("express");
 const crypto_1 = __importDefault(require("crypto"));
+const fs_1 = __importDefault(require("fs"));
+const path_1 = __importDefault(require("path"));
 const shared_core_1 = require("@autoshortlist/shared-core");
 function createPortalSetupRoutes(env, supabase, redis, queues) {
     const router = (0, express_1.Router)();
@@ -229,6 +231,29 @@ function createPortalSetupRoutes(env, supabase, redis, queues) {
             ...session,
             portalStatus: session.module === 'naukri' ? cand?.naukri_status : cand?.indeed_status,
         });
+    });
+    router.get('/:sessionId/debug-screenshot', async (req, res) => {
+        const raw = await redis.get(`setup:session:${req.params.sessionId}`);
+        if (!raw)
+            return res.status(404).json({ error: 'Setup session not found or expired' });
+        const session = JSON.parse(raw);
+        const { data: cand } = await supabase
+            .from('candidates')
+            .select('id, institute_id')
+            .eq('id', session.candidateId)
+            .single();
+        if (cand && req.user?.role === 'INSTITUTE_ADMIN' && cand.institute_id !== req.user.institute_id) {
+            return res.status(403).json({ error: 'Forbidden' });
+        }
+        if (cand && req.user?.role === 'INDIVIDUAL_USER' && cand.id !== req.user.candidate_id) {
+            return res.status(403).json({ error: 'Forbidden' });
+        }
+        const shotPath = session.debugScreenshotPath ? path_1.default.resolve(session.debugScreenshotPath) : '';
+        if (!shotPath || !shotPath.startsWith('/tmp/') || !fs_1.default.existsSync(shotPath)) {
+            return res.status(404).json({ error: 'No debug screenshot captured for this session' });
+        }
+        res.setHeader('Content-Type', 'image/png');
+        return fs_1.default.createReadStream(shotPath).pipe(res);
     });
     router.post('/:sessionId/submit', async (req, res) => {
         const raw = await redis.get(`setup:session:${req.params.sessionId}`);
