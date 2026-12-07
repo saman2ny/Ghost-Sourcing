@@ -26,7 +26,6 @@ export async function runPermissionGatedDispatch(
     supabase
       .from('candidates')
       .select('*')
-      .eq('status', 'ACTIVE')
       .eq('auto_apply_paused', false)
       .eq('name_mismatch_flag', false),
   ]);
@@ -56,6 +55,10 @@ export async function runPermissionGatedDispatch(
     }
 
     for (const mod of effectiveModules) {
+      const modStatus =
+        mod === 'naukri' ? cand.naukri_status : mod === 'indeed' ? cand.indeed_status : cand.global_status;
+      if (modStatus !== 'ACTIVE') continue;
+
       const targetQueue = queues[mod];
       if (!targetQueue) continue;
 

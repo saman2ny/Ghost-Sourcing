@@ -4,6 +4,8 @@ import { AppEnv } from './env';
 export type ModuleName = 'naukri' | 'indeed' | 'global';
 export type TenantType = 'INSTITUTE' | 'INDIVIDUAL';
 export type PlatformRole = 'FATHER_ADMIN' | 'INSTITUTE_ADMIN' | 'INDIVIDUAL_USER' | 'OPS_SUPPORT';
+export type PortalStatus = 'NOT_CONNECTED' | 'SETUP_IN_PROGRESS' | 'OTP_RELAY_PENDING' | 'ACTIVE' | 'OTP_REQUIRED' | 'PAUSED' | 'SETUP_FAILED';
+export type WorkStatus = 'FRESHER' | 'EXPERIENCED';
 export interface InstituteRow {
     id: string;
     name: string;
@@ -26,6 +28,11 @@ export interface CandidateRow {
     email: string | null;
     phone: string | null;
     current_location: string | null;
+    work_status?: WorkStatus;
+    total_experience_years?: number;
+    current_ctc?: string | null;
+    expected_ctc?: string | null;
+    notice_period?: string | null;
     granted_modules: ModuleName[];
     target_regions: string[];
     target_roles: string[];
@@ -35,6 +42,15 @@ export interface CandidateRow {
     existing_cv_score: number | null;
     master_cv_score: number | null;
     cv_rating_breakdown: Record<string, unknown>;
+    naukri_email?: string | null;
+    encrypted_naukri_password?: string | null;
+    encrypted_naukri_storage_state?: string | null;
+    naukri_status?: PortalStatus;
+    indeed_email?: string | null;
+    encrypted_indeed_password?: string | null;
+    encrypted_indeed_storage_state?: string | null;
+    indeed_status?: PortalStatus;
+    global_status?: string;
     encrypted_password: string | null;
     encrypted_storage_state: string | null;
     status: 'PENDING_SESSION' | 'ACTIVE' | 'VERIFICATION_REQUIRED' | 'OTP_REQUIRED' | 'PAUSED';

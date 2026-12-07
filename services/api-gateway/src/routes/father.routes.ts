@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Queue } from 'bullmq';
+import Redis from 'ioredis';
 import {
   ModuleName,
   TenantType,
@@ -8,6 +9,34 @@ import {
   hashPassword,
 } from '@autoshortlist/shared-core';
 import { MailerService } from '../services/mailer.service';
+
+const RECHARGE_REQUESTS_KEY = 'autoshortlist:token_recharge_requests';
+const SEAT_TOPUP_REQUESTS_KEY = 'autoshortlist:seat_topup_requests';
+
+interface RechargeRequestEntry {
+  id: string;
+  tenantType: 'INSTITUTE' | 'INDIVIDUAL';
+  instituteId?: string;
+  candidateId?: string;
+  tenantName: string;
+  requesterEmail: string;
+  requestedTokens: number;
+  note?: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  createdAt: string;
+}
+
+interface SeatTopupRequestEntry {
+  id: string;
+  instituteId: string;
+  tenantName: string;
+  requesterEmail: string;
+  currentMaxCandidates?: number;
+  requestedSeats: number;
+  note?: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  createdAt: string;
+}
 
 export function createFatherRoutes(
   supabase: SupabaseClient,
@@ -17,7 +46,8 @@ export function createFatherRoutes(
     naukri: Queue;
     indeed: Queue;
     global: Queue;
-  }
+  },
+  redis: Redis
 ): Router {
   const router = Router();
   const ALLOWED_STATUSES = new Set(['active', 'waiting', 'completed', 'failed', 'delayed']);
@@ -200,11 +230,22 @@ export function createFatherRoutes(
       queues.global.getJobCounts('active', 'waiting', 'completed', 'failed', 'delayed'),
     ]);
 
+    const [rawReqs, rawSeatReqs] = await Promise.all([
+      redis.get(RECHARGE_REQUESTS_KEY),
+      redis.get(SEAT_TOPUP_REQUESTS_KEY),
+    ]);
+    const rechargeRequests = (rawReqs ? (JSON.parse(rawReqs) as RechargeRequestEntry[]) : [])
+      .filter((r) => r.status === 'PENDING');
+    const seatTopupRequests = (rawSeatReqs ? (JSON.parse(rawSeatReqs) as SeatTopupRequestEntry[]) : [])
+      .filter((r) => r.status === 'PENDING');
+
     return res.json({
       institutes: institutesRes.data || [],
       individuals: individualsRes.data || [],
       mismatchAlerts: mismatchRes.data || [],
       recentApplications: appsRes.data || [],
+      rechargeRequests,
+      seatTopupRequests,
       cronSchedule: '0 9 * * * (Asia/Kolkata)',
       queueStats: {
         dispatch: dispatchCounts,
@@ -373,6 +414,66 @@ export function createFatherRoutes(
 
     if (updErr) return res.status(500).json({ error: updErr.message });
     return res.json({ institute: updated });
+  });
+
+  router.post('/recharge-requests/:id/resolve', async (req, res) => {
+    const action = String((req.body || {}).action || '').toUpperCase();
+    if (action !== 'APPROVE' && action !== 'REJECT') {
+      return res.status(400).json({ error: 'action must be APPROVE or REJECT' });
+    }
+
+    const raw = await redis.get(RECHARGE_REQUESTS_KEY);
+    const list = raw ? (JSON.parse(raw) as RechargeRequestEntry[]) : [];
+    const reqItem = list.find((r) => r.id === req.params.id);
+    if (!reqItem) return res.status(404).json({ error: 'Recharge request not found' });
+
+    if (action === 'APPROVE' && reqItem.tenantType === 'INSTITUTE' && reqItem.instituteId) {
+      const { data: inst } = await supabase
+        .from('institutes')
+        .select('token_limit')
+        .eq('id', reqItem.instituteId)
+        .single();
+      if (inst) {
+        await supabase
+          .from('institutes')
+          .update({ token_limit: Number(inst.token_limit) + Number(reqItem.requestedTokens) })
+          .eq('id', reqItem.instituteId);
+      }
+    }
+
+    reqItem.status = action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+    await redis.set(RECHARGE_REQUESTS_KEY, JSON.stringify(list));
+    return res.json({ ok: true, request: reqItem });
+  });
+
+  router.post('/seat-topup-requests/:id/resolve', async (req, res) => {
+    const action = String((req.body || {}).action || '').toUpperCase();
+    if (action !== 'APPROVE' && action !== 'REJECT') {
+      return res.status(400).json({ error: 'action must be APPROVE or REJECT' });
+    }
+
+    const raw = await redis.get(SEAT_TOPUP_REQUESTS_KEY);
+    const list = raw ? (JSON.parse(raw) as SeatTopupRequestEntry[]) : [];
+    const reqItem = list.find((r) => r.id === req.params.id);
+    if (!reqItem) return res.status(404).json({ error: 'Seat top-up request not found' });
+
+    if (action === 'APPROVE' && reqItem.instituteId) {
+      const { data: inst } = await supabase
+        .from('institutes')
+        .select('max_candidates')
+        .eq('id', reqItem.instituteId)
+        .single();
+      if (inst) {
+        await supabase
+          .from('institutes')
+          .update({ max_candidates: Number(inst.max_candidates) + Number(reqItem.requestedSeats) })
+          .eq('id', reqItem.instituteId);
+      }
+    }
+
+    reqItem.status = action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+    await redis.set(SEAT_TOPUP_REQUESTS_KEY, JSON.stringify(list));
+    return res.json({ ok: true, request: reqItem });
   });
 
   router.patch('/candidates/:id', async (req, res) => {

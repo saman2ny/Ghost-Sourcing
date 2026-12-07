@@ -5,6 +5,7 @@ const shared_core_1 = require("@autoshortlist/shared-core");
 const lanePool_1 = require("./lanePool");
 const sessionSeeding_1 = require("./sessionSeeding");
 const naukriRunner_1 = require("./naukriRunner");
+const naukriSetupRunner_1 = require("./naukriSetupRunner");
 async function start() {
     const env = (0, shared_core_1.loadEnv)();
     const supabase = (0, shared_core_1.createSupabaseAdmin)(env);
@@ -15,8 +16,22 @@ async function start() {
         if (error || !data)
             return { skipped: true };
         const candidate = data;
+        if (job.name === 'setup-naukri') {
+            const context = await (0, lanePool_1.openIsolatedLaneContext)(env, `setup_${job.id}`, undefined);
+            return (0, naukriSetupRunner_1.runNaukriSetup)(env, supabase, redis, context, candidate, job.data);
+        }
         const stateJson = await (0, naukriRunner_1.decryptCandidateState)(supabase, candidate, env.DB_ENCRYPTION_SECRET);
         const context = await (0, lanePool_1.openIsolatedLaneContext)(env, String(job.id), stateJson);
+        if (job.name === 'profile-sync') {
+            try {
+                const page = await context.newPage();
+                await (0, naukriSetupRunner_1.syncNaukriProfile)(page, candidate, '');
+                return { ok: true, synced: 'naukri' };
+            }
+            finally {
+                await context.close().catch(() => { });
+            }
+        }
         if (job.name === 'session-seed') {
             try {
                 const page = await context.newPage();

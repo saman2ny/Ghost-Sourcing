@@ -118,6 +118,11 @@ async function runNaukriCandidateLane(env, supabase, context, candidate) {
             const slug = encodeURIComponent(role.trim().replace(/\s+/g, '-').toLowerCase());
             await page.goto(`https://www.naukri.com/${slug}-jobs`, { waitUntil: 'domcontentloaded', timeout: 60000 });
             await page.waitForTimeout(2500);
+            const pageTitle = (await page.title().catch(() => '')).toLowerCase();
+            const bodyText = (await page.locator('body').innerText().catch(() => '')).toLowerCase();
+            if (pageTitle.includes('access denied') || bodyText.includes('errors.edgesuite.net') || bodyText.includes("you don't have permission to access")) {
+                throw new Error('Blocked by Naukri CDN (Access Denied)');
+            }
             const cards = await page.evaluate(() => Array.from(document.querySelectorAll('article.jobTuple, div.srp-jobtuple-wrapper')).map((el) => ({
                 id: el.getAttribute('data-job-id') || '',
                 title: el.querySelector('a.title')?.textContent?.trim() || '',
@@ -191,11 +196,17 @@ async function runNaukriCandidateLane(env, supabase, context, candidate) {
     finally {
         const stateJson = JSON.stringify(await context.storageState());
         const encryptedState = await (0, shared_core_1.encryptVaultText)(supabase, stateJson, env.DB_ENCRYPTION_SECRET);
-        await supabase.from('candidates').update({ encrypted_storage_state: encryptedState }).eq('id', candidate.id);
+        await supabase
+            .from('candidates')
+            .update({
+            encrypted_naukri_storage_state: encryptedState,
+            encrypted_storage_state: encryptedState,
+        })
+            .eq('id', candidate.id);
         await context.close().catch(() => { });
     }
 }
 async function decryptCandidateState(supabase, candidate, secret) {
-    return (0, shared_core_1.decryptVaultText)(supabase, candidate.encrypted_storage_state, secret);
+    return (0, shared_core_1.decryptVaultText)(supabase, candidate.encrypted_naukri_storage_state || candidate.encrypted_storage_state, secret);
 }
 //# sourceMappingURL=naukriRunner.js.map

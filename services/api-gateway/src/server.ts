@@ -1,6 +1,7 @@
 import path from 'path';
 import express from 'express';
 import { Queue } from 'bullmq';
+import Redis from 'ioredis';
 import {
   createRedisClient,
   createSupabaseAdmin,
@@ -14,6 +15,9 @@ import { createFatherRoutes } from './routes/father.routes';
 import { createInstituteRoutes } from './routes/institute.routes';
 import { createIndividualRoutes } from './routes/individual.routes';
 import { createCvRoutes } from './routes/cv.routes';
+import { createPortalSetupRoutes } from './routes/portalSetup.routes';
+import { createInviteRoutes } from './routes/invite.routes';
+import { createExtensionRoutes } from './routes/extension.routes';
 
 const WEB_CONSOLE_DIR = path.resolve(__dirname, '../../../apps/web-console');
 
@@ -58,6 +62,14 @@ async function start() {
 
   const app = express();
   app.use(express.json({ limit: '2mb' }));
+  app.use((req, res, next) => {
+    if (!req.path.startsWith('/api/') && !req.path.startsWith('/assets/')) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+    }
+    next();
+  });
   app.use('/assets', express.static(path.join(WEB_CONSOLE_DIR, 'assets')));
 
   app.get('/health', async (_req, res) => {
@@ -71,6 +83,7 @@ async function start() {
 
   // Public login & forced password reset pages
   app.get('/login', (_req, res) => res.sendFile(path.join(WEB_CONSOLE_DIR, 'login.html')));
+  app.get('/invite/:token', (_req, res) => res.sendFile(path.join(WEB_CONSOLE_DIR, 'invite.html')));
   app.get('/change-password', requireAuth, (_req, res) =>
     res.sendFile(path.join(WEB_CONSOLE_DIR, 'change-password.html'))
   );
@@ -99,6 +112,14 @@ async function start() {
 
   // API routes
   app.use('/api/auth', createAuthRoutes(env, supabase, requireAuth));
+  app.use('/api/invite', createInviteRoutes(env, supabase, redis, { naukri: naukriQueue, indeed: indeedQueue }));
+  app.use('/api/extension', (req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-ext-token');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    return next();
+  }, createExtensionRoutes(env, supabase, redis, requireAuth));
   app.use(
     '/api/admin',
     requireAuth,
@@ -109,7 +130,7 @@ async function start() {
       naukri: naukriQueue,
       indeed: indeedQueue,
       global: globalQueue,
-    })
+    }, redis)
   );
   app.use(
     '/api/institute',
@@ -117,7 +138,7 @@ async function start() {
     requirePasswordResetCompleted,
     antiTamper,
     requireRole('INSTITUTE_ADMIN'),
-    createInstituteRoutes(env, supabase, naukriQueue)
+    createInstituteRoutes(env, supabase, { naukri: naukriQueue, indeed: indeedQueue }, redis)
   );
   app.use(
     '/api/individual',
@@ -125,9 +146,23 @@ async function start() {
     requirePasswordResetCompleted,
     antiTamper,
     requireRole('INDIVIDUAL_USER'),
-    createIndividualRoutes(supabase)
+    createIndividualRoutes(supabase, redis, { naukri: naukriQueue, indeed: indeedQueue })
   );
-  app.use('/api/cv', requireAuth, requirePasswordResetCompleted, antiTamper, createCvRoutes(env, supabase));
+  app.use(
+    '/api/cv',
+    requireAuth,
+    requirePasswordResetCompleted,
+    antiTamper,
+    createCvRoutes(env, supabase, { naukri: naukriQueue, indeed: indeedQueue })
+  );
+  app.use(
+    '/api/portal-setup',
+    requireAuth,
+    requirePasswordResetCompleted,
+    antiTamper,
+    requireRole('INSTITUTE_ADMIN', 'INDIVIDUAL_USER'),
+    createPortalSetupRoutes(env, supabase, redis, { naukri: naukriQueue, indeed: indeedQueue })
+  );
 
   app.listen(env.PORT, () => {
     console.log(`[api-gateway] Listening on http://localhost:${env.PORT}`);

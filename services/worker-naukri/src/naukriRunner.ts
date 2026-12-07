@@ -147,6 +147,12 @@ export async function runNaukriCandidateLane(
       await page.goto(`https://www.naukri.com/${slug}-jobs`, { waitUntil: 'domcontentloaded', timeout: 60000 });
       await page.waitForTimeout(2500);
 
+      const pageTitle = (await page.title().catch(() => '')).toLowerCase();
+      const bodyText = (await page.locator('body').innerText().catch(() => '')).toLowerCase();
+      if (pageTitle.includes('access denied') || bodyText.includes('errors.edgesuite.net') || bodyText.includes("you don't have permission to access")) {
+        throw new Error('Blocked by Naukri CDN (Access Denied)');
+      }
+
       const cards = await page.evaluate(() =>
         Array.from(document.querySelectorAll('article.jobTuple, div.srp-jobtuple-wrapper')).map((el) => ({
           id: el.getAttribute('data-job-id') || '',
@@ -227,11 +233,17 @@ export async function runNaukriCandidateLane(
   } finally {
     const stateJson = JSON.stringify(await context.storageState());
     const encryptedState = await encryptVaultText(supabase, stateJson, env.DB_ENCRYPTION_SECRET);
-    await supabase.from('candidates').update({ encrypted_storage_state: encryptedState }).eq('id', candidate.id);
+    await supabase
+      .from('candidates')
+      .update({
+        encrypted_naukri_storage_state: encryptedState,
+        encrypted_storage_state: encryptedState,
+      })
+      .eq('id', candidate.id);
     await context.close().catch(() => {});
   }
 }
 
 export async function decryptCandidateState(supabase: SupabaseClient, candidate: CandidateRow, secret: string) {
-  return decryptVaultText(supabase, candidate.encrypted_storage_state, secret);
+  return decryptVaultText(supabase, candidate.encrypted_naukri_storage_state || candidate.encrypted_storage_state, secret);
 }

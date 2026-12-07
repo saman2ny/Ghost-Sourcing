@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Ghost-Sourcing Companion</title>
+  <style>
+    body {
+      width: 360px;
+      margin: 0;
+      padding: 14px;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      background: #f4ede2;
+      color: #1f1a17;
+      font-size: 13px;
+    }
+    .card {
+      background: rgba(255, 252, 247, 0.94);
+      border: 1px solid rgba(120, 95, 70, 0.18);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    h1 { font-size: 15px; margin: 0 0 4px; }
+    .muted { color: #6e6257; font-size: 12px; }
+    label { display: block; font-size: 11.5px; font-weight: 600; margin: 8px 0 4px; }
+    input, select {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 7px 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(120, 95, 70, 0.25);
+      background: #fff;
+      font-size: 12.5px;
+    }
+    .row { display: flex; gap: 8px; margin-top: 10px; }
+    button {
+      flex: 1;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(120, 95, 70, 0.25);
+      background: #fff;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 12.5px;
+    }
+    button.primary {
+      background: #c2410c;
+      color: #fff;
+      border-color: #c2410c;
+    }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .stats { display: flex; gap: 8px; margin-top: 8px; }
+    .pill {
+      flex: 1;
+      text-align: center;
+      background: rgba(120, 95, 70, 0.08);
+      border-radius: 8px;
+      padding: 6px;
+      font-size: 11.5px;
+    }
+    #logBox {
+      margin-top: 8px;
+      max-height: 140px;
+      overflow-y: auto;
+      font-size: 11.5px;
+      line-height: 1.4;
+      color: #443b34;
+      background: rgba(255,255,255,0.7);
+      border-radius: 8px;
+      padding: 8px;
+      border: 1px solid rgba(120, 95, 70, 0.12);
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Ghost-Sourcing Companion</h1>
+    <div class="muted">Runs in your real Chrome browser (make sure you're signed into Naukri / Indeed).</div>
+    <label>API URL</label>
+    <input id="apiUrl" type="text" value="http://127.0.0.1:3001" />
+    <label>Companion Key</label>
+    <input id="extToken" type="password" placeholder="Paste gs_ext_... from Institute Dashboard" />
+    <div class="row">
+      <button id="connectBtn" class="primary">Connect &amp; Load Candidates</button>
+    </div>
+  </div>
+
+  <div class="card" id="runnerCard" style="display:none;">
+    <label>Candidate</label>
+    <select id="candSelect"></select>
+    <div class="row" style="margin-top:6px;">
+      <div style="flex:1;">
+        <label>Portal</label>
+        <select id="portalSelect">
+          <option value="naukri">Naukri</option>
+          <option value="indeed">Indeed</option>
+        </select>
+      </div>
+      <div style="width:90px;">
+        <label>Max Jobs</label>
+        <input id="maxJobs" type="number" min="1" max="25" value="5" />
+      </div>
+    </div>
+    <div class="row">
+      <button id="startBtn" class="primary">Start Auto-Apply</button>
+      <button id="stopBtn" disabled>Stop</button>
+    </div>
+    <div class="stats">
+      <div class="pill">Scouted<br><strong id="stScouted">0</strong></div>
+      <div class="pill">Applied<br><strong id="stApplied">0</strong></div>
+      <div class="pill">External<br><strong id="stExternal">0</strong></div>
+    </div>
+    <div id="logBox">Ready.</div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

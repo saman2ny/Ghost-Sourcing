@@ -1,10 +1,15 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.createIndividualRoutes = createIndividualRoutes;
 const express_1 = require("express");
+const crypto_1 = __importDefault(require("crypto"));
 const shared_core_1 = require("@autoshortlist/shared-core");
 const auth_1 = require("../middleware/auth");
-function createIndividualRoutes(supabase) {
+const RECHARGE_REQUESTS_KEY = 'autoshortlist:token_recharge_requests';
+function createIndividualRoutes(supabase, redis, queues) {
     const router = (0, express_1.Router)();
     router.get('/overview', async (req, res) => {
         const candidateId = req.user?.candidate_id;
@@ -61,6 +66,7 @@ function createIndividualRoutes(supabase) {
                 });
             }
         }
+        const hasGlobal = (existing.granted_modules || []).includes('global');
         const { data: updated, error: updErr } = await supabase
             .from('candidates')
             .update({
@@ -68,13 +74,48 @@ function createIndividualRoutes(supabase) {
             target_roles: Array.isArray(body.targetRoles) ? body.targetRoles : existing.target_roles,
             approved_keywords: Array.isArray(body.approvedKeywords) ? body.approvedKeywords : existing.approved_keywords,
             target_regions: Array.isArray(body.targetRegions) ? body.targetRegions : existing.target_regions,
+            ...(hasGlobal ? { global_status: 'ACTIVE' } : {}),
         })
             .eq('id', candidateId)
             .select('*')
             .single();
         if (updErr)
             return res.status(400).json({ error: updErr.message });
+        if (queues && updated) {
+            if (updated.naukri_status === 'ACTIVE') {
+                await queues.naukri.add('profile-sync', { candidateId }, { removeOnComplete: { count: 20 } }).catch(() => { });
+            }
+            if (updated.indeed_status === 'ACTIVE') {
+                await queues.indeed.add('profile-sync', { candidateId }, { removeOnComplete: { count: 20 } }).catch(() => { });
+            }
+        }
         return res.json({ candidate: updated });
+    });
+    router.post('/request-recharge', async (req, res) => {
+        const candidateId = req.user?.candidate_id;
+        if (!candidateId)
+            return res.status(400).json({ error: 'No candidate linked to user' });
+        const requestedTokens = Number((req.body || {}).requestedTokens || 250000);
+        if (!Number.isFinite(requestedTokens) || requestedTokens <= 0) {
+            return res.status(400).json({ error: 'requestedTokens must be a positive number' });
+        }
+        const { data: cand } = await supabase.from('candidates').select('locked_full_name').eq('id', candidateId).single();
+        const raw = await redis.get(RECHARGE_REQUESTS_KEY);
+        const list = raw ? JSON.parse(raw) : [];
+        const entry = {
+            id: crypto_1.default.randomUUID(),
+            tenantType: 'INDIVIDUAL',
+            candidateId,
+            tenantName: cand?.locked_full_name || 'Individual Candidate',
+            requesterEmail: req.user?.email || '',
+            requestedTokens: Math.floor(requestedTokens),
+            note: String((req.body || {}).note || '').trim(),
+            status: 'PENDING',
+            createdAt: new Date().toISOString(),
+        };
+        list.unshift(entry);
+        await redis.set(RECHARGE_REQUESTS_KEY, JSON.stringify(list.slice(0, 100)));
+        return res.status(201).json({ ok: true, request: entry });
     });
     return router;
 }

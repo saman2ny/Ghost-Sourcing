@@ -5,3 +5,5 @@ export * from './cryptoVault';
 export * from './nameAnchorGuard';
 export * from './cvSanitizer';
 export * from './quotaGuard';
+export * from './portalProfileValidator';
+export * from './setupRelay';

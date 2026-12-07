@@ -3,6 +3,7 @@ import { CandidateRow, createRedisClient, createSupabaseAdmin, loadEnv } from '@
 import { closeSharedBrowser, openIsolatedLaneContext } from './lanePool';
 import { runSessionSeeding } from './sessionSeeding';
 import { decryptCandidateState, runNaukriCandidateLane } from './naukriRunner';
+import { NaukriSetupJob, runNaukriSetup, syncNaukriProfile } from './naukriSetupRunner';
 
 async function start() {
   const env = loadEnv();
@@ -17,8 +18,23 @@ async function start() {
       if (error || !data) return { skipped: true };
 
       const candidate = data as CandidateRow;
+      if (job.name === 'setup-naukri') {
+        const context = await openIsolatedLaneContext(env, `setup_${job.id}`, undefined);
+        return runNaukriSetup(env, supabase, redis, context, candidate, job.data as NaukriSetupJob);
+      }
+
       const stateJson = await decryptCandidateState(supabase, candidate, env.DB_ENCRYPTION_SECRET);
       const context = await openIsolatedLaneContext(env, String(job.id), stateJson);
+
+      if (job.name === 'profile-sync') {
+        try {
+          const page = await context.newPage();
+          await syncNaukriProfile(page, candidate, '');
+          return { ok: true, synced: 'naukri' };
+        } finally {
+          await context.close().catch(() => {});
+        }
+      }
 
       if (job.name === 'session-seed') {
         try {

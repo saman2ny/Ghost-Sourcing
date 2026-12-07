@@ -21,4 +21,6 @@ __exportStar(require("./cryptoVault"), exports);
 __exportStar(require("./nameAnchorGuard"), exports);
 __exportStar(require("./cvSanitizer"), exports);
 __exportStar(require("./quotaGuard"), exports);
+__exportStar(require("./portalProfileValidator"), exports);
+__exportStar(require("./setupRelay"), exports);
 //# sourceMappingURL=index.js.map

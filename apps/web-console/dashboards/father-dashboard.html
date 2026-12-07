@@ -196,6 +196,22 @@
         </section>
 
         <section class="glass panel">
+          <h2>AI Token Recharge Requests</h2>
+          <table>
+            <thead><tr><th>Tenant</th><th>Requester</th><th>Requested Tokens</th><th>Note</th><th>Action</th></tr></thead>
+            <tbody id="rechargeRequestsBody"><tr><td colspan="5" class="muted">No pending recharge requests</td></tr></tbody>
+          </table>
+        </section>
+
+        <section class="glass panel">
+          <h2>Candidate Seat Top-Up Requests</h2>
+          <table>
+            <thead><tr><th>Institute</th><th>Requester</th><th>Requested Seats</th><th>Note</th><th>Action</th></tr></thead>
+            <tbody id="seatTopupRequestsBody"><tr><td colspan="5" class="muted">No pending seat top-up requests</td></tr></tbody>
+          </table>
+        </section>
+
+        <section class="glass panel">
           <h2>Name Mismatch &amp; Tamper Alerts</h2>
           <table>
             <thead><tr><th>Candidate</th><th>Detected Name</th><th>Action</th></tr></thead>
@@ -256,6 +272,38 @@
       window.__institutes = data.institutes || [];
       window.__individuals = data.individuals || [];
       renderTenants();
+
+      const reqs = data.rechargeRequests || [];
+      document.getElementById('rechargeRequestsBody').innerHTML = reqs.length
+        ? reqs.map((r) => `
+            <tr>
+              <td><span class="badge ${r.tenantType === 'INSTITUTE' ? 'badge-amber' : 'badge-green'}">${AS.escapeHtml(r.tenantType)} · ${AS.escapeHtml(r.tenantName)}</span></td>
+              <td class="muted">${AS.escapeHtml(r.requesterEmail)}</td>
+              <td><strong>+${Number(r.requestedTokens).toLocaleString()}</strong></td>
+              <td class="muted">${AS.escapeHtml(r.note || '-')}</td>
+              <td style="white-space:nowrap;">
+                <button type="button" class="btn btn-sm btn-accent" onclick="resolveRecharge('${AS.escapeHtml(r.id)}','APPROVE')">Approve &amp; Recharge</button>
+                <button type="button" class="btn btn-sm" onclick="resolveRecharge('${AS.escapeHtml(r.id)}','REJECT')">Reject</button>
+              </td>
+            </tr>
+          `).join('')
+        : '<tr><td colspan="5" class="muted">No pending recharge requests</td></tr>';
+
+      const seatReqs = data.seatTopupRequests || [];
+      document.getElementById('seatTopupRequestsBody').innerHTML = seatReqs.length
+        ? seatReqs.map((r) => `
+            <tr>
+              <td><span class="badge badge-amber">${AS.escapeHtml(r.tenantName)}</span></td>
+              <td class="muted">${AS.escapeHtml(r.requesterEmail)}</td>
+              <td><strong>+${Number(r.requestedSeats)} seats</strong></td>
+              <td class="muted">${AS.escapeHtml(r.note || '-')}</td>
+              <td style="white-space:nowrap;">
+                <button type="button" class="btn btn-sm btn-accent" onclick="resolveSeatTopup('${AS.escapeHtml(r.id)}','APPROVE')">Approve &amp; Add Seats</button>
+                <button type="button" class="btn btn-sm" onclick="resolveSeatTopup('${AS.escapeHtml(r.id)}','REJECT')">Reject</button>
+              </td>
+            </tr>
+          `).join('')
+        : '<tr><td colspan="5" class="muted">No pending seat top-up requests</td></tr>';
 
       document.getElementById('mismatchBody').innerHTML = data.mismatchAlerts.map((m) => `
         <tr>
@@ -371,36 +419,79 @@
 
     document.getElementById('tenantSearch').addEventListener('input', renderTenants);
 
-    async function rechargeInstituteTokens(id) {
-      const addStr = window.prompt('Enter tokens to add for this institute (applies globally to all its candidates):', '500000');
-      if (!addStr) return;
-      const addTokens = Number(addStr);
-      if (!Number.isFinite(addTokens) || addTokens <= 0) {
-        return AS.showToast('Enter a valid positive token amount');
-      }
-      await AS.api(`/api/admin/institutes/${id}/recharge-tokens`, {
+    async function resolveRecharge(id, action) {
+      await AS.api(`/api/admin/recharge-requests/${encodeURIComponent(id)}/resolve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ addTokens }),
+        body: JSON.stringify({ action }),
       });
-      AS.showToast(`Recharged +${addTokens.toLocaleString()} tokens`);
+      AS.showToast(action === 'APPROVE' ? 'Approved & recharged!' : 'Request rejected');
       load();
     }
 
-    async function editInstituteSlots(id, currentMax) {
-      const next = window.prompt('Enter new Max Candidates slot limit:', String(currentMax));
-      if (!next) return;
-      const num = Number(next);
-      if (!Number.isInteger(num) || num < 1) {
-        return AS.showToast('Please enter a valid positive number');
-      }
-      await AS.api(`/api/admin/institutes/${id}`, {
-        method: 'PATCH',
+    async function resolveSeatTopup(id, action) {
+      await AS.api(`/api/admin/seat-topup-requests/${encodeURIComponent(id)}/resolve`, {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ max_candidates: num }),
+        body: JSON.stringify({ action }),
       });
-      AS.showToast(`Updated max candidates to ${num}`);
+      AS.showToast(action === 'APPROVE' ? 'Approved & seats added!' : 'Seat request rejected');
       load();
+    }
+
+    async function rechargeInstituteTokens(id) {
+      AS.openModal({
+        title: 'Recharge Institute Tokens',
+        subtitle: 'Applies globally to all candidates under this institute.',
+        presets: [
+          { label: '+250K', value: 250000 },
+          { label: '+500K', value: 500000 },
+          { label: '+1M', value: 1000000 },
+        ],
+        fields: [
+          { name: 'addTokens', label: 'Tokens to Add', type: 'number', value: '500000', min: 1, required: true },
+        ],
+        submitLabel: 'Recharge Now',
+        onSubmit: async (vals, close) => {
+          const addTokens = Number(vals.addTokens);
+          if (!Number.isFinite(addTokens) || addTokens <= 0) {
+            return AS.showToast('Enter a valid positive token amount');
+          }
+          await AS.api(`/api/admin/institutes/${id}/recharge-tokens`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ addTokens }),
+          });
+          close();
+          AS.showToast(`Recharged +${addTokens.toLocaleString()} tokens`);
+          load();
+        },
+      });
+    }
+
+    async function editInstituteSlots(id, currentMax) {
+      AS.openModal({
+        title: 'Update Student Slot Limit',
+        subtitle: 'Set the maximum number of candidates this institute can enroll.',
+        fields: [
+          { name: 'maxCandidates', label: 'Max Candidates', type: 'number', value: String(currentMax), min: 1, required: true },
+        ],
+        submitLabel: 'Update Slots',
+        onSubmit: async (vals, close) => {
+          const num = Number(vals.maxCandidates);
+          if (!Number.isInteger(num) || num < 1) {
+            return AS.showToast('Please enter a valid positive number');
+          }
+          await AS.api(`/api/admin/institutes/${id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ max_candidates: num }),
+          });
+          close();
+          AS.showToast(`Updated max candidates to ${num}`);
+          load();
+        },
+      });
     }
 
     async function toggleInstituteStatus(id, nextStatus) {

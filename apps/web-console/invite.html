@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Candidate Invite — Ghost-Sourcing Auto-Apply</title>
+  <link rel="stylesheet" href="/assets/glass.css" />
+</head>
+<body>
+  <div class="shell" style="max-width:860px;margin:24px auto;">
+    <header class="glass topbar">
+      <div>
+        <div class="brand-title">Ghost-Sourcing · Candidate Auto-Apply Invite</div>
+        <div class="muted" id="invInstName">Loading invite details...</div>
+      </div>
+      <span class="badge badge-blue" id="invModulesBadge">-</span>
+    </header>
+
+    <div id="invErrorCard" class="glass panel" style="display:none;">
+      <h2 style="color:var(--rose);">Invite Unavailable</h2>
+      <p class="muted" id="invErrorText">This invite link is invalid or has expired.</p>
+    </div>
+
+    <div id="invMainWrap" style="display:none;flex-direction:column;gap:16px;">
+      <section class="glass panel">
+        <h2>1. Your Auto-Apply Profile</h2>
+        <p class="muted" style="margin-bottom:12px;">Enter your job preferences so the institute's daily AI agent applies to matching roles on your behalf.</p>
+        <form id="invEnrollForm" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="grid-2">
+            <div class="field">
+              <label>Full Name *</label>
+              <input id="invName" type="text" placeholder="e.g. Karthik Nair" required />
+            </div>
+            <div class="field">
+              <label>Email *</label>
+              <input id="invEmail" type="email" placeholder="e.g. karthik@gmail.com" required />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Mobile Number</label>
+              <input id="invPhone" type="tel" placeholder="+91 9876543210" />
+            </div>
+            <div class="field">
+              <label>Current Location *</label>
+              <input id="invLocation" type="text" value="Bengaluru" required />
+            </div>
+          </div>
+          <div class="field">
+            <label>Target Job Roles (comma-separated) *</label>
+            <input id="invRoles" type="text" placeholder="e.g. Angular Developer, Frontend Developer" required />
+          </div>
+          <div class="field">
+            <label>Skills &amp; Keywords (comma-separated) *</label>
+            <input id="invSkills" type="text" placeholder="e.g. Angular, TypeScript, RxJS, HTML5, CSS3" required />
+          </div>
+          <div class="actions">
+            <button type="submit" class="btn btn-accent" id="invSaveBtn">Save &amp; Continue to Portal Connection</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="glass panel" id="invPortalsSection" style="display:none;">
+        <h2>2. Connect Your Existing Job Portal Account(s)</h2>
+        <p class="muted" style="margin-bottom:14px;">Sign in to your existing Naukri / Indeed account below. If an OTP is requested, enter it right here — your credentials are encrypted and used only for daily auto-apply.</p>
+        <div id="invPortalCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;"></div>
+      </section>
+    </div>
+  </div>
+
+  <script src="/assets/app.js"></script>
+  <script>
+    const token = window.location.pathname.split('/').filter(Boolean).pop() || '';
+    let inviteState = null;
+
+    async function invApi(url, opts = {}) {
+      const headers = { ...(opts.headers || {}) };
+      if (opts.body && !(opts.body instanceof FormData) && !headers['Content-Type']) {
+        headers['Content-Type'] = 'application/json';
+      }
+      const res = await fetch(url, {
+        ...opts,
+        headers,
+        body: opts.body && !(opts.body instanceof FormData) && typeof opts.body !== 'string'
+          ? JSON.stringify(opts.body)
+          : opts.body,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    function statusBadge(st) {
+      const s = st || 'NOT_CONNECTED';
+      if (s === 'ACTIVE') return '<span class="badge badge-green">CONNECTED</span>';
+      if (s === 'OTP_RELAY_PENDING' || s === 'OTP_REQUIRED') return '<span class="badge badge-rose">OTP REQUIRED</span>';
+      if (s === 'SETUP_FAILED') return '<span class="badge badge-rose">SETUP FAILED</span>';
+      if (s === 'SETUP_IN_PROGRESS') return '<span class="badge badge-blue">CONNECTING...</span>';
+      return '<span class="badge badge-amber">NOT CONNECTED</span>';
+    }
+
+    function renderPortalCards() {
+      const mods = (inviteState?.grantedModules || []).filter((m) => m === 'naukri' || m === 'indeed');
+      const cand = inviteState?.candidate || {};
+      const container = document.getElementById('invPortalCards');
+      container.innerHTML = mods.map((mod) => {
+        const label = mod === 'naukri' ? 'Naukri' : 'Indeed';
+        const st = mod === 'naukri' ? cand.naukri_status : cand.indeed_status;
+        const isConnected = st === 'ACTIVE';
+        return `
+          <div class="glass" style="padding:14px;display:flex;flex-direction:column;gap:10px;" data-inv-mod="${mod}">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="font-size:15px;">${label} Account</strong>
+              <span id="invStatus-${mod}">${statusBadge(st)}</span>
+            </div>
+            <div id="invFormBody-${mod}" style="display:${isConnected ? 'none' : 'flex'};flex-direction:column;gap:10px;">
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn btn-sm btn-accent" data-invmode-${mod}="CONNECT_EXISTING_ACCOUNT">Connect Existing</button>
+                <button type="button" class="btn btn-sm" data-invmode-${mod}="CREATE_NEW_ACCOUNT">Create New</button>
+              </div>
+              <div class="field">
+                <label>${label} Email *</label>
+                <input id="invPortalEmail-${mod}" type="email" value="${AS.escapeHtml(cand.email || document.getElementById('invEmail').value.trim())}" />
+              </div>
+              <div class="field">
+                <label>${label} Password ${mod === 'naukri' ? '*' : '(optional for OTP)'}</label>
+                <input id="invPortalPass-${mod}" type="password" placeholder="Enter your ${label} password" />
+              </div>
+              <button type="button" class="btn btn-accent btn-sm" id="invConnectBtn-${mod}">
+                Connect ${label} Account
+              </button>
+            </div>
+            <div id="invDoneBox-${mod}" style="display:${isConnected ? 'block' : 'none'};font-size:13px;color:var(--emerald);font-weight:600;">
+              ✓ ${label} is connected and enrolled for daily auto-apply under ${AS.escapeHtml(inviteState?.instituteName || 'your institute')}.
+            </div>
+            <div id="invLive-${mod}" style="display:none;font-size:12.5px;" class="muted"></div>
+            <div id="invOtpBox-${mod}" style="display:none;padding:10px;border-radius:10px;border:1px solid var(--accent);background:rgba(194,65,12,0.06);">
+              <div id="invOtpLabel-${mod}" style="font-weight:700;font-size:12.5px;margin-bottom:6px;">Enter OTP</div>
+              <div style="display:flex;gap:8px;">
+                <input id="invOtpInput-${mod}" placeholder="Enter OTP..." style="flex:1;" />
+                <button type="button" class="btn btn-accent btn-sm" id="invOtpSubmit-${mod}">Verify</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      mods.forEach((mod) => {
+        let mode = 'CONNECT_EXISTING_ACCOUNT';
+        let activeSessionId = null;
+        let pollTimer = null;
+
+        document.querySelectorAll(`[data-invmode-${mod}]`).forEach((btn) => {
+          btn.addEventListener('click', () => {
+            mode = btn.getAttribute(`data-invmode-${mod}`);
+            document.querySelectorAll(`[data-invmode-${mod}]`).forEach((b) =>
+              b.classList.toggle('btn-accent', b.getAttribute(`data-invmode-${mod}`) === mode)
+            );
+          });
+        });
+
+        document.getElementById(`invOtpSubmit-${mod}`).addEventListener('click', async () => {
+          const val = document.getElementById(`invOtpInput-${mod}`).value.trim();
+          if (!val || !activeSessionId) return;
+          try {
+            await invApi(`/api/invite/${encodeURIComponent(token)}/portal/${encodeURIComponent(activeSessionId)}/submit`, {
+              method: 'POST',
+              body: { value: val },
+            });
+            document.getElementById(`invOtpInput-${mod}`).value = '';
+            document.getElementById(`invOtpBox-${mod}`).style.display = 'none';
+            document.getElementById(`invLive-${mod}`).textContent = 'OTP submitted! Completing verification...';
+          } catch (err) {
+            AS.showToast(err.message);
+          }
+        });
+
+        document.getElementById(`invConnectBtn-${mod}`).addEventListener('click', async () => {
+          const portalEmail = document.getElementById(`invPortalEmail-${mod}`).value.trim();
+          const portalPassword = document.getElementById(`invPortalPass-${mod}`).value;
+          const btn = document.getElementById(`invConnectBtn-${mod}`);
+          btn.disabled = true;
+          try {
+            const res = await invApi(`/api/invite/${encodeURIComponent(token)}/portal/${mod}/start`, {
+              method: 'POST',
+              body: {
+                mode,
+                portalEmail,
+                portalPassword,
+                phone: document.getElementById('invPhone').value.trim(),
+              },
+            });
+            activeSessionId = res.sessionId;
+            document.getElementById(`invStatus-${mod}`).innerHTML = statusBadge('SETUP_IN_PROGRESS');
+            const liveEl = document.getElementById(`invLive-${mod}`);
+            liveEl.style.display = 'block';
+            liveEl.style.color = '';
+            liveEl.textContent = `Verifying ${mod === 'naukri' ? 'Naukri' : 'Indeed'} login & syncing profile (~20–30s)...`;
+
+            if (pollTimer) clearInterval(pollTimer);
+            pollTimer = setInterval(async () => {
+              try {
+                const st = await invApi(`/api/invite/${encodeURIComponent(token)}/portal/${encodeURIComponent(activeSessionId)}/status`);
+                document.getElementById(`invStatus-${mod}`).innerHTML = statusBadge(st.status);
+                if (st.status === 'OTP_RELAY_PENDING' && st.prompt) {
+                  document.getElementById(`invOtpLabel-${mod}`).textContent = st.prompt.label || 'Enter OTP';
+                  document.getElementById(`invOtpBox-${mod}`).style.display = 'block';
+                  liveEl.textContent = `Waiting for OTP (${st.prompt.expiresInSec}s)...`;
+                } else if (st.status === 'ACTIVE') {
+                  clearInterval(pollTimer);
+                  btn.disabled = false;
+                  document.getElementById(`invFormBody-${mod}`).style.display = 'none';
+                  document.getElementById(`invOtpBox-${mod}`).style.display = 'none';
+                  liveEl.style.display = 'none';
+                  document.getElementById(`invDoneBox-${mod}`).style.display = 'block';
+                  AS.showToast(`${mod === 'naukri' ? 'Naukri' : 'Indeed'} connected!`);
+                } else if (st.status === 'SETUP_FAILED') {
+                  clearInterval(pollTimer);
+                  btn.disabled = false;
+                  liveEl.style.color = 'var(--rose)';
+                  liveEl.textContent = st.error || 'Connection failed. Check credentials and retry.';
+                }
+              } catch (_) {}
+            }, 1500);
+          } catch (err) {
+            btn.disabled = false;
+            AS.showToast(err.message);
+          }
+        });
+      });
+    }
+
+    async function loadInvite() {
+      try {
+        inviteState = await invApi(`/api/invite/${encodeURIComponent(token)}`);
+        document.getElementById('invInstName').textContent = `Invited by ${inviteState.instituteName}${inviteState.label ? ` · ${inviteState.label}` : ''}`;
+        document.getElementById('invModulesBadge').textContent = (inviteState.grantedModules || []).join(' + ').toUpperCase();
+        document.getElementById('invMainWrap').style.display = 'flex';
+
+        if (inviteState.candidate) {
+          const c = inviteState.candidate;
+          document.getElementById('invName').value = c.locked_full_name || '';
+          document.getElementById('invEmail').value = c.email || '';
+          document.getElementById('invPhone').value = c.phone || '';
+          document.getElementById('invLocation').value = c.current_location || 'Bengaluru';
+          document.getElementById('invRoles').value = (c.target_roles || []).join(', ');
+          document.getElementById('invSkills').value = (c.approved_keywords || []).join(', ');
+          document.getElementById('invSaveBtn').textContent = 'Update Profile Details';
+          document.getElementById('invPortalsSection').style.display = 'block';
+          renderPortalCards();
+        }
+      } catch (err) {
+        document.getElementById('invInstName').textContent = 'Invite unavailable';
+        document.getElementById('invErrorCard').style.display = 'block';
+        document.getElementById('invErrorText').textContent = err.message;
+      }
+    }
+
+    document.getElementById('invEnrollForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('invSaveBtn');
+      btn.disabled = true;
+      try {
+        const res = await invApi(`/api/invite/${encodeURIComponent(token)}/enroll`, {
+          method: 'POST',
+          body: {
+            lockedFullName: document.getElementById('invName').value.trim(),
+            email: document.getElementById('invEmail').value.trim(),
+            phone: document.getElementById('invPhone').value.trim(),
+            currentLocation: document.getElementById('invLocation').value.trim(),
+            targetRoles: document.getElementById('invRoles').value.split(',').map((s) => s.trim()).filter(Boolean),
+            approvedKeywords: document.getElementById('invSkills').value.split(',').map((s) => s.trim()).filter(Boolean),
+          },
+        });
+        inviteState.candidateId = res.candidateId;
+        inviteState.candidate = res.candidate;
+        document.getElementById('invPortalsSection').style.display = 'block';
+        btn.textContent = 'Update Profile Details';
+        renderPortalCards();
+        AS.showToast('Profile saved! Now connect your Naukri / Indeed account below.');
+      } catch (err) {
+        AS.showToast(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    loadInvite();
+  </script>
+</body>
+</html>

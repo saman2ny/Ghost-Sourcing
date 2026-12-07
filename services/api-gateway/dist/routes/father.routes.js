@@ -3,7 +3,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.createFatherRoutes = createFatherRoutes;
 const express_1 = require("express");
 const shared_core_1 = require("@autoshortlist/shared-core");
-function createFatherRoutes(supabase, mailer, queues) {
+const RECHARGE_REQUESTS_KEY = 'autoshortlist:token_recharge_requests';
+const SEAT_TOPUP_REQUESTS_KEY = 'autoshortlist:seat_topup_requests';
+function createFatherRoutes(supabase, mailer, queues, redis) {
     const router = (0, express_1.Router)();
     const ALLOWED_STATUSES = new Set(['active', 'waiting', 'completed', 'failed', 'delayed']);
     router.post('/create-tenant', async (req, res) => {
@@ -156,11 +158,21 @@ function createFatherRoutes(supabase, mailer, queues) {
             queues.indeed.getJobCounts('active', 'waiting', 'completed', 'failed', 'delayed'),
             queues.global.getJobCounts('active', 'waiting', 'completed', 'failed', 'delayed'),
         ]);
+        const [rawReqs, rawSeatReqs] = await Promise.all([
+            redis.get(RECHARGE_REQUESTS_KEY),
+            redis.get(SEAT_TOPUP_REQUESTS_KEY),
+        ]);
+        const rechargeRequests = (rawReqs ? JSON.parse(rawReqs) : [])
+            .filter((r) => r.status === 'PENDING');
+        const seatTopupRequests = (rawSeatReqs ? JSON.parse(rawSeatReqs) : [])
+            .filter((r) => r.status === 'PENDING');
         return res.json({
             institutes: institutesRes.data || [],
             individuals: individualsRes.data || [],
             mismatchAlerts: mismatchRes.data || [],
             recentApplications: appsRes.data || [],
+            rechargeRequests,
+            seatTopupRequests,
             cronSchedule: '0 9 * * * (Asia/Kolkata)',
             queueStats: {
                 dispatch: dispatchCounts,
@@ -299,6 +311,60 @@ function createFatherRoutes(supabase, mailer, queues) {
         if (updErr)
             return res.status(500).json({ error: updErr.message });
         return res.json({ institute: updated });
+    });
+    router.post('/recharge-requests/:id/resolve', async (req, res) => {
+        const action = String((req.body || {}).action || '').toUpperCase();
+        if (action !== 'APPROVE' && action !== 'REJECT') {
+            return res.status(400).json({ error: 'action must be APPROVE or REJECT' });
+        }
+        const raw = await redis.get(RECHARGE_REQUESTS_KEY);
+        const list = raw ? JSON.parse(raw) : [];
+        const reqItem = list.find((r) => r.id === req.params.id);
+        if (!reqItem)
+            return res.status(404).json({ error: 'Recharge request not found' });
+        if (action === 'APPROVE' && reqItem.tenantType === 'INSTITUTE' && reqItem.instituteId) {
+            const { data: inst } = await supabase
+                .from('institutes')
+                .select('token_limit')
+                .eq('id', reqItem.instituteId)
+                .single();
+            if (inst) {
+                await supabase
+                    .from('institutes')
+                    .update({ token_limit: Number(inst.token_limit) + Number(reqItem.requestedTokens) })
+                    .eq('id', reqItem.instituteId);
+            }
+        }
+        reqItem.status = action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+        await redis.set(RECHARGE_REQUESTS_KEY, JSON.stringify(list));
+        return res.json({ ok: true, request: reqItem });
+    });
+    router.post('/seat-topup-requests/:id/resolve', async (req, res) => {
+        const action = String((req.body || {}).action || '').toUpperCase();
+        if (action !== 'APPROVE' && action !== 'REJECT') {
+            return res.status(400).json({ error: 'action must be APPROVE or REJECT' });
+        }
+        const raw = await redis.get(SEAT_TOPUP_REQUESTS_KEY);
+        const list = raw ? JSON.parse(raw) : [];
+        const reqItem = list.find((r) => r.id === req.params.id);
+        if (!reqItem)
+            return res.status(404).json({ error: 'Seat top-up request not found' });
+        if (action === 'APPROVE' && reqItem.instituteId) {
+            const { data: inst } = await supabase
+                .from('institutes')
+                .select('max_candidates')
+                .eq('id', reqItem.instituteId)
+                .single();
+            if (inst) {
+                await supabase
+                    .from('institutes')
+                    .update({ max_candidates: Number(inst.max_candidates) + Number(reqItem.requestedSeats) })
+                    .eq('id', reqItem.instituteId);
+            }
+        }
+        reqItem.status = action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+        await redis.set(SEAT_TOPUP_REQUESTS_KEY, JSON.stringify(list));
+        return res.json({ ok: true, request: reqItem });
     });
     router.patch('/candidates/:id', async (req, res) => {
         const allowed = ['granted_modules', 'target_regions', 'auto_apply_paused', 'name_mismatch_flag', 'status'];

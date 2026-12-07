@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Ghost-Sourcing Auto-Apply Companion",
+  "version": "1.0.0",
+  "description": "Runs Naukri & Indeed job scouting and auto-apply in your real Chrome session and syncs results to Ghost-Sourcing.",
+  "permissions": [
+    "storage",
+    "tabs",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://www.naukri.com/*",
+    "https://in.indeed.com/*",
+    "https://www.indeed.com/*",
+    "http://localhost:3001/*",
+    "http://127.0.0.1:3001/*"
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  }
+}

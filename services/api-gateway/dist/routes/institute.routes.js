@@ -1,23 +1,39 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.createInstituteRoutes = createInstituteRoutes;
 const express_1 = require("express");
+const crypto_1 = __importDefault(require("crypto"));
 const shared_core_1 = require("@autoshortlist/shared-core");
-function createInstituteRoutes(env, supabase, naukriQueue) {
+const invite_routes_1 = require("./invite.routes");
+const RECHARGE_REQUESTS_KEY = 'autoshortlist:token_recharge_requests';
+const SEAT_TOPUP_REQUESTS_KEY = 'autoshortlist:seat_topup_requests';
+function createInstituteRoutes(env, supabase, queues, redis) {
     const router = (0, express_1.Router)();
     router.get('/overview', async (req, res) => {
         const instituteId = req.user?.institute_id;
         if (!instituteId)
             return res.status(400).json({ error: 'No institute linked to user' });
-        const [instRes, studentsRes] = await Promise.all([
+        const [instRes, studentsPrimary] = await Promise.all([
             supabase.from('institutes').select('*').eq('id', instituteId).single(),
             supabase
                 .from('candidates')
-                .select('id, locked_full_name, email, current_location, granted_modules, target_roles, approved_keywords, existing_cv_score, master_cv_score, base_cv_html, status, auto_apply_paused, created_at')
+                .select('id, locked_full_name, email, phone, current_location, work_status, total_experience_years, current_ctc, expected_ctc, notice_period, granted_modules, target_roles, approved_keywords, existing_cv_score, master_cv_score, base_cv_html, status, naukri_status, indeed_status, global_status, auto_apply_paused, created_at')
                 .eq('institute_id', instituteId)
                 .order('created_at', { ascending: false }),
         ]);
-        const students = (studentsRes.data || []);
+        let studentsData = studentsPrimary.data;
+        if (studentsPrimary.error) {
+            const fallback = await supabase
+                .from('candidates')
+                .select('id, locked_full_name, email, phone, current_location, granted_modules, target_roles, approved_keywords, existing_cv_score, master_cv_score, base_cv_html, status, auto_apply_paused, created_at')
+                .eq('institute_id', instituteId)
+                .order('created_at', { ascending: false });
+            studentsData = fallback.data;
+        }
+        const students = (studentsData || []);
         const studentIds = students.map((s) => s.id);
         const nameMap = new Map(students.map((s) => [s.id, s.locked_full_name]));
         let applications = [];
@@ -34,6 +50,7 @@ function createInstituteRoutes(env, supabase, naukriQueue) {
             }));
         }
         const statsByStudent = new Map();
+        const portalStats = new Map();
         for (const app of applications) {
             const curr = statsByStudent.get(app.candidate_id) || { dispatched: 0, applied: 0, external: 0, failed: 0, lastRunAt: null };
             curr.dispatched += 1;
@@ -46,13 +63,97 @@ function createInstituteRoutes(env, supabase, naukriQueue) {
             if (!curr.lastRunAt)
                 curr.lastRunAt = app.applied_at;
             statsByStudent.set(app.candidate_id, curr);
+            const modKey = `${app.candidate_id}:${app.module}`;
+            const pCurr = portalStats.get(modKey) || { applied: 0, external: 0, failed: 0, lastRunAt: null };
+            if (app.status === 'APPLIED')
+                pCurr.applied += 1;
+            else if (app.status === 'EXTERNAL_REDIRECT')
+                pCurr.external += 1;
+            else if (app.status === 'FAILED')
+                pCurr.failed += 1;
+            if (!pCurr.lastRunAt)
+                pCurr.lastRunAt = app.applied_at;
+            portalStats.set(modKey, pCurr);
         }
+        const studentIdSet = new Set(studentIds);
+        const liveQueueState = new Map();
+        const statePriority = { RUNNING: 4, QUEUED: 3, FAILED: 2, COMPLETED: 1, IDLE: 0 };
+        async function inspectQueue(mod, q) {
+            const [activeJobs, waitingJobs, failedJobs, completedJobs] = await Promise.all([
+                q.getJobs(['active'], 0, 10).catch(() => []),
+                q.getJobs(['waiting', 'delayed'], 0, 15).catch(() => []),
+                q.getJobs(['failed'], 0, 10).catch(() => []),
+                q.getJobs(['completed'], 0, 10).catch(() => []),
+            ]);
+            const buckets = [
+                ['RUNNING', activeJobs],
+                ['QUEUED', waitingJobs],
+                ['FAILED', failedJobs],
+                ['COMPLETED', completedJobs],
+            ];
+            for (const [mapped, jobs] of buckets) {
+                for (const j of jobs) {
+                    if (!j || j.name !== 'apply-run')
+                        continue;
+                    const cid = String(j.data?.candidateId || '');
+                    if (!studentIdSet.has(cid))
+                        continue;
+                    const key = `${cid}:${mod}`;
+                    const prev = liveQueueState.get(key);
+                    const ts = j.finishedOn || j.processedOn || j.timestamp || 0;
+                    const rv = (j.returnvalue || {});
+                    if (!prev || statePriority[mapped] > statePriority[prev.state] || (mapped === prev.state && ts > (prev.updatedAt || 0))) {
+                        liveQueueState.set(key, {
+                            state: mapped,
+                            jobId: String(j.id || ''),
+                            failReason: j.failedReason || (rv.halted ? `Halted: ${rv.halted}` : undefined),
+                            updatedAt: ts,
+                            scouted: typeof rv.scouted === 'number' ? rv.scouted : null,
+                            finishedAt: j.finishedOn ? new Date(j.finishedOn).toISOString() : null,
+                        });
+                    }
+                }
+            }
+        }
+        if (studentIds.length > 0) {
+            await Promise.all([inspectQueue('naukri', queues.naukri), inspectQueue('indeed', queues.indeed)]);
+        }
+        const buildPortalRun = (cid, mod) => {
+            const qInfo = liveQueueState.get(`${cid}:${mod}`);
+            const pStats = portalStats.get(`${cid}:${mod}`) || { applied: 0, external: 0, failed: 0, lastRunAt: null };
+            return {
+                state: qInfo?.state || 'IDLE',
+                jobId: qInfo?.jobId || null,
+                failReason: qInfo?.failReason || null,
+                scouted: qInfo?.scouted ?? null,
+                finishedAt: qInfo?.finishedAt || null,
+                ...pStats,
+                lastRunAt: pStats.lastRunAt || qInfo?.finishedAt || null,
+            };
+        };
         const enrichedStudents = students.map((s) => ({
             ...s,
             stats: statsByStudent.get(s.id) || { dispatched: 0, applied: 0, external: 0, failed: 0, lastRunAt: null },
+            portalRuns: {
+                naukri: buildPortalRun(s.id, 'naukri'),
+                indeed: buildPortalRun(s.id, 'indeed'),
+            },
         }));
+        const instituteData = instRes.data
+            ? {
+                ...instRes.data,
+                candidates_created_count: students.length,
+            }
+            : instRes.data;
+        if (instRes.data && Number(instRes.data.candidates_created_count) !== students.length) {
+            supabase
+                .from('institutes')
+                .update({ candidates_created_count: students.length })
+                .eq('id', instituteId)
+                .then(() => { });
+        }
         return res.json({
-            institute: instRes.data,
+            institute: instituteData,
             students: enrichedStudents,
             applications,
         });
@@ -129,6 +230,11 @@ function createInstituteRoutes(env, supabase, naukriQueue) {
                 email,
                 phone: body.phone || null,
                 current_location: body.currentLocation || targetRegions[0],
+                work_status: body.workStatus === 'FRESHER' ? 'FRESHER' : 'EXPERIENCED',
+                total_experience_years: Number(body.totalExperienceYears) || 0,
+                current_ctc: body.currentCtc?.trim() || null,
+                expected_ctc: body.expectedCtc?.trim() || null,
+                notice_period: body.noticePeriod?.trim() || null,
                 granted_modules: requestedMods,
                 target_regions: targetRegions,
                 target_roles: targetRoles,
@@ -152,12 +258,205 @@ function createInstituteRoutes(env, supabase, naukriQueue) {
             return res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
         }
     });
+    router.patch('/students/:id', async (req, res) => {
+        const instituteId = req.user?.institute_id;
+        if (!instituteId)
+            return res.status(400).json({ error: 'No institute linked to user' });
+        const { data: existing, error: fetchErr } = await supabase
+            .from('candidates')
+            .select('id, institute_id, email, phone, current_location, target_roles, approved_keywords')
+            .eq('id', req.params.id)
+            .single();
+        if (fetchErr || !existing)
+            return res.status(404).json({ error: 'Candidate not found' });
+        if (existing.institute_id !== instituteId)
+            return res.status(403).json({ error: 'Forbidden' });
+        const body = (req.body || {});
+        const patch = {};
+        if (typeof body.email === 'string' && body.email.trim())
+            patch.email = body.email.trim().toLowerCase();
+        if (typeof body.phone === 'string')
+            patch.phone = body.phone.trim() || null;
+        if (typeof body.currentLocation === 'string' && body.currentLocation.trim())
+            patch.current_location = body.currentLocation.trim();
+        if (Array.isArray(body.targetRoles) && body.targetRoles.length) {
+            patch.target_roles = body.targetRoles.map((r) => String(r).trim()).filter(Boolean);
+        }
+        if (Array.isArray(body.approvedKeywords) && body.approvedKeywords.length) {
+            patch.approved_keywords = body.approvedKeywords.map((k) => String(k).trim()).filter(Boolean);
+        }
+        const { data: student, error: updErr } = await supabase
+            .from('candidates')
+            .update(patch)
+            .eq('id', req.params.id)
+            .select('*')
+            .single();
+        if (updErr)
+            return res.status(400).json({ error: updErr.message });
+        return res.json({ ok: true, student });
+    });
+    router.get('/invites', async (req, res) => {
+        const instituteId = req.user?.institute_id;
+        if (!instituteId)
+            return res.status(400).json({ error: 'No institute linked to user' });
+        const tokens = await redis.lrange(`${invite_routes_1.INVITE_LIST_PREFIX}${instituteId}`, 0, 29);
+        const invites = [];
+        for (const token of tokens) {
+            const raw = await redis.get(`${invite_routes_1.INVITE_KEY_PREFIX}${token}`);
+            if (raw)
+                invites.push(JSON.parse(raw));
+        }
+        return res.json({ invites });
+    });
+    router.post('/invites', async (req, res) => {
+        const instituteId = req.user?.institute_id;
+        if (!instituteId)
+            return res.status(400).json({ error: 'No institute linked to user' });
+        try {
+            const institute = await (0, shared_core_1.assertInstituteCanCreateCandidate)(supabase, instituteId);
+            const instMods = (institute.granted_modules || []).filter((m) => m === 'naukri' || m === 'indeed');
+            const body = (req.body || {});
+            const requested = Array.isArray(body.grantedModules)
+                ? body.grantedModules.filter((m) => instMods.includes(m))
+                : instMods;
+            const grantedModules = requested.length ? requested : instMods.length ? instMods : ['naukri', 'indeed'];
+            const token = crypto_1.default.randomBytes(18).toString('hex');
+            const invite = {
+                token,
+                instituteId,
+                instituteName: institute.name,
+                grantedModules,
+                label: String(body.label || '').trim(),
+                createdBy: req.user?.email || 'institute-admin',
+                createdAt: new Date().toISOString(),
+                used: false,
+                candidateId: null,
+            };
+            await redis.set(`${invite_routes_1.INVITE_KEY_PREFIX}${token}`, JSON.stringify(invite), 'EX', 604800);
+            await redis.lpush(`${invite_routes_1.INVITE_LIST_PREFIX}${instituteId}`, token);
+            await redis.ltrim(`${invite_routes_1.INVITE_LIST_PREFIX}${instituteId}`, 0, 29);
+            return res.status(201).json({ ok: true, invite, invitePath: `/invite/${token}` });
+        }
+        catch (err) {
+            return res.status(400).json({ error: err instanceof Error ? err.message : 'Cannot create invite' });
+        }
+    });
+    router.post('/students/:id/auto-apply', async (req, res) => {
+        const instituteId = req.user?.institute_id;
+        if (!instituteId)
+            return res.status(400).json({ error: 'No institute linked to user' });
+        const mod = String((req.body || {}).module || req.query.module || '').toLowerCase();
+        if (mod !== 'naukri' && mod !== 'indeed') {
+            return res.status(400).json({ error: 'module must be naukri or indeed' });
+        }
+        const [{ data: inst }, { data: candidate, error: candErr }] = await Promise.all([
+            supabase.from('institutes').select('id, name, status, tokens_used, token_limit, granted_modules').eq('id', instituteId).single(),
+            supabase
+                .from('candidates')
+                .select('id, institute_id, locked_full_name, granted_modules, naukri_status, indeed_status, auto_apply_paused')
+                .eq('id', req.params.id)
+                .single(),
+        ]);
+        if (candErr || !candidate || candidate.institute_id !== instituteId) {
+            return res.status(404).json({ error: 'Candidate not found in your institute' });
+        }
+        if (!inst || inst.status !== 'ACTIVE') {
+            return res.status(403).json({ error: 'Institute account is not active' });
+        }
+        if (Number(inst.tokens_used) >= Number(inst.token_limit)) {
+            return res.status(402).json({ error: 'Institute AI token limit reached. Request a recharge.' });
+        }
+        if (candidate.auto_apply_paused) {
+            return res.status(400).json({ error: 'Auto-apply is paused for this candidate' });
+        }
+        const candHasMod = (candidate.granted_modules || []).includes(mod);
+        const instHasMod = (inst.granted_modules || []).includes(mod);
+        if (!candHasMod && !instHasMod) {
+            return res.status(403).json({ error: `${mod} module is not granted for this candidate` });
+        }
+        const portalStatus = mod === 'naukri' ? candidate.naukri_status : candidate.indeed_status;
+        if (portalStatus !== 'ACTIVE') {
+            return res.status(400).json({
+                error: `${mod === 'naukri' ? 'Naukri' : 'Indeed'} is ${portalStatus || 'NOT_CONNECTED'}. Complete Setup ${mod === 'naukri' ? 'Naukri' : 'Indeed'} first.`,
+            });
+        }
+        const targetQueue = mod === 'naukri' ? queues.naukri : queues.indeed;
+        const job = await targetQueue.add('apply-run', {
+            candidateId: candidate.id,
+            candidateName: candidate.locked_full_name,
+            tenantType: 'INSTITUTE',
+            instituteId,
+            instituteName: inst.name,
+            module: mod,
+        }, {
+            jobId: `manual_${candidate.id}_${mod}_${Date.now()}`,
+            removeOnComplete: { count: 200 },
+            removeOnFail: { count: 200 },
+        });
+        return res.json({ ok: true, jobId: job.id, module: mod, state: 'QUEUED' });
+    });
     router.post('/students/:id/seed-session', async (req, res) => {
         const instituteId = req.user?.institute_id;
         if (!instituteId)
             return res.status(400).json({ error: 'No institute linked to user' });
-        const job = await naukriQueue.add('session-seed', { candidateId: req.params.id, instituteId });
+        const job = await queues.naukri.add('session-seed', { candidateId: req.params.id, instituteId });
         return res.json({ ok: true, jobId: job.id });
+    });
+    router.post('/request-recharge', async (req, res) => {
+        const instituteId = req.user?.institute_id;
+        if (!instituteId)
+            return res.status(400).json({ error: 'No institute linked to user' });
+        const requestedTokens = Number((req.body || {}).requestedTokens || 500000);
+        if (!Number.isFinite(requestedTokens) || requestedTokens <= 0) {
+            return res.status(400).json({ error: 'requestedTokens must be a positive number' });
+        }
+        const { data: inst } = await supabase.from('institutes').select('name').eq('id', instituteId).single();
+        const raw = await redis.get(RECHARGE_REQUESTS_KEY);
+        const list = raw ? JSON.parse(raw) : [];
+        const entry = {
+            id: crypto_1.default.randomUUID(),
+            tenantType: 'INSTITUTE',
+            instituteId,
+            tenantName: inst?.name || 'Institute',
+            requesterEmail: req.user?.email || '',
+            requestedTokens: Math.floor(requestedTokens),
+            note: String((req.body || {}).note || '').trim(),
+            status: 'PENDING',
+            createdAt: new Date().toISOString(),
+        };
+        list.unshift(entry);
+        await redis.set(RECHARGE_REQUESTS_KEY, JSON.stringify(list.slice(0, 100)));
+        return res.status(201).json({ ok: true, request: entry });
+    });
+    router.post('/request-seat-topup', async (req, res) => {
+        const instituteId = req.user?.institute_id;
+        if (!instituteId)
+            return res.status(400).json({ error: 'No institute linked to user' });
+        const requestedSeats = Number((req.body || {}).requestedSeats || 25);
+        if (!Number.isFinite(requestedSeats) || requestedSeats <= 0 || requestedSeats > 500) {
+            return res.status(400).json({ error: 'requestedSeats must be between 1 and 500' });
+        }
+        const { data: inst } = await supabase
+            .from('institutes')
+            .select('name, max_candidates')
+            .eq('id', instituteId)
+            .single();
+        const raw = await redis.get(SEAT_TOPUP_REQUESTS_KEY);
+        const list = raw ? JSON.parse(raw) : [];
+        const entry = {
+            id: crypto_1.default.randomUUID(),
+            instituteId,
+            tenantName: inst?.name || 'Institute',
+            requesterEmail: req.user?.email || '',
+            currentMaxCandidates: inst?.max_candidates ?? 0,
+            requestedSeats: Math.floor(requestedSeats),
+            note: String((req.body || {}).note || '').trim(),
+            status: 'PENDING',
+            createdAt: new Date().toISOString(),
+        };
+        list.unshift(entry);
+        await redis.set(SEAT_TOPUP_REQUESTS_KEY, JSON.stringify(list.slice(0, 100)));
+        return res.status(201).json({ ok: true, request: entry });
     });
     return router;
 }

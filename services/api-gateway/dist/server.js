@@ -14,6 +14,9 @@ const father_routes_1 = require("./routes/father.routes");
 const institute_routes_1 = require("./routes/institute.routes");
 const individual_routes_1 = require("./routes/individual.routes");
 const cv_routes_1 = require("./routes/cv.routes");
+const portalSetup_routes_1 = require("./routes/portalSetup.routes");
+const invite_routes_1 = require("./routes/invite.routes");
+const extension_routes_1 = require("./routes/extension.routes");
 const WEB_CONSOLE_DIR = path_1.default.resolve(__dirname, '../../../apps/web-console');
 async function seedFatherAdminIfMissing() {
     const env = (0, shared_core_1.loadEnv)();
@@ -48,6 +51,14 @@ async function start() {
     const { requireAuth, requirePasswordResetCompleted, requireRole, antiTamper } = (0, auth_1.createAuthMiddleware)(env, supabase);
     const app = (0, express_1.default)();
     app.use(express_1.default.json({ limit: '2mb' }));
+    app.use((req, res, next) => {
+        if (!req.path.startsWith('/api/') && !req.path.startsWith('/assets/')) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+            res.setHeader('Pragma', 'no-cache');
+            res.setHeader('Expires', '0');
+        }
+        next();
+    });
     app.use('/assets', express_1.default.static(path_1.default.join(WEB_CONSOLE_DIR, 'assets')));
     app.get('/health', async (_req, res) => {
         try {
@@ -60,6 +71,7 @@ async function start() {
     });
     // Public login & forced password reset pages
     app.get('/login', (_req, res) => res.sendFile(path_1.default.join(WEB_CONSOLE_DIR, 'login.html')));
+    app.get('/invite/:token', (_req, res) => res.sendFile(path_1.default.join(WEB_CONSOLE_DIR, 'invite.html')));
     app.get('/change-password', requireAuth, (_req, res) => res.sendFile(path_1.default.join(WEB_CONSOLE_DIR, 'change-password.html')));
     // Explicit role-protected dashboard routes + automatic "/" router
     app.get('/father-dashboard', requireAuth, requirePasswordResetCompleted, requireRole('FATHER_ADMIN', 'OPS_SUPPORT'), (_req, res) => res.sendFile(path_1.default.join(WEB_CONSOLE_DIR, 'dashboards/father-dashboard.html')));
@@ -77,15 +89,25 @@ async function start() {
     });
     // API routes
     app.use('/api/auth', (0, auth_routes_1.createAuthRoutes)(env, supabase, requireAuth));
+    app.use('/api/invite', (0, invite_routes_1.createInviteRoutes)(env, supabase, redis, { naukri: naukriQueue, indeed: indeedQueue }));
+    app.use('/api/extension', (req, res, next) => {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-ext-token');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+        if (req.method === 'OPTIONS')
+            return res.sendStatus(204);
+        return next();
+    }, (0, extension_routes_1.createExtensionRoutes)(env, supabase, redis, requireAuth));
     app.use('/api/admin', requireAuth, requirePasswordResetCompleted, requireRole('FATHER_ADMIN', 'OPS_SUPPORT'), (0, father_routes_1.createFatherRoutes)(supabase, mailer, {
         dispatch: dispatchQueue,
         naukri: naukriQueue,
         indeed: indeedQueue,
         global: globalQueue,
-    }));
-    app.use('/api/institute', requireAuth, requirePasswordResetCompleted, antiTamper, requireRole('INSTITUTE_ADMIN'), (0, institute_routes_1.createInstituteRoutes)(env, supabase, naukriQueue));
-    app.use('/api/individual', requireAuth, requirePasswordResetCompleted, antiTamper, requireRole('INDIVIDUAL_USER'), (0, individual_routes_1.createIndividualRoutes)(supabase));
-    app.use('/api/cv', requireAuth, requirePasswordResetCompleted, antiTamper, (0, cv_routes_1.createCvRoutes)(env, supabase));
+    }, redis));
+    app.use('/api/institute', requireAuth, requirePasswordResetCompleted, antiTamper, requireRole('INSTITUTE_ADMIN'), (0, institute_routes_1.createInstituteRoutes)(env, supabase, { naukri: naukriQueue, indeed: indeedQueue }, redis));
+    app.use('/api/individual', requireAuth, requirePasswordResetCompleted, antiTamper, requireRole('INDIVIDUAL_USER'), (0, individual_routes_1.createIndividualRoutes)(supabase, redis, { naukri: naukriQueue, indeed: indeedQueue }));
+    app.use('/api/cv', requireAuth, requirePasswordResetCompleted, antiTamper, (0, cv_routes_1.createCvRoutes)(env, supabase, { naukri: naukriQueue, indeed: indeedQueue }));
+    app.use('/api/portal-setup', requireAuth, requirePasswordResetCompleted, antiTamper, requireRole('INSTITUTE_ADMIN', 'INDIVIDUAL_USER'), (0, portalSetup_routes_1.createPortalSetupRoutes)(env, supabase, redis, { naukri: naukriQueue, indeed: indeedQueue }));
     app.listen(env.PORT, () => {
         console.log(`[api-gateway] Listening on http://localhost:${env.PORT}`);
     });
