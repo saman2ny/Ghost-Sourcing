@@ -277,6 +277,29 @@ function createFatherRoutes(supabase, mailer, queues) {
         }
         return res.json({ institute: data });
     });
+    router.post('/institutes/:id/recharge-tokens', async (req, res) => {
+        const addTokens = Number((req.body || {}).addTokens);
+        if (!Number.isFinite(addTokens) || addTokens <= 0) {
+            return res.status(400).json({ error: 'addTokens must be a positive number' });
+        }
+        const { data: inst, error: fetchErr } = await supabase
+            .from('institutes')
+            .select('id, token_limit')
+            .eq('id', req.params.id)
+            .single();
+        if (fetchErr || !inst)
+            return res.status(404).json({ error: 'Institute not found' });
+        const newLimit = Number(inst.token_limit) + Math.floor(addTokens);
+        const { data: updated, error: updErr } = await supabase
+            .from('institutes')
+            .update({ token_limit: newLimit })
+            .eq('id', req.params.id)
+            .select('*')
+            .single();
+        if (updErr)
+            return res.status(500).json({ error: updErr.message });
+        return res.json({ institute: updated });
+    });
     router.patch('/candidates/:id', async (req, res) => {
         const allowed = ['granted_modules', 'target_regions', 'auto_apply_paused', 'name_mismatch_flag', 'status'];
         const patch = {};

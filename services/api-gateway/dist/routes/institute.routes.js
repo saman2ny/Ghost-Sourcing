@@ -17,9 +17,44 @@ function createInstituteRoutes(env, supabase, naukriQueue) {
                 .eq('institute_id', instituteId)
                 .order('created_at', { ascending: false }),
         ]);
+        const students = (studentsRes.data || []);
+        const studentIds = students.map((s) => s.id);
+        const nameMap = new Map(students.map((s) => [s.id, s.locked_full_name]));
+        let applications = [];
+        if (studentIds.length > 0) {
+            const { data: appsData } = await supabase
+                .from('applied_jobs')
+                .select('id, candidate_id, module, title, company, url, status, fit_score, applied_at')
+                .in('candidate_id', studentIds)
+                .order('applied_at', { ascending: false })
+                .limit(200);
+            applications = (appsData || []).map((a) => ({
+                ...a,
+                candidate_name: nameMap.get(a.candidate_id) || 'Student',
+            }));
+        }
+        const statsByStudent = new Map();
+        for (const app of applications) {
+            const curr = statsByStudent.get(app.candidate_id) || { dispatched: 0, applied: 0, external: 0, failed: 0, lastRunAt: null };
+            curr.dispatched += 1;
+            if (app.status === 'APPLIED')
+                curr.applied += 1;
+            else if (app.status === 'EXTERNAL_REDIRECT')
+                curr.external += 1;
+            else if (app.status === 'FAILED')
+                curr.failed += 1;
+            if (!curr.lastRunAt)
+                curr.lastRunAt = app.applied_at;
+            statsByStudent.set(app.candidate_id, curr);
+        }
+        const enrichedStudents = students.map((s) => ({
+            ...s,
+            stats: statsByStudent.get(s.id) || { dispatched: 0, applied: 0, external: 0, failed: 0, lastRunAt: null },
+        }));
         return res.json({
             institute: instRes.data,
-            students: studentsRes.data || [],
+            students: enrichedStudents,
+            applications,
         });
     });
     router.post('/students', async (req, res) => {

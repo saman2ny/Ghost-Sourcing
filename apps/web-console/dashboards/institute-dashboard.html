@@ -36,7 +36,10 @@
           <div class="meter-bar"><div class="meter-fill" id="slotBar" style="width:0%"></div></div>
         </div>
         <div class="glass panel">
-          <div class="muted">AI Token Usage</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div class="muted">AI Token Usage</div>
+            <span class="badge badge-rose" id="tokenExhaustedBadge" style="display:none;">EXHAUSTED — Recharge Required</span>
+          </div>
           <div id="tokenText" style="font-size:24px;font-weight:700;margin-top:6px;">0 / 0</div>
           <div class="meter-bar"><div class="meter-fill" id="tokenBar" style="width:0%"></div></div>
         </div>
@@ -47,8 +50,27 @@
         <section class="glass panel">
           <h2>Enrolled Students &amp; Batch Progress</h2>
           <table>
-            <thead><tr><th>Student</th><th>Portals</th><th>Master CV Score</th><th>Status</th><th>Action</th></tr></thead>
-            <tbody id="studentsBody"><tr><td colspan="5" class="muted">Loading students...</td></tr></tbody>
+            <thead><tr><th>Student</th><th>Portals</th><th>Master CV</th><th>Batch Stats (Success / External / Failed)</th><th>Last Activity</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody id="studentsBody"><tr><td colspan="7" class="muted">Loading students...</td></tr></tbody>
+          </table>
+        </section>
+
+        <section class="glass panel">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
+            <h2 style="margin:0;">Candidate Application Logs</h2>
+            <div class="actions">
+              <select id="logStudentFilter" style="width:200px;"><option value="ALL">All Students</option></select>
+              <select id="logStatusFilter" style="width:160px;">
+                <option value="ALL">All Statuses</option>
+                <option value="APPLIED">Success (Applied)</option>
+                <option value="EXTERNAL_REDIRECT">External</option>
+                <option value="FAILED">Failed</option>
+              </select>
+            </div>
+          </div>
+          <table>
+            <thead><tr><th>Date &amp; Time</th><th>Student</th><th>Portal</th><th>Role &amp; Company</th><th>Fit</th><th>Status</th></tr></thead>
+            <tbody id="studentLogsBody"><tr><td colspan="6" class="muted">No application activity yet</td></tr></tbody>
           </table>
         </section>
       </div>
@@ -210,6 +232,16 @@
         }
       }
 
+      const tokensExhausted = Number(inst.tokens_used) >= Number(inst.token_limit);
+      document.getElementById('tokenExhaustedBadge').style.display = tokensExhausted ? 'inline-block' : 'none';
+      document.getElementById('tokenBar').style.background = tokensExhausted ? 'var(--rose)' : '';
+
+      const recookBtn = document.getElementById('instRecookBtn');
+      recookBtn.disabled = tokensExhausted;
+      recookBtn.style.opacity = tokensExhausted ? '0.5' : '1';
+      recookBtn.style.cursor = tokensExhausted ? 'not-allowed' : 'pointer';
+      recookBtn.textContent = tokensExhausted ? 'Token Quota Exhausted' : 'Build Master CV (Groq)';
+
       const addBtn = document.getElementById('addStudentBtn');
       const quotaFull = inst.candidates_created_count >= inst.max_candidates;
       addBtn.disabled = quotaFull;
@@ -220,6 +252,14 @@
         : 'Add Student';
 
       window.__students = data.students || [];
+      window.__applications = data.applications || [];
+
+      const logSel = document.getElementById('logStudentFilter');
+      const prevLogStud = logSel.value;
+      logSel.innerHTML = '<option value="ALL">All Students</option>' +
+        window.__students.map((s) => `<option value="${AS.escapeHtml(s.id)}">${AS.escapeHtml(s.locked_full_name)}</option>`).join('');
+      if (prevLogStud) logSel.value = prevLogStud;
+
       const cvSel = document.getElementById('cvStudentSelect');
       const prevStud = cvSel.value;
       cvSel.innerHTML = window.__students.length
@@ -228,19 +268,64 @@
       if (prevStud) cvSel.value = prevStud;
       syncSelectedStudentCv();
 
-      document.getElementById('studentsBody').innerHTML = window.__students.map((s) => `
-        <tr>
-          <td><strong>${AS.escapeHtml(s.locked_full_name)}</strong><div class="muted">${AS.escapeHtml(s.email || '-')}</div></td>
-          <td>${(s.granted_modules || []).map((m) => `<span class="badge badge-blue" style="margin-right:4px;">${AS.escapeHtml(m)}</span>`).join('') || '-'}</td>
-          <td>${s.master_cv_score != null ? `${s.master_cv_score} / 100` : '-'}</td>
-          <td><span class="badge ${s.status === 'ACTIVE' ? 'badge-green' : 'badge-amber'}">${AS.escapeHtml(s.status)}</span></td>
-          <td style="white-space:nowrap;">
-            <button class="btn btn-sm" onclick="seedSession('${AS.escapeHtml(s.id)}')">Seed Session</button>
-            ${s.master_cv_score != null ? `<a class="btn btn-sm" href="/api/cv/download/${AS.escapeHtml(s.id)}" style="text-decoration:none;">Download PDF</a>` : ''}
-          </td>
-        </tr>
-      `).join('') || '<tr><td colspan="5" class="muted">No students yet. Click "2. Add Student" to enroll your first trainee.</td></tr>';
+      document.getElementById('studentsBody').innerHTML = window.__students.map((s) => {
+        const st = s.stats || { dispatched: 0, applied: 0, external: 0, failed: 0, lastRunAt: null };
+        const lastTime = st.lastRunAt ? new Date(st.lastRunAt).toLocaleString() : 'Not dispatched yet';
+        return `
+          <tr>
+            <td><strong>${AS.escapeHtml(s.locked_full_name)}</strong><div class="muted">${AS.escapeHtml(s.email || '-')}</div></td>
+            <td>${(s.granted_modules || []).map((m) => `<span class="badge badge-blue" style="margin-right:4px;">${AS.escapeHtml(m)}</span>`).join('') || '-'}</td>
+            <td>${s.master_cv_score != null ? `${s.master_cv_score} / 100` : '-'}</td>
+            <td style="white-space:nowrap;">
+              <span class="badge badge-green" title="Success">Success: ${st.applied}</span>
+              <span class="badge badge-amber" title="External Redirect">Ext: ${st.external}</span>
+              <span class="badge badge-rose" title="Failed">Failed: ${st.failed}</span>
+            </td>
+            <td class="muted" style="white-space:nowrap;">${AS.escapeHtml(lastTime)}</td>
+            <td><span class="badge ${s.status === 'ACTIVE' ? 'badge-green' : 'badge-amber'}">${AS.escapeHtml(s.status)}</span></td>
+            <td style="white-space:nowrap;">
+              <button class="btn btn-sm" onclick="seedSession('${AS.escapeHtml(s.id)}')">Seed</button>
+              <button class="btn btn-sm" onclick="filterLogsForStudent('${AS.escapeHtml(s.id)}')">Logs</button>
+              ${s.master_cv_score != null ? `<a class="btn btn-sm" href="/api/cv/download/${AS.escapeHtml(s.id)}" style="text-decoration:none;">PDF</a>` : ''}
+            </td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="7" class="muted">No students yet. Click "2. Add Student" to enroll your first trainee.</td></tr>';
+
+      renderStudentLogs();
     }
+
+    function filterLogsForStudent(studentId) {
+      document.getElementById('logStudentFilter').value = studentId;
+      renderStudentLogs();
+    }
+
+    function renderStudentLogs() {
+      const studId = document.getElementById('logStudentFilter').value;
+      const status = document.getElementById('logStatusFilter').value;
+      const list = (window.__applications || [])
+        .filter((a) => studId === 'ALL' || a.candidate_id === studId)
+        .filter((a) => status === 'ALL' || a.status === status);
+
+      document.getElementById('studentLogsBody').innerHTML = list.length
+        ? list.map((a) => `
+            <tr>
+              <td class="muted" style="white-space:nowrap;">${a.applied_at ? new Date(a.applied_at).toLocaleString() : '-'}</td>
+              <td><strong>${AS.escapeHtml(a.candidate_name || 'Student')}</strong></td>
+              <td><span class="badge badge-blue">${AS.escapeHtml(a.module)}</span></td>
+              <td>
+                <a href="${AS.escapeHtml(a.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:none;font-weight:600;">${AS.escapeHtml(a.title)}</a>
+                <div class="muted">${AS.escapeHtml(a.company || '-')}</div>
+              </td>
+              <td>${a.fit_score != null ? `${a.fit_score}%` : '-'}</td>
+              <td><span class="badge ${a.status === 'APPLIED' ? 'badge-green' : a.status === 'FAILED' ? 'badge-rose' : 'badge-amber'}">${AS.escapeHtml(a.status)}</span></td>
+            </tr>
+          `).join('')
+        : '<tr><td colspan="6" class="muted">No matching application logs yet</td></tr>';
+    }
+
+    document.getElementById('logStudentFilter').addEventListener('change', renderStudentLogs);
+    document.getElementById('logStatusFilter').addEventListener('change', renderStudentLogs);
 
     function syncSelectedStudentCv() {
       const id = document.getElementById('cvStudentSelect').value;

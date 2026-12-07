@@ -341,7 +341,11 @@
           <td><strong>${AS.escapeHtml(i.name)}</strong><div class="muted">${AS.escapeHtml(i.admin_email)}</div></td>
           <td>${AS.escapeHtml((i.granted_modules || []).join(', '))}</td>
           <td>${i.candidates_created_count} / ${i.max_candidates} <button type="button" class="btn btn-sm" style="margin-left:6px;" onclick="editInstituteSlots('${AS.escapeHtml(i.id)}',${i.max_candidates})">Edit</button></td>
-          <td>${i.tokens_used} / ${i.token_limit}</td>
+          <td>
+            ${i.tokens_used} / ${i.token_limit}
+            ${Number(i.tokens_used) >= Number(i.token_limit) ? '<span class="badge badge-rose" style="margin-left:6px;">EXHAUSTED</span>' : ''}
+            <button type="button" class="btn btn-sm" style="margin-left:6px;" onclick="rechargeInstituteTokens('${AS.escapeHtml(i.id)}')">+ Recharge</button>
+          </td>
           <td><span class="badge ${i.status === 'ACTIVE' ? 'badge-green' : i.status === 'PAUSED' ? 'badge-amber' : 'badge-rose'}">${AS.escapeHtml(i.status)}</span></td>
           <td style="white-space:nowrap;">
             <button type="button" class="btn btn-sm" onclick="toggleInstituteStatus('${AS.escapeHtml(i.id)}','${i.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE'}')">${i.status === 'ACTIVE' ? 'Pause' : 'Activate'}</button>
@@ -366,6 +370,22 @@
     }
 
     document.getElementById('tenantSearch').addEventListener('input', renderTenants);
+
+    async function rechargeInstituteTokens(id) {
+      const addStr = window.prompt('Enter tokens to add for this institute (applies globally to all its candidates):', '500000');
+      if (!addStr) return;
+      const addTokens = Number(addStr);
+      if (!Number.isFinite(addTokens) || addTokens <= 0) {
+        return AS.showToast('Enter a valid positive token amount');
+      }
+      await AS.api(`/api/admin/institutes/${id}/recharge-tokens`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ addTokens }),
+      });
+      AS.showToast(`Recharged +${addTokens.toLocaleString()} tokens`);
+      load();
+    }
 
     async function editInstituteSlots(id, currentMax) {
       const next = window.prompt('Enter new Max Candidates slot limit:', String(currentMax));
