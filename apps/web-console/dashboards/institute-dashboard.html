@@ -112,9 +112,13 @@
         </section>
 
         <section class="glass panel">
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
-            <h2 style="margin:0;">Candidate Application Logs</h2>
-            <div class="actions">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px;">
+            <div>
+              <h2 style="margin:0;">Candidate Application Logs</h2>
+              <div class="muted" id="logMatchCount" style="margin-top:4px;font-size:12px;">0 matching logs</div>
+            </div>
+            <div class="actions" style="align-items:center;flex-wrap:wrap;">
+              <input id="logSearchInput" type="text" placeholder="Search role or company..." style="width:220px;" />
               <select id="logStudentFilter" style="width:200px;"><option value="ALL">All Candidates</option></select>
               <select id="logStatusFilter" style="width:160px;">
                 <option value="ALL">All Statuses</option>
@@ -122,13 +126,37 @@
                 <option value="EXTERNAL_REDIRECT">External</option>
                 <option value="FAILED">Failed</option>
               </select>
+              <select id="logPageSize" style="width:96px;">
+                <option value="10">10 / page</option>
+                <option value="15" selected>15 / page</option>
+                <option value="25">25 / page</option>
+                <option value="50">50 / page</option>
+              </select>
             </div>
           </div>
-          <div style="overflow-x:auto;width:100%;">
-            <table>
-              <thead><tr><th>Date &amp; Time</th><th>Candidate</th><th>Portal</th><th>Role &amp; Company</th><th>Fit</th><th>Status</th></tr></thead>
+          <div id="logQuickCounts" class="muted" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px;font-size:12px;"></div>
+          <div style="max-height:460px;overflow-y:auto;overflow-x:auto;width:100%;border:1px solid var(--glass-border);border-radius:12px;">
+            <table style="width:100%;border-collapse:separate;border-spacing:0;">
+              <thead>
+                <tr>
+                  <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Date &amp; Time</th>
+                  <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Candidate</th>
+                  <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Portal</th>
+                  <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Role &amp; Company</th>
+                  <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Fit</th>
+                  <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Status</th>
+                </tr>
+              </thead>
               <tbody id="studentLogsBody"><tr><td colspan="6" class="muted">No application activity yet</td></tr></tbody>
             </table>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;">
+            <span class="muted" id="logPageInfo" style="font-size:12.5px;">Showing 0–0 of 0 logs</span>
+            <div class="actions" style="align-items:center;">
+              <button type="button" class="btn btn-sm" id="logPrevBtn">Prev</button>
+              <span class="muted" id="logPageIndicator" style="font-size:12.5px;min-width:88px;text-align:center;">Page 1 of 1</span>
+              <button type="button" class="btn btn-sm" id="logNextBtn">Next</button>
+            </div>
           </div>
         </section>
       </div>
@@ -242,6 +270,51 @@
   </div>
 
   <script src="/assets/app.js"></script>
+
+  <!-- AI Keywords Modal -->
+  <div id="aiKeywordsModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.35);z-index:1200;align-items:center;justify-content:center;padding:16px;">
+    <div class="glass panel" style="width:min(860px,100%);max-height:90vh;overflow:auto;padding:18px 18px 16px 18px;position:relative;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px;">
+        <div>
+          <h2 style="margin:0;">✨ AI Keywords</h2>
+          <div class="muted" id="aiKwCandidateMeta" style="margin-top:4px;font-size:12.5px;">-</div>
+        </div>
+        <button type="button" class="btn btn-sm" id="aiKwCloseBtn">Close</button>
+      </div>
+
+      <div class="field" style="margin-bottom:10px;">
+        <label>Role / Skill Prompt</label>
+        <input id="aiKwRoleInput" type="text" placeholder="e.g. React Developer" />
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-bottom:12px;">
+        <label style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--text);">
+          <input id="aiKwReplaceExisting" type="checkbox" checked />
+          <span>Replace existing keywords</span>
+        </label>
+        <label style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--text);">
+          <input id="aiKwIncludeCv" type="checkbox" />
+          <span>Include CV context</span>
+        </label>
+      </div>
+      <div class="actions" style="margin-bottom:14px;">
+        <button type="button" class="btn btn-accent" id="aiKwGenerateBtn">Generate &amp; Save Keywords</button>
+        <span class="muted" id="aiKwStatus" style="font-size:12px;"></span>
+      </div>
+
+      <div style="border-top:1px solid var(--glass-border);padding-top:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;">
+          <label style="margin:0;">Approved Keywords (saved to Supabase)</label>
+          <span class="muted" id="aiKwCount" style="font-size:12px;">0 keywords</span>
+        </div>
+        <div id="aiKwChips" style="display:flex;flex-wrap:wrap;gap:8px;min-height:40px;padding:10px;border:1px solid var(--glass-border);border-radius:12px;background:rgba(255,255,255,0.45);margin-bottom:10px;"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input id="aiKwManualInput" type="text" placeholder="Add keyword and press Enter" style="flex:1;min-width:220px;" />
+          <button type="button" class="btn btn-sm" id="aiKwAddBtn">Add</button>
+          <button type="button" class="btn btn-sm btn-accent" id="aiKwSaveBtn">Save Changes</button>
+        </div>
+      </div>
+    </div>
+  </div>
   <script>
     document.getElementById('instNav').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-view]');
@@ -672,6 +745,7 @@
                 <span class="badge badge-green" title="Success">Success: ${st.applied}</span>
                 <span class="badge badge-amber" title="External Redirect">Ext: ${st.external}</span>
                 <span class="badge badge-rose" title="Failed">Failed: ${st.failed}</span>
+                <button type="button" class="btn btn-sm" onclick="openAiKeywordsModal('${AS.escapeHtml(s.id)}')">✨ AI Keywords</button>
                 <button type="button" class="btn btn-sm" onclick="filterLogsForStudent('${AS.escapeHtml(s.id)}')">Logs</button>
                 ${s.master_cv_score != null ? `<a class="btn btn-sm" href="/api/cv/download/${AS.escapeHtml(s.id)}" style="text-decoration:none;">PDF</a>` : ''}
               </div>
@@ -681,7 +755,10 @@
             </div>
             <div class="muted" style="font-size:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;border-top:1px solid var(--glass-border);padding-top:8px;">
               <span>Last Activity: ${AS.escapeHtml(lastTime)}</span>
-              ${(s.target_roles || []).length ? `<span>Target Roles: ${AS.escapeHtml((s.target_roles || []).join(', '))}</span>` : ''}
+              <span style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+                ${(s.target_roles || []).length ? `<span>Target Roles: ${AS.escapeHtml((s.target_roles || []).join(', '))}</span>` : '<span>Target Roles: -</span>'}
+                <span class="badge badge-blue" id="kwcount-${AS.escapeHtml(s.id)}">Keywords: ${(s.approved_keywords || []).length}</span>
+              </span>
             </div>
           </div>
         `;
@@ -718,12 +795,33 @@
       renderStudentCards();
     });
 
+    window.__logPage = window.__logPage || 1;
+
     function renderStudentLogs() {
       const studId = document.getElementById('logStudentFilter').value;
       const status = document.getElementById('logStatusFilter').value;
-      const list = (window.__applications || [])
+      const q = (document.getElementById('logSearchInput').value || '').trim().toLowerCase();
+      const pageSize = Math.max(1, parseInt(document.getElementById('logPageSize').value || '15', 10) || 15);
+
+      const filtered = (window.__applications || [])
         .filter((a) => studId === 'ALL' || a.candidate_id === studId)
-        .filter((a) => status === 'ALL' || a.status === status);
+        .filter((a) => status === 'ALL' || a.status === status)
+        .filter((a) => {
+          if (!q) return true;
+          const hay = `${a.title || ''} ${a.company || ''}`.toLowerCase();
+          return hay.includes(q);
+        });
+
+      const total = filtered.length;
+      const appliedCount = filtered.filter((a) => a.status === 'APPLIED').length;
+      const externalCount = filtered.filter((a) => a.status === 'EXTERNAL_REDIRECT').length;
+      const failedCount = filtered.filter((a) => a.status === 'FAILED').length;
+      const totalPages = Math.max(1, Math.ceil(total / pageSize));
+      window.__logPage = Math.min(Math.max(1, window.__logPage || 1), totalPages);
+      const startIdx = (window.__logPage - 1) * pageSize;
+      const pageItems = filtered.slice(startIdx, startIdx + pageSize);
+      const from = total ? startIdx + 1 : 0;
+      const to = total ? Math.min(startIdx + pageItems.length, total) : 0;
 
       const selectedStudent = studId !== 'ALL'
         ? (window.__students || []).find((s) => s.id === studId)
@@ -731,27 +829,58 @@
       const selectedName = selectedStudent?.locked_full_name || 'this candidate';
       const emptyMsg = studId === 'ALL'
         ? 'No matching application logs yet.'
-        : `No job applications recorded yet for ${AS.escapeHtml(selectedName)}${status !== 'ALL' ? ` with status ${AS.escapeHtml(status)}` : ''}.`;
+        : `No job applications recorded yet for ${AS.escapeHtml(selectedName)}${status !== 'ALL' ? ` with status ${AS.escapeHtml(status)}` : ''}${q ? ' matching this search' : ''}.`;
 
-      document.getElementById('studentLogsBody').innerHTML = list.length
-        ? list.map((a) => `
+      document.getElementById('studentLogsBody').innerHTML = pageItems.length
+        ? pageItems.map((a) => `
             <tr>
               <td class="muted" style="white-space:nowrap;">${a.applied_at ? new Date(a.applied_at).toLocaleString() : '-'}</td>
               <td><strong>${AS.escapeHtml(a.candidate_name || 'Student')}</strong></td>
-              <td><span class="badge badge-blue">${AS.escapeHtml(a.module)}</span></td>
+              <td><span class="badge badge-blue">${AS.escapeHtml(a.module || '-')}</span></td>
               <td>
-                <a href="${AS.escapeHtml(a.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:none;font-weight:600;">${AS.escapeHtml(a.title)}</a>
+                <a href="${AS.escapeHtml(a.url || '#')}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:none;font-weight:600;">${AS.escapeHtml(a.title || '-')}</a>
                 <div class="muted">${AS.escapeHtml(a.company || '-')}</div>
               </td>
               <td>${a.fit_score != null ? `${a.fit_score}%` : '-'}</td>
-              <td><span class="badge ${a.status === 'APPLIED' ? 'badge-green' : a.status === 'FAILED' ? 'badge-rose' : 'badge-amber'}">${AS.escapeHtml(a.status)}</span></td>
+              <td><span class="badge ${a.status === 'APPLIED' ? 'badge-green' : a.status === 'FAILED' ? 'badge-rose' : 'badge-amber'}">${AS.escapeHtml(a.status || '-')}</span></td>
             </tr>
           `).join('')
         : `<tr><td colspan="6" class="muted">${emptyMsg}</td></tr>`;
+
+      document.getElementById('logMatchCount').textContent = `${total} matching log${total === 1 ? '' : 's'}`;
+      document.getElementById('logQuickCounts').innerHTML = `
+        <span><strong style="color:var(--text);">${total}</strong> total</span>
+        <span><span class="badge badge-green" style="margin-right:4px;">Applied</span>${appliedCount}</span>
+        <span><span class="badge badge-amber" style="margin-right:4px;">External</span>${externalCount}</span>
+        <span><span class="badge badge-rose" style="margin-right:4px;">Failed</span>${failedCount}</span>
+      `;
+      document.getElementById('logPageInfo').textContent = `Showing ${from}–${to} of ${total} logs`;
+      document.getElementById('logPageIndicator').textContent = `Page ${total ? window.__logPage : 1} of ${totalPages}`;
+      const prevBtn = document.getElementById('logPrevBtn');
+      const nextBtn = document.getElementById('logNextBtn');
+      prevBtn.disabled = window.__logPage <= 1 || total === 0;
+      nextBtn.disabled = window.__logPage >= totalPages || total === 0;
+      prevBtn.style.opacity = prevBtn.disabled ? '0.55' : '1';
+      nextBtn.style.opacity = nextBtn.disabled ? '0.55' : '1';
     }
 
-    document.getElementById('logStudentFilter').addEventListener('change', renderStudentLogs);
-    document.getElementById('logStatusFilter').addEventListener('change', renderStudentLogs);
+    function resetLogPageAndRender() {
+      window.__logPage = 1;
+      renderStudentLogs();
+    }
+
+    document.getElementById('logStudentFilter').addEventListener('change', resetLogPageAndRender);
+    document.getElementById('logStatusFilter').addEventListener('change', resetLogPageAndRender);
+    document.getElementById('logSearchInput').addEventListener('input', resetLogPageAndRender);
+    document.getElementById('logPageSize').addEventListener('change', resetLogPageAndRender);
+    document.getElementById('logPrevBtn').addEventListener('click', () => {
+      window.__logPage = Math.max(1, (window.__logPage || 1) - 1);
+      renderStudentLogs();
+    });
+    document.getElementById('logNextBtn').addEventListener('click', () => {
+      window.__logPage = (window.__logPage || 1) + 1;
+      renderStudentLogs();
+    });
 
     function syncSelectedStudentCv() {
       const id = document.getElementById('cvStudentSelect').value;
@@ -1216,6 +1345,176 @@
 
     document.getElementById('instCloseExtBoxBtn').addEventListener('click', () => {
       document.getElementById('instExtBox').style.display = 'none';
+    });
+
+    // --- AI Keywords modal ---
+    window.__aiKwCandidateId = null;
+    window.__aiKwDraft = [];
+
+    function getCandidateById(id) {
+      return (window.__students || []).find((s) => String(s.id) === String(id)) || null;
+    }
+
+    function normalizeKwList(items) {
+      const out = [];
+      const seen = new Set();
+      for (const item of (items || [])) {
+        const v = String(item || '').trim().replace(/\s+/g, ' ');
+        if (!v) continue;
+        const key = v.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(v);
+        if (out.length >= 25) break;
+      }
+      return out;
+    }
+
+    function renderAiKeywordChips() {
+      const box = document.getElementById('aiKwChips');
+      const list = normalizeKwList(window.__aiKwDraft || []);
+      window.__aiKwDraft = list;
+      document.getElementById('aiKwCount').textContent = `${list.length} keyword${list.length === 1 ? '' : 's'}`;
+      if (!list.length) {
+        box.innerHTML = '<span class="muted" style="font-size:12px;">No keywords yet. Generate or add manually.</span>';
+        return;
+      }
+      box.innerHTML = list.map((kw, idx) => `
+        <span style="display:inline-flex;align-items:center;gap:6px;padding:5px 8px;border-radius:999px;background:rgba(194,65,12,0.10);border:1px solid rgba(194,65,12,0.18);font-size:12px;color:var(--text);">
+          <span>${AS.escapeHtml(kw)}</span>
+          <button type="button" data-kw-remove="${idx}" aria-label="Remove keyword" style="border:none;background:transparent;color:var(--muted);cursor:pointer;font-size:14px;line-height:1;padding:0;">&times;</button>
+        </span>
+      `).join('');
+      box.querySelectorAll('[data-kw-remove]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const i = Number(btn.getAttribute('data-kw-remove'));
+          if (!Number.isFinite(i)) return;
+          window.__aiKwDraft = (window.__aiKwDraft || []).filter((_, idx2) => idx2 !== i);
+          renderAiKeywordChips();
+        });
+      });
+    }
+
+    function setAiKwStatus(msg, busy) {
+      const el = document.getElementById('aiKwStatus');
+      el.textContent = msg || '';
+      const gen = document.getElementById('aiKwGenerateBtn');
+      const save = document.getElementById('aiKwSaveBtn');
+      gen.disabled = !!busy;
+      save.disabled = !!busy;
+      gen.textContent = busy ? 'Generating…' : 'Generate & Save Keywords';
+    }
+
+    function closeAiKeywordsModal() {
+      document.getElementById('aiKeywordsModal').style.display = 'none';
+      window.__aiKwCandidateId = null;
+      window.__aiKwDraft = [];
+      setAiKwStatus('', false);
+    }
+
+    window.openAiKeywordsModal = function(candidateId) {
+      const c = getCandidateById(candidateId);
+      if (!c) { AS.showToast('Candidate not found'); return; }
+      window.__aiKwCandidateId = c.id;
+      window.__aiKwDraft = normalizeKwList(c.approved_keywords || []);
+      document.getElementById('aiKwCandidateMeta').textContent = `${c.locked_full_name || 'Candidate'}${c.email ? ` · ${c.email}` : ''}`;
+      document.getElementById('aiKwRoleInput').value = (c.target_roles || []).join(', ');
+      document.getElementById('aiKwReplaceExisting').checked = true;
+      document.getElementById('aiKwIncludeCv').checked = false;
+      document.getElementById('aiKwManualInput').value = '';
+      setAiKwStatus('', false);
+      renderAiKeywordChips();
+      document.getElementById('aiKeywordsModal').style.display = 'flex';
+      setTimeout(() => document.getElementById('aiKwRoleInput')?.focus(), 50);
+    };
+
+    function applyCandidateKeywordUpdate(candidateId, patch) {
+      const c = getCandidateById(candidateId);
+      if (!c) return;
+      if (Array.isArray(patch.target_roles)) c.target_roles = patch.target_roles;
+      if (Array.isArray(patch.approved_keywords)) c.approved_keywords = patch.approved_keywords;
+      // Update keyword count badge in card without full reload.
+      const badge = document.getElementById(`kwcount-${candidateId}`);
+      if (badge) badge.textContent = `Keywords: ${(c.approved_keywords || []).length}`;
+      // Update target roles text in card footer by re-rendering cards (cheap) while preserving modal state.
+      renderStudentCards();
+      // Re-open visual state is already modal; no-op.
+    }
+
+    async function saveManualKeywords() {
+      const candidateId = window.__aiKwCandidateId;
+      const c = getCandidateById(candidateId);
+      if (!candidateId || !c) { AS.showToast('No candidate selected'); return; }
+      const keywords = normalizeKwList(window.__aiKwDraft || []);
+      const roleInput = document.getElementById('aiKwRoleInput').value.trim();
+      const target_roles = roleInput ? normalizeKwList(roleInput.split(',').map((s) => s.trim()).filter(Boolean)).slice(0, 12) : (c.target_roles || []);
+      setAiKwStatus('Saving changes...', true);
+      try {
+        const res = await AS.api(`/api/candidates/${encodeURIComponent(candidateId)}/keywords`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ target_roles, approved_keywords: keywords }),
+        });
+        const savedRoles = res.target_roles || target_roles;
+        const savedKeywords = res.approved_keywords || keywords;
+        window.__aiKwDraft = savedKeywords;
+        renderAiKeywordChips();
+        applyCandidateKeywordUpdate(candidateId, { target_roles: savedRoles, approved_keywords: savedKeywords });
+        setAiKwStatus('', false);
+        AS.showToast(`Saved ${savedKeywords.length} keywords for ${c.locked_full_name || 'candidate'}`);
+      } catch (err) {
+        setAiKwStatus('', false);
+        AS.showToast(err.message || 'Failed to save keywords');
+      }
+    }
+
+    async function generateAiKeywords() {
+      const candidateId = window.__aiKwCandidateId;
+      const c = getCandidateById(candidateId);
+      if (!candidateId || !c) { AS.showToast('No candidate selected'); return; }
+      const roleInput = document.getElementById('aiKwRoleInput').value.trim();
+      if (!roleInput) { AS.showToast('Enter a role/skill prompt'); document.getElementById('aiKwRoleInput').focus(); return; }
+      const replaceExisting = !!document.getElementById('aiKwReplaceExisting').checked;
+      const includeCvContext = !!document.getElementById('aiKwIncludeCv').checked;
+      setAiKwStatus('Generating keywords with AI...', true);
+      try {
+        const res = await AS.api(`/api/candidates/${encodeURIComponent(candidateId)}/ai-keywords`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ roleInput, replaceExisting, includeCvContext }),
+        });
+        const savedRoles = res.target_roles || normalizeKwList(roleInput.split(','));
+        const savedKeywords = res.approved_keywords || [];
+        window.__aiKwDraft = savedKeywords;
+        document.getElementById('aiKwRoleInput').value = (savedRoles || []).join(', ');
+        renderAiKeywordChips();
+        applyCandidateKeywordUpdate(candidateId, { target_roles: savedRoles, approved_keywords: savedKeywords });
+        setAiKwStatus('', false);
+        AS.showToast(`Saved ${savedKeywords.length} keywords for ${c.locked_full_name || 'candidate'}`);
+      } catch (err) {
+        setAiKwStatus('', false);
+        AS.showToast(err.message || 'Failed to generate keywords');
+      }
+    }
+
+    function addManualKeywordFromInput() {
+      const input = document.getElementById('aiKwManualInput');
+      const v = String(input.value || '').trim().replace(/\s+/g, ' ');
+      if (!v) return;
+      window.__aiKwDraft = normalizeKwList([...(window.__aiKwDraft || []), v]);
+      input.value = '';
+      renderAiKeywordChips();
+    }
+
+    document.getElementById('aiKwCloseBtn').addEventListener('click', closeAiKeywordsModal);
+    document.getElementById('aiKeywordsModal').addEventListener('click', (e) => {
+      if (e.target && e.target.id === 'aiKeywordsModal') closeAiKeywordsModal();
+    });
+    document.getElementById('aiKwGenerateBtn').addEventListener('click', generateAiKeywords);
+    document.getElementById('aiKwSaveBtn').addEventListener('click', saveManualKeywords);
+    document.getElementById('aiKwAddBtn').addEventListener('click', addManualKeywordFromInput);
+    document.getElementById('aiKwManualInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); addManualKeywordFromInput(); }
     });
 
     load();

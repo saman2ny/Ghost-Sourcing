@@ -654,5 +654,313 @@ export function createInstituteRoutes(
     }, 2000);
   });
 
+
+  function normalizeRoleInput(raw: string): string[] {
+    return String(raw || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((s) => s.replace(/\s+/g, ' '));
+  }
+
+  function normalizeKeyword(k: string): string {
+    return String(k || '').trim().replace(/\s+/g, ' ');
+  }
+
+  function dedupeCaseInsensitive(items: string[], cap = 25): string[] {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const item of items) {
+      const v = normalizeKeyword(item);
+      if (!v) continue;
+      const key = v.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(v);
+      if (out.length >= cap) break;
+    }
+    return out;
+  }
+
+  function stripHtmlToTextLite(html: string): string {
+    return String(html || '')
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(p|div|li|h\d|section|tr)>/gi, '\n')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function isNavbarBoilerplate(text: string): boolean {
+    const t = String(text || '');
+    if (t.length < 250) return true;
+    return /Jobs\s*\d*\s*Companies\s*Services|Search jobs here|Resume score checker|Naukri 360/i.test(t);
+  }
+
+  function roleRequestsStack(roleInput: string, patterns: RegExp[]): boolean {
+    const hay = roleInput.toLowerCase();
+    return patterns.some((p) => p.test(hay));
+  }
+
+  function filterCompetingKeywords(roleInput: string, keywords: string[]): string[] {
+    const allowsReactNative = roleRequestsStack(roleInput, [/\breact\s*native\b/, /\brn\b/]);
+    const allowsAngular = roleRequestsStack(roleInput, [/\bangular\b/]);
+    const allowsVue = roleRequestsStack(roleInput, [/\bvue\b/]);
+    const allowsJava = roleRequestsStack(roleInput, [/\bjava\b/, /\bspring\b/]);
+    const allowsPython = roleRequestsStack(roleInput, [/\bpython\b/, /\bdjango\b/, /\bflask\b/]);
+    const allowsPhp = roleRequestsStack(roleInput, [/\bphp\b/, /\blaravel\b/]);
+    const allowsDotnet = roleRequestsStack(roleInput, [/\b\.net\b/, /\bdotnet\b/, /\bc#\b/, /\basp\.net\b/]);
+    const allowsNode = roleRequestsStack(roleInput, [/\bnode\b/, /\bnode\.js\b/, /\bmern\b/, /\bfull\s*stack\b/, /\bfullstack\b/, /\bbackend\b/]);
+    const allowsMobileNative = roleRequestsStack(roleInput, [/\bandroid\b/, /\bios\b/, /\bflutter\b/, /\bmobile\b/, /\breact\s*native\b/]);
+    const allowsBlockchain = roleRequestsStack(roleInput, [/\bblockchain\b/, /\bweb3\b/]);
+
+    const blocked: Array<{ re: RegExp; allowed: boolean }> = [
+      { re: /\breact\s*native\b/i, allowed: allowsReactNative },
+      { re: /\bangular(?:js)?\b/i, allowed: allowsAngular },
+      { re: /\bvue(?:\.js|js)?\b/i, allowed: allowsVue },
+      { re: /\bjava\b|\bspring\b|\bspring\s*boot\b/i, allowed: allowsJava },
+      { re: /\bpython\b|\bdjango\b|\bflask\b/i, allowed: allowsPython },
+      { re: /\bphp\b|\blaravel\b/i, allowed: allowsPhp },
+      { re: /\b\.net\b|\bdotnet\b|\bc#\b|\basp\.net\b/i, allowed: allowsDotnet },
+      { re: /\bnode\.?js\b|\bexpress\.?js\b/i, allowed: allowsNode },
+      { re: /\bflutter\b|\bandroid\b|\bios\b|\bswift\b|\bkotlin\b/i, allowed: allowsMobileNative },
+      { re: /\bsolidity\b|\bweb3\b|\bblockchain\b/i, allowed: allowsBlockchain },
+    ];
+
+    return keywords.filter((kw) => {
+      const k = String(kw || '').trim();
+      if (!k) return false;
+      for (const rule of blocked) {
+        if (!rule.allowed && rule.re.test(k)) return false;
+      }
+      return true;
+    });
+  }
+
+  function expandTargetRoles(roleInput: string, roles: string[]): string[] {
+    const normalized = roles.length ? roles : normalizeRoleInput(roleInput);
+    if (normalized.length !== 1) return dedupeCaseInsensitive(normalized, 10);
+    const r = normalized[0];
+    const low = r.toLowerCase();
+    const out = [r];
+    if (/\breact\b/.test(low) && !/native/.test(low)) {
+      out.push('React.js Developer', 'Frontend Developer', 'ReactJS Developer');
+    } else if (/\bangular\b/.test(low)) {
+      out.push('AngularJS Developer', 'Frontend Developer');
+    } else if (/\bvue\b/.test(low)) {
+      out.push('Vue.js Developer', 'Frontend Developer');
+    } else if (/\bfrontend\b/.test(low) || /\bfront end\b/.test(low)) {
+      out.push('UI Developer', 'Web Developer');
+    } else if (/\bfull\s*stack\b/.test(low) || /\bfullstack\b/.test(low)) {
+      out.push('Software Developer', 'Web Developer');
+    }
+    // Keep original first; dedupe
+    return dedupeCaseInsensitive(out, 8);
+  }
+
+  async function generateKeywordsWithGroq(roleInput: string, cvContext: string): Promise<{ target_roles: string[]; approved_keywords: string[] }> {
+    const apiKey = process.env.GROQ_API_KEY || env.GROQ_API_KEY;
+    if (!apiKey) throw new Error('GROQ_API_KEY is not configured');
+
+    const model = process.env.GROQ_MODEL || (env as any).GROQ_MODEL || 'llama-3.1-8b-instant';
+    const requestedRoles = normalizeRoleInput(roleInput);
+    const roleLine = requestedRoles.join(', ');
+
+    const system = [
+      'You generate Naukri job-search keywords for a candidate.',
+      'Return ONLY valid JSON: {"target_roles": string[], "approved_keywords": string[]}. No markdown, no explanation.',
+      'approved_keywords must be 12-22 crisp, Naukri-relevant technical skills/tools/frameworks/libraries matching ONLY the requested role.',
+      'HARD GUARDRAIL: NEVER include competing primary stacks not explicitly requested in roleInput.',
+      'If roleInput is React Developer, do NOT include React Native, Angular, Vue, Java, Spring, Python, Django, PHP, .NET, C#, Flutter, Android, iOS, Node.js unless full stack/mern/node/backend was explicitly requested.',
+      'Do not include generic soft skills, locations, years, or company names.',
+      'Prefer concrete keywords (e.g. React.js, JavaScript, TypeScript, HTML5, CSS3, Redux, Next.js, REST APIs, Git, Webpack, Jest).',
+    ].join(' ');
+
+    const user = [
+      `roleInput: ${roleLine}`,
+      cvContext ? `candidateCvContext (optional, use only if relevant to requested role): ${cvContext.slice(0, 1800)}` : 'candidateCvContext: (none)',
+      'Output schema: {"target_roles":["..."],"approved_keywords":["..."]}',
+    ].join('\n');
+
+    const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.2,
+        max_tokens: 512,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
+      }),
+    });
+
+    if (!resp.ok) {
+      const body = await resp.text().catch(() => '');
+      throw new Error(`Groq request failed (${resp.status}): ${body.slice(0, 300)}`);
+    }
+
+    const data = await resp.json() as any;
+    const content = String(data?.choices?.[0]?.message?.content || '').trim();
+    let parsed: any = {};
+    try {
+      parsed = JSON.parse(content);
+    } catch {
+      const m = content.match(/\{[\s\S]*\}/);
+      parsed = m ? JSON.parse(m[0]) : {};
+    }
+
+    const targetRolesRaw = Array.isArray(parsed?.target_roles) ? parsed.target_roles : requestedRoles;
+    const keywordsRaw = Array.isArray(parsed?.approved_keywords) ? parsed.approved_keywords : [];
+    const target_roles = expandTargetRoles(roleInput, targetRolesRaw.map((x: unknown) => normalizeKeyword(String(x))).filter(Boolean));
+    const approved_keywords = dedupeCaseInsensitive(
+      filterCompetingKeywords(roleInput, keywordsRaw.map((x: unknown) => normalizeKeyword(String(x))).filter(Boolean)),
+      25
+    );
+
+    // Safety floor: if model returns too little, add deterministic role-based seeds.
+    if (approved_keywords.length < 8) {
+      const seed = deterministicKeywordsForRole(roleInput);
+      for (const k of seed) {
+        if (approved_keywords.length >= 25) break;
+        if (!approved_keywords.some((x) => x.toLowerCase() === k.toLowerCase())) approved_keywords.push(k);
+      }
+    }
+
+    return { target_roles, approved_keywords: dedupeCaseInsensitive(filterCompetingKeywords(roleInput, approved_keywords), 25) };
+  }
+
+  function deterministicKeywordsForRole(roleInput: string): string[] {
+    const low = roleInput.toLowerCase();
+    const out: string[] = [];
+    const add = (...items: string[]) => { for (const i of items) out.push(i); };
+    if (/\breact\b/.test(low) && !/native/.test(low)) {
+      add('React.js', 'ReactJS', 'JavaScript', 'TypeScript', 'HTML5', 'CSS3', 'Redux', 'Redux Toolkit', 'Next.js', 'REST APIs', 'Hooks', 'Context API', 'Responsive Design', 'Git', 'Webpack', 'Jest');
+      if (/\bfull\s*stack\b|\bmern\b|\bnode\b|\bbackend\b/.test(low)) add('Node.js', 'Express.js', 'MongoDB');
+    } else if (/\bangular\b/.test(low)) {
+      add('Angular', 'TypeScript', 'RxJS', 'NgRx', 'Angular CLI', 'HTML5', 'CSS3', 'SCSS', 'REST APIs', 'JavaScript', 'Angular Material', 'Git', 'Unit Testing');
+    } else if (/\bvue\b/.test(low)) {
+      add('Vue.js', 'Vue 3', 'JavaScript', 'TypeScript', 'Vuex', 'Pinia', 'HTML5', 'CSS3', 'REST APIs', 'Vite', 'Git');
+    } else if (/\bpython\b/.test(low)) {
+      add('Python', 'Django', 'Flask', 'REST APIs', 'SQL', 'PostgreSQL', 'Git', 'Docker');
+    } else if (/\bjava\b/.test(low)) {
+      add('Java', 'Spring Boot', 'Spring', 'REST APIs', 'SQL', 'Hibernate', 'Microservices', 'Git');
+    } else {
+      // generic fallback: include tokens from role
+      for (const part of roleInput.split(/[,/]/).map((s) => s.trim()).filter(Boolean)) add(part);
+      add('JavaScript', 'REST APIs', 'Git', 'SQL', 'Problem Solving');
+    }
+    return dedupeCaseInsensitive(filterCompetingKeywords(roleInput, out), 25);
+  }
+
+  router.post('/candidates/:id/ai-keywords', async (req: AuthedRequest, res) => {
+    const instituteId = req.user?.institute_id;
+    if (!instituteId) return res.status(400).json({ error: 'No institute linked to user' });
+    const candidateId = String(req.params.id || '');
+
+    const body = (req.body || {}) as { roleInput?: string; includeCvContext?: boolean; replaceExisting?: boolean };
+    const roleInput = String(body.roleInput || '').trim();
+    if (!roleInput) return res.status(400).json({ error: 'roleInput is required' });
+
+    const { data: candidate, error: cErr } = await supabase
+      .from('candidates')
+      .select('id, institute_id, locked_full_name, email, target_roles, approved_keywords, total_experience_years, base_cv_html')
+      .eq('id', candidateId)
+      .single();
+
+    if (cErr || !candidate) return res.status(404).json({ error: 'Candidate not found' });
+    if (candidate.institute_id !== instituteId) return res.status(403).json({ error: 'Forbidden' });
+
+    try {
+      let cvContext = '';
+      if (body.includeCvContext === true) {
+        const clean = stripHtmlToTextLite(String((candidate as any).base_cv_html || ''));
+        if (clean && !isNavbarBoilerplate(clean)) cvContext = clean;
+      }
+
+      const generated = await generateKeywordsWithGroq(roleInput, cvContext);
+      const replaceExisting = body.replaceExisting !== false; // default true
+      const existingKeywords = Array.isArray((candidate as any).approved_keywords) ? ((candidate as any).approved_keywords as string[]) : [];
+      const mergedKeywords = replaceExisting
+        ? generated.approved_keywords
+        : dedupeCaseInsensitive([...existingKeywords, ...generated.approved_keywords], 25);
+
+      const normalizedTargetRoles = generated.target_roles.length ? generated.target_roles : expandTargetRoles(roleInput, normalizeRoleInput(roleInput));
+
+      const patch = {
+        approved_keywords: mergedKeywords,
+        target_roles: normalizedTargetRoles,
+      };
+
+      const { data: updated, error: uErr } = await supabase
+        .from('candidates')
+        .update(patch)
+        .eq('id', candidateId)
+        .select('id, locked_full_name, email, target_roles, approved_keywords')
+        .single();
+
+      if (uErr) throw new Error(uErr.message);
+
+      return res.json({
+        ok: true,
+        candidateId,
+        target_roles: (updated as any)?.target_roles || normalizedTargetRoles,
+        approved_keywords: (updated as any)?.approved_keywords || mergedKeywords,
+      });
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to generate keywords' });
+    }
+  });
+
+  router.patch('/candidates/:id/keywords', async (req: AuthedRequest, res) => {
+    const instituteId = req.user?.institute_id;
+    if (!instituteId) return res.status(400).json({ error: 'No institute linked to user' });
+    const candidateId = String(req.params.id || '');
+    const body = (req.body || {}) as { target_roles?: string[]; approved_keywords?: string[] };
+
+    const { data: candidate, error: cErr } = await supabase
+      .from('candidates')
+      .select('id, institute_id, target_roles, approved_keywords')
+      .eq('id', candidateId)
+      .single();
+    if (cErr || !candidate) return res.status(404).json({ error: 'Candidate not found' });
+    if (candidate.institute_id !== instituteId) return res.status(403).json({ error: 'Forbidden' });
+
+    const patch: Record<string, unknown> = {};
+    if (Array.isArray(body.target_roles)) {
+      patch.target_roles = dedupeCaseInsensitive(body.target_roles.map((r) => normalizeKeyword(String(r))).filter(Boolean), 12);
+    }
+    if (Array.isArray(body.approved_keywords)) {
+      // Manual edits: save exactly what admin kept (deduped/capped) to Supabase.
+      patch.approved_keywords = dedupeCaseInsensitive(body.approved_keywords.map((k) => normalizeKeyword(String(k))).filter(Boolean), 25);
+    }
+    if (!Object.keys(patch).length) return res.status(400).json({ error: 'No keyword fields provided' });
+
+    const { data: updated, error: uErr } = await supabase
+      .from('candidates')
+      .update(patch)
+      .eq('id', candidateId)
+      .select('id, locked_full_name, email, target_roles, approved_keywords')
+      .single();
+    if (uErr) return res.status(400).json({ error: uErr.message });
+
+    return res.json({
+      ok: true,
+      candidateId,
+      target_roles: (updated as any)?.target_roles || [],
+      approved_keywords: (updated as any)?.approved_keywords || [],
+    });
+  });
   return router;
 }

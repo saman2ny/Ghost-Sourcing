@@ -13,6 +13,7 @@ export declare function runNaukriCandidateLane(env: AppEnv, supabase: SupabaseCl
     total: number;
     scouted?: undefined;
     applied?: undefined;
+    externalLogged?: undefined;
     targetApplies?: undefined;
     stoppedByDeadline?: undefined;
 } | {
@@ -22,11 +23,13 @@ export declare function runNaukriCandidateLane(env: AppEnv, supabase: SupabaseCl
     total: number;
     scouted: number;
     applied?: undefined;
+    externalLogged?: undefined;
     targetApplies?: undefined;
     stoppedByDeadline?: undefined;
 } | {
     scouted: number;
     applied: number;
+    externalLogged: number;
     processed: number;
     total: number;
     runRef: string | null;

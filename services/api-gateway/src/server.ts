@@ -146,14 +146,14 @@ async function start() {
       global: globalQueue,
     }, redis)
   );
-  app.use(
-    '/api/institute',
-    requireAuth,
-    requirePasswordResetCompleted,
-    antiTamper,
-    requireRole('INSTITUTE_ADMIN'),
-    createInstituteRoutes(env, supabase, { naukri: naukriQueue, indeed: indeedQueue }, redis)
-  );
+  const instituteMw = [requireAuth, requirePasswordResetCompleted, antiTamper, requireRole('INSTITUTE_ADMIN')] as const;
+  const instituteRoutes = createInstituteRoutes(env, supabase, { naukri: naukriQueue, indeed: indeedQueue }, redis);
+  app.use('/api/institute', ...instituteMw, instituteRoutes);
+  // Alias requested by dashboard/API spec: /api/candidates/:id/(ai-keywords|keywords)
+  app.use('/api/candidates', ...instituteMw, (req, _res, next) => {
+    req.url = '/candidates' + (req.url || '');
+    next();
+  }, instituteRoutes);
   app.use(
     '/api/individual',
     requireAuth,
