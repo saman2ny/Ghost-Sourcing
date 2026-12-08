@@ -47,6 +47,7 @@ export async function requestHumanRelay(
     prompt: payload,
   });
   await redis.publish(`setup:${sessionId}:prompt`, JSON.stringify(payload));
+  console.log(`[setup-relay] published prompt session=${sessionId} module=${mod} channel=setup:${sessionId}:prompt type=${prompt.promptType}`);
 
   const sub = new Redis(redisUrl, { maxRetriesPerRequest: null });
   const answerChannel = `setup:${sessionId}:answer`;
@@ -57,7 +58,9 @@ export async function requestHumanRelay(
         reject(new Error(`Human relay timed out after ${Math.floor(timeoutMs / 1000)}s (${prompt.label})`));
       }, timeoutMs);
 
-      sub.subscribe(answerChannel).catch((err) => {
+      sub.subscribe(answerChannel).then(() => {
+        console.log(`[setup-relay] subscribed session=${sessionId} channel=${answerChannel}`);
+      }).catch((err) => {
         clearTimeout(timer);
         reject(err);
       });
@@ -67,9 +70,13 @@ export async function requestHumanRelay(
         clearTimeout(timer);
         try {
           const parsed = JSON.parse(message) as { value?: string };
-          resolve(String(parsed.value || '').trim());
+          const value = String(parsed.value || '').trim();
+          console.log(`[setup-relay] received answer session=${sessionId} channel=${channel} len=${value.length}`);
+          resolve(value);
         } catch {
-          resolve(String(message || '').trim());
+          const value = String(message || '').trim();
+          console.log(`[setup-relay] received raw answer session=${sessionId} channel=${channel} len=${value.length}`);
+          resolve(value);
         }
       });
     });

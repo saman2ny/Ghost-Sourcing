@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { BrowserContext, Page, chromium, firefox } from 'playwright';
+import { BrowserContext, Locator, Page, chromium, firefox } from 'playwright';
 import { SupabaseClient } from '@supabase/supabase-js';
 import Redis from 'ioredis';
 import {
@@ -90,6 +90,20 @@ async function getDomMaxLength(page: Page, selector: string): Promise<number | n
     return Number.isFinite(num) && num > 0 ? num : null;
   } catch {
     return null;
+  }
+}
+
+async function reliableFill(locator: Locator, value: string): Promise<void> {
+  for (let attempt = 1; attempt <= 4; attempt += 1) {
+    await locator.waitFor({ state: 'visible', timeout: 25000 });
+    await locator.click();
+    await locator.fill('');
+    await locator.pressSequentially(value, { delay: 45 });
+    await locator.page().waitForTimeout(500);
+    const current = await locator.inputValue().catch(() => '');
+    if (current === value) return;
+    if (attempt === 4) return;
+    await locator.page().waitForTimeout(300);
   }
 }
 
@@ -445,6 +459,7 @@ export async function runNaukriSetup(
       // Check for SMS OTP prompt
       const otpInput = page.locator('input[name*="otp" i], input[placeholder*="OTP" i], input[id*="otp" i]').first();
       if (await otpInput.isVisible({ timeout: 5000 }).catch(() => false)) {
+        console.log(`[naukri-setup] registration otp required session=${job.sessionId} candidate=${candidate.id}`);
         const otp = await requestHumanRelay(
           env.REDIS_URL,
           redis,
@@ -454,8 +469,9 @@ export async function runNaukriSetup(
           'naukri',
           { promptType: 'OTP', label: 'Enter Naukri SMS OTP' }
         );
-        await otpInput.fill(otp);
-        await page.locator('button:has-text("Verify"), button[type="submit"]').first().click().catch(() => {});
+        console.log(`[naukri-setup] registration otp received session=${job.sessionId} len=${otp.length}`);
+        await reliableFill(otpInput, otp);
+        await page.locator('button:has-text("Verify"):visible, button[type="submit"]:visible').first().click().catch(() => {});
         await page.waitForTimeout(2500);
       }
     } else {
@@ -480,14 +496,10 @@ export async function runNaukriSetup(
       await passInput.waitFor({ state: 'visible', timeout: 25000 });
       await page.waitForTimeout(900);
 
-      await emailInput.click();
-      await emailInput.fill('');
-      await emailInput.pressSequentially(job.portalEmail, { delay: 45 });
+      await reliableFill(emailInput, job.portalEmail);
       await page.waitForTimeout(450);
 
-      await passInput.click();
-      await passInput.fill('');
-      await passInput.pressSequentially(job.portalPassword, { delay: 45 });
+      await reliableFill(passInput, job.portalPassword);
       await page.waitForTimeout(500);
 
       await page.locator('button[type="submit"]:visible, button.blue-btn:visible, button:has-text("Login"):visible').first().click();
@@ -545,6 +557,7 @@ export async function runNaukriSetup(
         throw new Error(`Blocked by Naukri WAF/CAPTCHA (debug screenshot: ${shotPath})`);
       }
       if (outcome === 'OTP_REQUIRED') {
+        console.log(`[naukri-setup] otp required session=${job.sessionId} candidate=${candidate.id} url=${page.url()}`);
         const otp = await requestHumanRelay(
           env.REDIS_URL,
           redis,
@@ -555,18 +568,19 @@ export async function runNaukriSetup(
           { promptType: 'OTP', label: 'Enter the OTP sent to your Naukri email or mobile number' },
           180000
         );
+        console.log(`[naukri-setup] otp received session=${job.sessionId} candidate=${candidate.id} len=${otp.length}`);
         const digitBoxCount = await otpSingleDigitLoc.count().catch(() => 0);
         if (digitBoxCount >= 4) {
           const digits = otp.replace(/\D/g, '').split('');
+          console.log(`[naukri-setup] filling otp as ${digitBoxCount} single-digit boxes session=${job.sessionId}`);
           for (let d = 0; d < Math.min(digitBoxCount, digits.length); d += 1) {
             const box = otpSingleDigitLoc.nth(d);
-            await box.click().catch(() => {});
-            await box.fill('');
-            await box.pressSequentially(digits[d], { delay: 60 });
+            await reliableFill(box, digits[d]);
             await page.waitForTimeout(80);
           }
         } else {
-          await otpCombinedLoc.first().fill(otp);
+          console.log(`[naukri-setup] filling otp in single input session=${job.sessionId}`);
+          await reliableFill(otpCombinedLoc.first(), otp);
         }
         await page.locator('button:has-text("Verify"):visible, button:has-text("Submit"):visible, button[type="submit"]:visible').first().click().catch(() => {});
         await page.waitForURL(/mnjuser\/(homepage|profile)/i, { timeout: 20000 }).catch(() => {});
