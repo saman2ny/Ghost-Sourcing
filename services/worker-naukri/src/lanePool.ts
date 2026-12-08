@@ -1,19 +1,13 @@
 import crypto from 'crypto';
-import { Browser, BrowserContext, chromium } from 'playwright';
+import { Browser, BrowserContext, firefox } from 'playwright';
 import { AppEnv } from '@autoshortlist/shared-core';
 
 let browserPromise: Promise<Browser> | null = null;
 
 export async function getSharedBrowser(): Promise<Browser> {
   if (!browserPromise) {
-    browserPromise = chromium.launch({
+    browserPromise = firefox.launch({
       headless: true,
-      args: [
-        '--no-sandbox',
-        '--disable-setuid-sandbox',
-        '--disable-dev-shm-usage',
-        '--disable-blink-features=AutomationControlled',
-      ],
     });
   }
   return browserPromise;
@@ -64,13 +58,9 @@ export async function openIsolatedLaneContext(
     viewport: { width: 1366, height: 820 },
   });
 
-  await context.route('**/*', (route) => {
-    const url = route.request().url().toLowerCase();
-    if (/\.(png|jpe?g|gif|webp|svg|mp4|woff2?)(\?|$)/i.test(url)) {
-      return route.abort();
-    }
-    return route.continue();
-  });
+  // Do NOT intercept all requests in Firefox (breaks Naukri SPA/XHR hydration).
+  // Optionally block heavy media only.
+  await context.route(/\.(mp4|webm)(\?|$)/i, (route) => route.abort()).catch(() => {});
 
   return context;
 }

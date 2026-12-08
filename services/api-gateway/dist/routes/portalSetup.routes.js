@@ -268,6 +268,7 @@ function createPortalSetupRoutes(env, supabase, redis, queues) {
         session.updatedAt = new Date().toISOString();
         await redis.set(`setup:session:${req.params.sessionId}`, JSON.stringify(session), 'EX', 900);
         await redis.publish(`setup:${req.params.sessionId}:answer`, JSON.stringify({ value }));
+        console.log(`[portal-setup] otp submitted session=${req.params.sessionId} channel=setup:${req.params.sessionId}:answer len=${value.length}`);
         return res.json({ ok: true });
     });
     router.get('/naukri/profile/:candidateId', async (req, res) => {

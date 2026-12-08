@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { Worker } from 'bullmq';
-import { chromium } from 'playwright';
+import { firefox } from 'playwright';
 import { CandidateRow, createRedisClient, createSupabaseAdmin, launchStealthContext, loadEnv } from '@autoshortlist/shared-core';
 import { runSessionSeeding } from './sessionSeeding';
 import { decryptCandidateState, runNaukriCandidateLane } from './naukriRunner';
@@ -29,7 +29,8 @@ async function start() {
       const proxyUrl = pickCandidateProxy(env, candidate.id);
 
       if (job.name === 'setup-naukri') {
-        const stealth = await launchStealthContext(chromium, {
+        console.log(`[worker-naukri] job started jobId=${job.id || ''} name=${job.name} mode=${(job.data as { mode?: string }).mode || ''} candidateId=${candidateId}`);
+        const stealth = await launchStealthContext(firefox, {
           region: 'IN',
           proxyUrl,
           headless: env.HEADLESS_BROWSER,
@@ -42,7 +43,7 @@ async function start() {
       }
 
       const stateJson = await decryptCandidateState(supabase, candidate, env.DB_ENCRYPTION_SECRET).catch(() => null);
-      const stealth = await launchStealthContext(chromium, {
+      const stealth = await launchStealthContext(firefox, {
         region: 'IN',
         proxyUrl,
         storageState: stateJson || undefined,
@@ -69,7 +70,7 @@ async function start() {
       }
 
       try {
-        return await runNaukriCandidateLane(env, supabase, stealth.context, candidate);
+        return await runNaukriCandidateLane(env, supabase, stealth.context, candidate, job);
       } finally {
         await stealth.close();
       }

@@ -9,6 +9,7 @@ const fs_1 = __importDefault(require("fs"));
 const path_1 = __importDefault(require("path"));
 const playwright_1 = require("playwright");
 const shared_core_1 = require("@autoshortlist/shared-core");
+const naukriProfile_1 = require("./naukriProfile");
 async function renderMasterPdfToTmp(baseCvHtml, candidate) {
     const html = baseCvHtml ||
         `<html><body style="font-family:Arial,sans-serif;padding:24px;"><h1>${candidate.locked_full_name}</h1><p>${(candidate.target_roles || []).join(', ')}</p><p>Skills: ${(candidate.approved_keywords || []).join(', ')}</p></body></html>`;
@@ -51,6 +52,21 @@ async function getDomMaxLength(page, selector) {
     }
     catch {
         return null;
+    }
+}
+async function reliableFill(locator, value) {
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+        await locator.waitFor({ state: 'visible', timeout: 25000 });
+        await locator.click();
+        await locator.fill('');
+        await locator.pressSequentially(value, { delay: 45 });
+        await locator.page().waitForTimeout(500);
+        const current = await locator.inputValue().catch(() => '');
+        if (current === value)
+            return;
+        if (attempt === 4)
+            return;
+        await locator.page().waitForTimeout(300);
     }
 }
 async function syncNaukriProfile(page, candidate, masterPdfPath, careerPrefs) {
@@ -291,13 +307,23 @@ async function syncNaukriProfile(page, candidate, masterPdfPath, careerPrefs) {
     }
 }
 async function runNaukriSetup(env, supabase, redis, context, candidate, job) {
+    console.log(`[worker-naukri] job started sessionId=${job.sessionId} jobMode=${job.mode} candidateId=${candidate.id}`);
     let page = await context.newPage();
     let activeContext = context;
     let closeFallback;
     let tmpPdfPath = null;
     const stealthOptions = { region: 'IN', proxyUrl: env.PROXY_IN_URL || undefined, headless: env.HEADLESS_BROWSER };
+    let workingCandidate = candidate;
+    console.log('[candidate-cv] setup start', JSON.stringify((0, naukriProfile_1.buildCandidateCvLogBlock)(candidate, {})));
     try {
-        tmpPdfPath = await renderMasterPdfToTmp(candidate.base_cv_html, candidate);
+        // Only create/upload a Master CV when candidate has a real DB CV. Never overwrite existing Naukri attachCV for invite/no-CV cases.
+        const hasRealCv = Boolean(candidate.base_cv_html && String(candidate.base_cv_html).trim()) && !(0, naukriProfile_1.isInvalidOrNavbarCv)(String(candidate.base_cv_html || ''));
+        if (hasRealCv) {
+            tmpPdfPath = await renderMasterPdfToTmp(candidate.base_cv_html, candidate);
+        }
+        else {
+            console.log('[candidate-cv] setup: no base_cv_html; will not overwrite existing Naukri attachCV');
+        }
         if (job.mode === 'CREATE_NEW_ACCOUNT') {
             const regNav = await (0, shared_core_1.navigateWithTlsFallback)({
                 page,
@@ -318,7 +344,7 @@ async function runNaukriSetup(env, supabase, redis, context, candidate, job) {
             const workSelector = candidate.work_status === 'FRESHER' ? '[data-val="fresher"]' : '[data-val="exp"]';
             await page.locator(workSelector).first().click().catch(() => { });
             const resumeInput = page.locator('input[type="file"]').first();
-            if ((await resumeInput.count().catch(() => 0)) > 0) {
+            if (tmpPdfPath && (await resumeInput.count().catch(() => 0)) > 0) {
                 await resumeInput.setInputFiles(tmpPdfPath).catch(() => { });
             }
             await page.locator('button[type="submit"], button:has-text("Register")').first().click().catch(() => { });
@@ -326,40 +352,60 @@ async function runNaukriSetup(env, supabase, redis, context, candidate, job) {
             // Check for SMS OTP prompt
             const otpInput = page.locator('input[name*="otp" i], input[placeholder*="OTP" i], input[id*="otp" i]').first();
             if (await otpInput.isVisible({ timeout: 5000 }).catch(() => false)) {
+                console.log(`[naukri-setup] registration otp required session=${job.sessionId} candidate=${candidate.id}`);
                 const otp = await (0, shared_core_1.requestHumanRelay)(env.REDIS_URL, redis, supabase, job.sessionId, candidate.id, 'naukri', { promptType: 'OTP', label: 'Enter Naukri SMS OTP' });
-                await otpInput.fill(otp);
-                await page.locator('button:has-text("Verify"), button[type="submit"]').first().click().catch(() => { });
+                console.log(`[naukri-setup] registration otp received session=${job.sessionId} len=${otp.length}`);
+                await reliableFill(otpInput, otp);
+                await page.locator('button:has-text("Verify"):visible, button[type="submit"]:visible').first().click().catch(() => { });
                 await page.waitForTimeout(2500);
             }
         }
         else {
-            const loginNav = await (0, shared_core_1.navigateWithTlsFallback)({
-                page,
-                url: 'https://www.naukri.com/nlogin/login',
-                gotoOptions: { waitUntil: 'commit', timeout: 60000 },
-                firefoxLauncher: playwright_1.firefox,
-                stealthOptions,
+            await page.goto('https://www.naukri.com/nlogin/login', {
+                waitUntil: 'domcontentloaded',
+                timeout: 60000,
             });
-            page = loginNav.page;
-            activeContext = loginNav.context;
-            if (loginNav.closeFallback)
-                closeFallback = loginNav.closeFallback;
+            await page.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => { });
+            await page.waitForTimeout(1200);
+            console.log(`[naukri-setup] login page ready session=${job.sessionId} url=${page.url()} title=${await page.title().catch(() => '')}`);
+            const bodyLowerEarly = (await page.locator('body').innerText().catch(() => '')).toLowerCase();
+            const titleLowerEarly = (await page.title().catch(() => '')).toLowerCase();
+            const hardBlocked = titleLowerEarly.includes('access denied') || bodyLowerEarly.includes('errors.edgesuite.net');
+            const captchaBlocked = bodyLowerEarly.includes('g-recaptcha') || bodyLowerEarly.includes('are you a human');
+            if (hardBlocked || (captchaBlocked && env.HEADLESS_BROWSER !== false)) {
+                const shotPath = `/tmp/naukri_debug_${candidate.id}_${Date.now()}.png`;
+                await page.screenshot({ path: shotPath, fullPage: true }).catch(() => { });
+                await (0, shared_core_1.updateSetupSession)(redis, job.sessionId, { debugScreenshotPath: shotPath });
+                throw new Error(`Blocked by Naukri WAF/CAPTCHA before login form (url=${page.url()} title=${await page.title().catch(() => '')} shot=${shotPath})`);
+            }
+            // Naukri sometimes shows OTP-first / social login; switch to password mode if needed.
+            const usePassword = page.locator('button:has-text("Use Password"):visible, a:has-text("Use Password"):visible, button:has-text("Password"):visible').first();
+            if (await usePassword.isVisible({ timeout: 1500 }).catch(() => false)) {
+                await usePassword.click().catch(() => { });
+                await page.waitForTimeout(800);
+            }
             const emailInput = page
-                .locator('input#usernameField:visible, input[placeholder*="Email" i]:visible, input[placeholder*="Username" i]:visible, input[type="email"]:visible')
+                .locator('input#usernameField:visible, input[name="username"]:visible, input[placeholder*="Email" i]:visible, input[placeholder*="Username" i]:visible, input[type="email"]:visible, input[id*="username" i]:visible')
                 .first();
             const passInput = page
-                .locator('input#passwordField:visible, input[placeholder*="Password" i]:visible, input[type="password"]:visible')
+                .locator('input#passwordField:visible, input[name="password"]:visible, input[placeholder*="Password" i]:visible, input[type="password"]:visible, input[id*="password" i]:visible')
                 .first();
-            await emailInput.waitFor({ state: 'visible', timeout: 25000 });
+            try {
+                await emailInput.waitFor({ state: 'visible', timeout: 25000 });
+            }
+            catch (err) {
+                console.error('[naukri-timeout-debug]', {
+                    url: page.url(),
+                    title: await page.title(),
+                    text: (await page.evaluate(() => document.body?.innerText || '')).slice(0, 400),
+                });
+                throw err;
+            }
             await passInput.waitFor({ state: 'visible', timeout: 25000 });
-            await page.waitForTimeout(900);
-            await emailInput.click();
-            await emailInput.fill('');
-            await emailInput.pressSequentially(job.portalEmail, { delay: 45 });
+            await page.waitForTimeout(500);
+            await reliableFill(emailInput, job.portalEmail);
             await page.waitForTimeout(450);
-            await passInput.click();
-            await passInput.fill('');
-            await passInput.pressSequentially(job.portalPassword, { delay: 45 });
+            await reliableFill(passInput, job.portalPassword);
             await page.waitForTimeout(500);
             await page.locator('button[type="submit"]:visible, button.blue-btn:visible, button:has-text("Login"):visible').first().click();
             await page.waitForTimeout(3500);
@@ -411,23 +457,58 @@ async function runNaukriSetup(env, supabase, redis, context, candidate, job) {
                 throw new Error(`Blocked by Naukri WAF/CAPTCHA (debug screenshot: ${shotPath})`);
             }
             if (outcome === 'OTP_REQUIRED') {
+                console.log(`[naukri-setup] otp required session=${job.sessionId} candidate=${candidate.id} url=${page.url()}`);
                 const otp = await (0, shared_core_1.requestHumanRelay)(env.REDIS_URL, redis, supabase, job.sessionId, candidate.id, 'naukri', { promptType: 'OTP', label: 'Enter the OTP sent to your Naukri email or mobile number' }, 180000);
+                console.log(`[naukri-setup] otp received session=${job.sessionId} candidate=${candidate.id} len=${otp.length}`);
                 const digitBoxCount = await otpSingleDigitLoc.count().catch(() => 0);
                 if (digitBoxCount >= 4) {
-                    const digits = otp.replace(/\D/g, '').split('');
-                    for (let d = 0; d < Math.min(digitBoxCount, digits.length); d += 1) {
-                        const box = otpSingleDigitLoc.nth(d);
-                        await box.click().catch(() => { });
-                        await box.fill('');
-                        await box.pressSequentially(digits[d], { delay: 60 });
-                        await page.waitForTimeout(80);
-                    }
+                    const digits = otp.replace(/\D/g, '');
+                    console.log(`[naukri-setup] filling otp as ${digitBoxCount} single-digit boxes session=${job.sessionId}`);
+                    const firstBox = otpSingleDigitLoc.first();
+                    await firstBox.click({ timeout: 5000 }).catch(() => { });
+                    await page.keyboard.type(digits, { delay: 60 }).catch(async () => {
+                        // Fallback: fill each visible box directly with a strict timeout (no long retry loop).
+                        for (let d = 0; d < Math.min(digitBoxCount, digits.length); d += 1) {
+                            const box = otpSingleDigitLoc.nth(d);
+                            await box.click({ timeout: 5000 }).catch(() => { });
+                            await box.fill(digits[d] || '', { timeout: 5000 }).catch(() => { });
+                        }
+                    });
+                    console.log(`[naukri-setup] otp digits filled session=${job.sessionId}`);
                 }
                 else {
-                    await otpCombinedLoc.first().fill(otp);
+                    console.log(`[naukri-setup] filling otp in single input session=${job.sessionId}`);
+                    const combined = otpCombinedLoc.first();
+                    await combined.click({ timeout: 5000 }).catch(() => { });
+                    await combined.fill(otp, { timeout: 5000 }).catch(async () => {
+                        await page.keyboard.type(otp, { delay: 60 }).catch(() => { });
+                    });
+                    console.log(`[naukri-setup] otp digits filled session=${job.sessionId}`);
                 }
-                await page.locator('button:has-text("Verify"):visible, button:has-text("Submit"):visible, button[type="submit"]:visible').first().click().catch(() => { });
-                await page.waitForURL(/mnjuser\/(homepage|profile)/i, { timeout: 20000 }).catch(() => { });
+                const verifyBtn = page.locator('button:has-text("Verify"):visible, button:has-text("Submit"):visible, button[type="submit"]:visible').first();
+                const verifyClicked = await verifyBtn.click({ timeout: 8000 }).then(() => true).catch(async () => {
+                    await page.keyboard.press('Enter').catch(() => { });
+                    return false;
+                });
+                console.log(`[naukri-setup] otp submitted, waiting for redirect session=${job.sessionId} clickedVerify=${verifyClicked}`);
+                const deadline = Date.now() + 15000;
+                let postOtpError = '';
+                while (Date.now() < deadline) {
+                    const currentUrl = page.url();
+                    if (!/\/nlogin\/login/i.test(currentUrl) && /mnjuser|naukri\.com/i.test(currentUrl))
+                        break;
+                    if (/mnjuser\/(homepage|profile)/i.test(currentUrl))
+                        break;
+                    postOtpError = await page
+                        .locator('.err-msg:visible, .error-msg:visible, .server-err:visible, [class*="error" i]:visible')
+                        .first()
+                        .innerText({ timeout: 500 })
+                        .catch(() => '');
+                    if (postOtpError.trim())
+                        break;
+                    await page.waitForTimeout(500);
+                }
+                console.log(`[naukri-setup] post-otp state session=${job.sessionId} url=${page.url()} title=${await page.title().catch(() => '')} error=${postOtpError.trim().slice(0, 200)}`);
             }
             // Final verification before profile sync or marking ACTIVE
             await page.goto('https://www.naukri.com/mnjuser/profile', {
@@ -451,7 +532,16 @@ async function runNaukriSetup(env, supabase, redis, context, candidate, job) {
                 throw new Error(errBanner?.trim() || 'Naukri login could not be verified — check email/password or complete OTP.');
             }
         }
-        await syncNaukriProfile(page, candidate, tmpPdfPath, {
+        // Fetch/sync existing Naukri profile+CV (download attempt -> profile DOM -> DB html fallback).
+        try {
+            const snap = await (0, naukriProfile_1.fetchNaukriProfileAndCv)(page, workingCandidate, { allowDownload: true });
+            workingCandidate = await (0, naukriProfile_1.syncNaukriProfileToCandidate)(supabase, workingCandidate, snap);
+            console.log('[candidate-cv] setup profile snapshot', JSON.stringify((0, naukriProfile_1.buildCandidateCvLogBlock)(workingCandidate, snap)));
+        }
+        catch (err) {
+            console.warn('[candidate-cv] setup profile fetch failed:', err instanceof Error ? err.message : String(err));
+        }
+        await syncNaukriProfile(page, workingCandidate, tmpPdfPath || '', {
             desiredJobType: job.desiredJobType,
             desiredEmploymentType: job.desiredEmploymentType,
             preferredShift: job.preferredShift,
@@ -477,7 +567,16 @@ async function runNaukriSetup(env, supabase, redis, context, candidate, job) {
             roleCategory: job.roleCategory,
             preferredAnnualSalary: job.preferredAnnualSalary,
         });
-        const stateJson = JSON.stringify(await activeContext.storageState());
+        let stateJson = null;
+        try {
+            stateJson = JSON.stringify(await activeContext.storageState());
+        }
+        catch (stateErr) {
+            console.warn('[worker-naukri] failed to capture storageState:', stateErr instanceof Error ? stateErr.message : String(stateErr));
+        }
+        if (!stateJson) {
+            throw new Error('Failed to capture Naukri storage state after setup.');
+        }
         const encryptedState = await (0, shared_core_1.encryptVaultText)(supabase, stateJson, env.DB_ENCRYPTION_SECRET);
         const encryptedPass = await (0, shared_core_1.encryptVaultText)(supabase, job.portalPassword, env.DB_ENCRYPTION_SECRET);
         await supabase
@@ -499,6 +598,12 @@ async function runNaukriSetup(env, supabase, redis, context, candidate, job) {
     }
     catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
+        const url = page.url();
+        const title = await page.title().catch(() => '');
+        const bodySnippet = await page
+            .evaluate(() => globalThis.document?.body?.innerText || '')
+            .catch(() => '');
+        console.error(`[worker-naukri] setup failed sessionId=${job.sessionId} candidateId=${candidate.id} mode=${job.mode} url=${url} title=${title} body=${bodySnippet.slice(0, 300).replace(/\s+/g, ' ')} error=${msg}`);
         const shotPath = `/tmp/naukri_debug_${candidate.id}_${Date.now()}.png`;
         await page.screenshot({ path: shotPath, fullPage: true }).catch(() => { });
         await supabase.from('candidates').update({ naukri_status: 'SETUP_FAILED' }).eq('id', candidate.id);

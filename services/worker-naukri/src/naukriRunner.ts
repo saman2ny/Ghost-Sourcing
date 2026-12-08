@@ -1,5 +1,3 @@
-import fs from 'fs';
-import path from 'path';
 import nodemailer from 'nodemailer';
 import { BrowserContext, Page } from 'playwright';
 import { SupabaseClient } from '@supabase/supabase-js';
@@ -8,98 +6,577 @@ import {
   CandidateRow,
   decryptVaultText,
   encryptVaultText,
-  sanitizeApprovedKeywords,
 } from '@autoshortlist/shared-core';
 import { ensureNaukriSession } from './sessionSeeding';
+import { buildCandidateCvLogBlock, fetchNaukriProfileAndCv, isInvalidOrNavbarCv, syncNaukriProfileToCandidate } from './naukriProfile';
 
 interface ScoutedJob {
   externalJobId: string;
   title: string;
   company: string;
+  location?: string;
+  expText?: string;
+  minExp?: number | null;
+  maxExp?: number | null;
   url: string;
   jdText?: string;
 }
+
+type RunProgressJob = {
+  id?: string | number;
+  data?: Record<string, unknown>;
+  updateProgress: (data: any) => Promise<any>;
+};
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function randomPaceDelay(): number {
-  return Math.floor(Math.random() * (105000 - 85000 + 1)) + 85000;
+function stripHtmlToText(html: string): string {
+  return String(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|h\d|section|tr)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
-async function tailorWithGroq(env: AppEnv, candidate: CandidateRow, job: ScoutedJob) {
-  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.GROQ_API_KEY}` },
-    body: JSON.stringify({
-      model: env.GROQ_MODEL,
-      temperature: 0.2,
-      response_format: { type: 'json_object' },
+function envNum(env: AppEnv, key: string, fallback: number): number {
+  const raw = Number((env as unknown as Record<string, unknown>)[key] ?? process.env[key]);
+  return Number.isFinite(raw) && raw >= 0 ? raw : fallback;
+}
+
+function randomAppliedDelay(env: AppEnv): number {
+  const min = envNum(env, 'NAUKRI_APPLY_DELAY_MIN_MS', 8000);
+  const max = Math.max(min, envNum(env, 'NAUKRI_APPLY_DELAY_MAX_MS', 14000));
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function randomBrowseDelay(): number {
+  // Skipped / external / already-applied / no-apply actions (fast).
+  return Math.floor(Math.random() * (2000 - 1000 + 1)) + 1000;
+}
+
+function minFitScore(env: AppEnv): number {
+  const raw = Number((env as unknown as Record<string, unknown>).MIN_FIT_SCORE ?? process.env.MIN_FIT_SCORE ?? 80);
+  return Number.isFinite(raw) && raw > 0 ? raw : 80;
+}
+
+function targetAppliesForRun(env: AppEnv, candidate: CandidateRow): number {
+  const raw = Number((env as unknown as Record<string, unknown>).NAUKRI_TARGET_APPLIES);
+  const configured = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 10;
+  const cap = Math.min(10, Number(candidate.daily_apply_cap || 10));
+  return Math.max(1, Math.min(configured, cap));
+}
+
+const GENERIC_ROLE_WORDS = new Set([
+  'developer', 'engineer', 'engineering', 'senior', 'junior', 'lead', 'software',
+  'associate', 'specialist', 'architect', 'manager', 'full', 'stack', 'remote',
+  'india', 'fresher', 'trainee', 'intern', 'consultant', 'programmer', 'analyst',
+  'executive', 'officer', 'staff', 'principal', 'sr', 'jr', 'ii', 'iii', 'iv',
+  'l1', 'l2', 'l3', 'l4', 'experience', 'experienced', 'years', 'year', 'yrs',
+  'yr', 'opening', 'openings', 'job', 'jobs', 'hiring', 'immediate', 'joiner',
+]);
+
+const OFF_DOMAIN_TERMS = [
+  // competing stacks / wrong primary tech (auto-removed only if candidate has them)
+  'react native', 'react-native',
+  'flutter', 'android', 'ios ', 'swift', 'kotlin',
+  'java ', 'java,', 'java/', 'core java', 'java developer', 'java full stack', 'j2ee', 'spring', 'springboot', 'spring boot',
+  '.net', 'dotnet', 'c#', 'asp.net',
+  'python', 'django', 'flask',
+  'php', 'laravel', 'wordpress',
+  'ruby', 'rails', 'golang', 'rust', 'c++',
+  'angular', 'angularjs', 'vue', 'vuejs', 'vue.js',
+  'blockchain', 'web3',
+  // platform / niche / non-dev roles
+  'servicenow', 'teamcenter', 'sap ', 'sap-', 'salesforce', 'aem', 'oracle', 'pega', 'workday',
+  'mainframe', 'cobol', 'vlsi', 'embedded', 'autocad',
+  'manual testing', 'qa engineer', 'business analyst', 'scrum master', 'project manager',
+  'abap', 'hana', 'siebel', 'guidewire', 'mulesoft', 'drupal', 'data engineer', 'data scientist',
+  'machine learning', 'ml engineer', 'devops', 'sre', 'site reliability',
+  'network engineer', 'security engineer', 'cybersecurity', 'qa automation',
+  'performance testing', 'etl', 'informatica', 'tableau', 'power bi',
+];
+
+function normalizeText(s: string): string {
+  return String(s || '').toLowerCase().replace(/[^a-z0-9.+#]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function extractMeaningfulTokens(values: string[]): string[] {
+  const out = new Set<string>();
+  for (const raw of values) {
+    const normalized = normalizeText(raw);
+    if (!normalized) continue;
+    for (const part of normalized.split(' ')) {
+      const t = part.trim().replace(/^[.+#]+|[.+#]+$/g, '');
+      if (!t || t.length < 2) continue;
+      if (GENERIC_ROLE_WORDS.has(t)) continue;
+      if (/^\d+$/.test(t)) continue;
+      out.add(t);
+      // Common variants.
+      if (t === 'reactjs' || t === 'react.js' || t === 'react') { out.add('react'); out.add('reactjs'); out.add('react.js'); }
+      if (t === 'nextjs' || t === 'next.js' || t === 'next') { out.add('nextjs'); out.add('next.js'); }
+      if (t === 'nodejs' || t === 'node.js' || t === 'node') { out.add('node'); out.add('nodejs'); out.add('node.js'); }
+      if (t === 'vuejs' || t === 'vue.js' || t === 'vue') { out.add('vue'); out.add('vuejs'); out.add('vue.js'); }
+      if (t === 'angularjs') { out.add('angular'); out.add('angularjs'); }
+      if (t === 'typescript' || t === 'ts') { out.add('typescript'); out.add('ts'); }
+      if (t === 'javascript' || t === 'js') { out.add('javascript'); out.add('js'); }
+    }
+    // keep dot variants from original
+    const dotParts = String(raw || '').toLowerCase().match(/[a-z0-9]+\.[a-z0-9]+/g) || [];
+    for (const d of dotParts) out.add(d);
+  }
+  return Array.from(out);
+}
+
+function candidateHasTerm(candidate: CandidateRow, term: string): boolean {
+  const hay = [...(candidate.target_roles || []), ...(candidate.approved_keywords || [])]
+    .map((v) => ` ${normalizeText(String(v))} `)
+    .join(' ');
+  const needle = normalizeText(term);
+  if (!needle) return false;
+  return hay.includes(` ${needle} `) || hay.includes(needle);
+}
+
+function buildRelevanceMatcher(candidate: CandidateRow) {
+  const roleTokens = extractMeaningfulTokens(candidate.target_roles || []);
+  const keywordTokens = extractMeaningfulTokens(candidate.approved_keywords || []);
+  const allTokens = Array.from(new Set([...roleTokens, ...keywordTokens]));
+
+  const roleHay = normalizeText((candidate.target_roles || []).join(' '));
+  const kwHay = normalizeText((candidate.approved_keywords || []).join(' '));
+  const isFrontendReact = /react|reactjs|react\.js|frontend|front end|nextjs|next\.js|ui developer/.test(`${roleHay} ${kwHay}`);
+  if (isFrontendReact) {
+    for (const t of ['react', 'reactjs', 'react.js', 'frontend', 'front end', 'ui', 'ui developer', 'next.js', 'nextjs']) allTokens.push(t);
+  }
+
+  const offDomain = OFF_DOMAIN_TERMS.filter((term) => !candidateHasTerm(candidate, term));
+  return {
+    roleTokens: Array.from(new Set(roleTokens)),
+    keywordTokens: Array.from(new Set(keywordTokens)),
+    allTokens: Array.from(new Set(allTokens)),
+    offDomain,
+    isFrontendReact,
+  };
+}
+
+function titleHasToken(titleNorm: string, token: string): boolean {
+  const t = token.toLowerCase().trim();
+  if (!t) return false;
+  // For dot-variants like react.js, require real token boundaries (avoid "react" matching inside unrelated strings oddly).
+  if (t.includes('.')) {
+    const re = new RegExp(`(^|[^a-z0-9+#])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9+#]|$)`, 'i');
+    return re.test(titleNorm);
+  }
+  if (t.includes(' ')) return titleNorm.includes(t);
+  const re = new RegExp(`(^|[^a-z0-9+#])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9+#]|$)`, 'i');
+  return re.test(titleNorm);
+}
+
+function isRelevantCardTitle(title: string, matcher: ReturnType<typeof buildRelevanceMatcher>): { keep: boolean; reason?: string } {
+  const titleNorm = ` ${normalizeText(title)} `;
+  if (!titleNorm.trim()) return { keep: false, reason: 'empty_title' };
+
+  // OFF-DOMAIN CHECK FIRST (even if title also contains React/etc in parentheses).
+  for (const term of matcher.offDomain) {
+    const termNorm = normalizeText(term);
+    if (!termNorm) continue;
+    if (titleHasToken(titleNorm, termNorm) || titleNorm.includes(` ${termNorm} `)) {
+      return { keep: false, reason: `off_domain:${termNorm}` };
+    }
+  }
+
+  // Positive match: title must contain a real non-generic role/tech token from target_roles.
+  const roleHit = matcher.roleTokens.some((t) => titleHasToken(titleNorm, t));
+  if (roleHit) return { keep: true };
+
+  // Strong keyword token match is allowed only when role tokens are unavailable/misconfigured.
+  if (matcher.roleTokens.length === 0) {
+    const keywordHit = matcher.keywordTokens.some((t) => titleHasToken(titleNorm, t));
+    if (keywordHit) return { keep: true };
+    return { keep: true }; // bad config: don't over-filter
+  }
+
+  return { keep: false, reason: 'no_primary_role_token_in_title' };
+}
+
+function parseExpRange(text: string): { minExp: number | null; maxExp: number | null } {
+  const m = String(text || '').match(/(\d+(?:\.\d+)?)\s*[-–to]+\s*(\d+(?:\.\d+)?)/i);
+  if (m) {
+    const minExp = Number(m[1]);
+    const maxExp = Number(m[2]);
+    if (Number.isFinite(minExp) && Number.isFinite(maxExp)) return { minExp, maxExp };
+  }
+  const single = String(text || '').match(/(\d+(?:\.\d+)?)\s*\+?\s*(?:yrs?|years?)/i);
+  if (single) {
+    const v = Number(single[1]);
+    if (Number.isFinite(v)) return { minExp: v, maxExp: v };
+  }
+  return { minExp: null, maxExp: null };
+}
+
+function candidateExpYears(candidate: CandidateRow): number | null {
+  const raw = (candidate as any).total_experience_years;
+  if (raw === undefined || raw === null || String(raw).trim() === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+function hasSeniorityMismatch(title: string, candidate: CandidateRow): boolean {
+  const candExp = candidateExpYears(candidate);
+  if (candExp === null) return false;
+  const titleNorm = ` ${normalizeText(title)} `;
+  const roleHay = ` ${normalizeText((candidate.target_roles || []).join(' '))} `;
+  const roleAllows = (term: string) => roleHay.includes(` ${normalizeText(term)} `) || roleHay.includes(normalizeText(term));
+
+  if (candExp >= 2) {
+    for (const term of ['fresher', 'intern', 'trainee']) {
+      if (titleNorm.includes(` ${term} `) && !roleAllows(term)) return true;
+    }
+  }
+  if (candExp <= 3) {
+    for (const term of ['lead', 'principal', 'staff', 'architect', 'manager', 'head', 'vp']) {
+      if ((titleNorm.includes(` ${term} `) || titleNorm.includes(` ${term.replace(/ /g, '')} `)) && !roleAllows(term)) return true;
+    }
+  }
+  return false;
+}
+
+function getAllowedLocationTokens(candidate: CandidateRow): string[] {
+  const tokens = new Set<string>(['remote', 'work from home', 'wfh', 'anywhere', 'pan india', 'pan-india', 'hybrid']);
+  const add = (v: unknown) => {
+    const s = String(v || '').trim().toLowerCase();
+    if (!s) return;
+    // split common composite location strings
+    for (const part of s.split(/[,/|;]+/)) {
+      const p = part.trim().replace(/\s+/g, ' ');
+      if (p && p.length >= 2) tokens.add(p);
+    }
+  };
+  add((candidate as any).current_location);
+  const pref = (candidate as any).preferred_locations ?? (candidate as any).preferredLocations ?? (candidate as any).target_locations;
+  if (Array.isArray(pref)) for (const p of pref) add(p);
+  else add(pref);
+  return Array.from(tokens);
+}
+
+function locationMatchesAllowed(jobLocation: string, allowedTokens: string[]): { known: boolean; allowed: boolean } {
+  const locNorm = normalizeText(jobLocation);
+  if (!locNorm) return { known: false, allowed: true }; // unknown location: don't hard-drop
+  const locParts = locNorm.split(/[,/|]+/).map((p) => p.trim()).filter(Boolean);
+  const hay = ` ${locNorm} `;
+  const remoteOk = /remote|work from home|wfh|anywhere|pan india|hybrid/.test(hay);
+  if (remoteOk) return { known: true, allowed: true };
+
+  for (const token of allowedTokens) {
+    const t = normalizeText(token);
+    if (!t) continue;
+    if (/remote|work from home|wfh|anywhere|pan india|hybrid/.test(t)) continue;
+    if (hay.includes(` ${t} `) || hay.includes(t)) return { known: true, allowed: true };
+    // city token match against parts
+    if (locParts.some((p) => p === t || p.includes(t) || t.includes(p))) return { known: true, allowed: true };
+  }
+
+  // If it looks like a concrete city/location string and none matched, reject.
+  // Heuristic: has letters and is not just generic text.
+  if (locParts.length > 0) return { known: true, allowed: false };
+  return { known: false, allowed: true };
+}
+
+function isExperienceMismatchForCandidate(candidate: CandidateRow, minExp: number | null | undefined, maxExp: number | null | undefined): boolean {
+  const candExp = candidateExpYears(candidate);
+  if (candExp === null) return false;
+  if (minExp === null || minExp === undefined || maxExp === null || maxExp === undefined) return false;
+  if (!Number.isFinite(minExp) || !Number.isFinite(maxExp)) return false;
+  return !(candExp >= (minExp - 1) && candExp <= (maxExp + 1));
+}
+
+function extractExpRangeFromText(text: string): { minExp: number | null; maxExp: number | null } {
+  const t = String(text || '');
+  // Prefer explicit "X - Y years" / "Experience: X-Y yrs"
+  const m = t.match(/(?:experience\s*[:\-]?\s*)?(\d+(?:\.\d+)?)\s*[-–to]+\s*(\d+(?:\.\d+)?)\s*(?:\+?\s*)?(?:yrs?|years?)/i)
+    || t.match(/(\d+(?:\.\d+)?)\s*[-–to]+\s*(\d+(?:\.\d+)?)\s*(?:yrs?|years?)/i);
+  if (m) {
+    const minExp = Number(m[1]);
+    const maxExp = Number(m[2]);
+    if (Number.isFinite(minExp) && Number.isFinite(maxExp)) return { minExp, maxExp };
+  }
+  return parseExpRange(t);
+}
+
+function deterministicFitScore(candidate: CandidateRow, job: ScoutedJob): number {
+  const keywords = (candidate.approved_keywords || []).map((k) => String(k).trim().toLowerCase()).filter(Boolean);
+  const roles = (candidate.target_roles || []).map((r) => String(r).trim().toLowerCase()).filter(Boolean);
+  const hay = `${job.title || ''} ${job.company || ''} ${job.jdText || ''} ${job.location || ''}`.toLowerCase();
+  const titleHay = `${job.title || ''}`.toLowerCase();
+  const titleNorm = ` ${normalizeText(job.title || '')} `;
+  let score = 0;
+  if (keywords.length) {
+    const matched = keywords.filter((k) => hay.includes(k.toLowerCase())).length;
+    score += Math.round((matched / keywords.length) * 70);
+  } else {
+    score += 25;
+  }
+  if (roles.length) {
+    const roleHit = roles.some((r) => {
+      const rn = normalizeText(r);
+      if (rn && titleNorm.includes(` ${rn} `)) return true;
+      const tokens = rn.split(/[^a-z0-9.+#]+/).filter((t) => t.length >= 2 && !GENERIC_ROLE_WORDS.has(t));
+      if (!tokens.length) return false;
+      const hits = tokens.filter((t) => titleHasToken(titleNorm, t) || titleHay.includes(t)).length;
+      return hits >= Math.max(1, Math.ceil(tokens.length * 0.6));
+    });
+    score += roleHit ? 30 : 5;
+  } else {
+    score += 15;
+  }
+  // Strong direct title match boost (keeps local fallback useful when Groq unavailable).
+  const directTitleRoleMatch = roles.some((r) => {
+    const rn = normalizeText(r);
+    return rn.length >= 3 && titleNorm.includes(rn);
+  });
+  if (directTitleRoleMatch) score = Math.max(score, 85);
+
+  // Hard cap for mismatched experience/location (applies to local scoring and external quick fit).
+  const expFromJob = (job.minExp !== null && job.minExp !== undefined && job.maxExp !== null && job.maxExp !== undefined)
+    ? { minExp: job.minExp, maxExp: job.maxExp }
+    : extractExpRangeFromText(`${job.jdText || ''} ${job.title || ''}`);
+  if (isExperienceMismatchForCandidate(candidate, expFromJob.minExp, expFromJob.maxExp)) {
+    score = Math.min(score, 30);
+  }
+  const allowedLoc = getAllowedLocationTokens(candidate);
+  const locCheck = locationMatchesAllowed(String(job.location || ''), allowedLoc);
+  if (locCheck.known && !locCheck.allowed) {
+    score = Math.min(score, 30);
+  }
+  if (hasSeniorityMismatch(job.title || '', candidate)) {
+    score = Math.min(score, 30);
+  }
+  return Math.max(0, Math.min(100, score));
+}
+
+async function safeGoto(
+  pageRef: { current: Page },
+  context: BrowserContext,
+  url: string,
+  timeout = 30000
+): Promise<Page> {
+  const isAbortLike = (err: unknown) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    return /NS_BINDING_ABORTED|frame was detached|Target page, context or browser has been closed|ERR_ABORTED/i.test(msg);
+  };
+  const targetHostPath = (() => {
+    try {
+      const u = new URL(url);
+      return `${u.hostname}${u.pathname}`;
+    } catch {
+      return url;
+    }
+  })();
+
+  const ensureLoaded = async (p: Page) => {
+    await p.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {});
+    // Naukri SPA can leave title/body empty after a commit redirect; give it a moment to hydrate.
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      const state = await p.evaluate(() => ({
+        title: document.title || '',
+        bodyLen: (document.body?.innerText || '').trim().length,
+        ready: document.readyState,
+      })).catch(() => ({ title: '', bodyLen: 0, ready: '' }));
+      if (state.title.trim() || state.bodyLen > 20) return true;
+      await p.waitForTimeout(500).catch(() => {});
+    }
+    const finalState = await p.evaluate(() => ({
+      title: document.title || '',
+      bodyLen: (document.body?.innerText || '').trim().length,
+    })).catch(() => ({ title: '', bodyLen: 0 }));
+    return Boolean(finalState.title.trim() || finalState.bodyLen > 20);
+  };
+
+  const looksLanded = (p: Page) => {
+    const currentUrl = p.isClosed() ? '' : p.url();
+    return currentUrl.includes('naukri.com') && currentUrl.includes(targetHostPath.replace(/^www\./, ''));
+  };
+
+  try {
+    await pageRef.current.goto(url, { waitUntil: 'domcontentloaded', timeout });
+    const ok = await ensureLoaded(pageRef.current);
+    if (ok) return pageRef.current;
+  } catch (err) {
+    if (!isAbortLike(err)) throw err;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+
+    if (pageRef.current.isClosed()) {
+      pageRef.current = await context.newPage();
+    } else if (looksLanded(pageRef.current)) {
+      const ok = await ensureLoaded(pageRef.current);
+      if (ok) return pageRef.current;
+    }
+
+    try {
+      await pageRef.current.goto(url, { waitUntil: 'commit', timeout });
+      const ok = await ensureLoaded(pageRef.current);
+      if (ok) return pageRef.current;
+    } catch (retryErr) {
+      // Last check: redirect may still have landed on a valid naukri page.
+      if (!pageRef.current.isClosed()) {
+        const currentUrl = pageRef.current.url();
+        if (currentUrl.includes('naukri.com') && !/\/nlogin\//i.test(currentUrl)) {
+          const ok = await ensureLoaded(pageRef.current);
+          if (ok) return pageRef.current;
+        }
+      }
+      if (!isAbortLike(retryErr)) throw retryErr;
+    }
+  }
+
+  // Blank/empty shell after commit/redirect: open a fresh page and retry once.
+  if (!pageRef.current.isClosed()) await pageRef.current.close().catch(() => {});
+  pageRef.current = await context.newPage();
+  await pageRef.current.goto(url, { waitUntil: 'domcontentloaded', timeout });
+  await ensureLoaded(pageRef.current);
+  return pageRef.current;
+}
+
+async function scoreFitFast(env: AppEnv, candidate: CandidateRow, job: ScoutedJob): Promise<number> {
+  // Fast local baseline (always available, never blocks/fails the run).
+  const localScore = deterministicFitScore(candidate, job);
+
+  const candExp = candidateExpYears(candidate);
+  const allowedLoc = getAllowedLocationTokens(candidate);
+  const cvSummary = stripHtmlToText(String((candidate as any).base_cv_html || '')).slice(0, 1800);
+  const prompt = [
+    `TARGET_ROLES: ${JSON.stringify((candidate.target_roles || []).slice(0, 12))}`,
+    `APPROVED_KEYWORDS: ${JSON.stringify((candidate.approved_keywords || []).slice(0, 60))}`,
+    `CANDIDATE_EXPERIENCE_YEARS: ${candExp ?? ''}`,
+    `CANDIDATE_LOCATION: ${String((candidate as any).current_location || '')}`,
+    `ALLOWED_LOCATIONS: ${JSON.stringify(allowedLoc.slice(0, 12))}`,
+    `CANDIDATE_CV_SUMMARY: ${cvSummary}`,
+    `JOB_TITLE: ${job.title || ''}`,
+    `COMPANY: ${job.company || ''}`,
+    `JOB_LOCATION: ${job.location || ''}`,
+    `JOB_EXPERIENCE_RANGE: ${job.expText || (job.minExp != null && job.maxExp != null ? `${job.minExp}-${job.maxExp} Yrs` : '')}`,
+    `JD: ${(job.jdText || '').slice(0, 2500)}`,
+  ].join('\n');
+
+  try {
+    const model = String(env.GROQ_MODEL || '');
+    const isReasoningModel = /qwen|deepseek|gpt-oss|reason/i.test(model);
+    const body: Record<string, unknown> = {
+      model,
+      temperature: 0,
+      max_tokens: 512,
       messages: [
         {
           role: 'system',
-          content:
-            'Score JD fit (0-100) and tailor headline, summary, orderedSkills (STRICTLY from APPROVED_KEYWORDS), and projects. Respond ONLY with JSON: { "fitScore": number, "headline": string, "summary": string, "orderedSkills": string[], "projects": [{ "title": string, "bullets": string[] }] }',
+          content: 'Reply with ONLY a JSON object like {"fitScore": 85}. No markdown, no explanation. If required experience does not overlap candidate experience within +/-1 year, OR the JD is strictly onsite in a different city than allowed locations, return fitScore <= 30.',
         },
-        {
-          role: 'user',
-          content: `NAME: ${candidate.locked_full_name}\nAPPROVED_KEYWORDS: ${JSON.stringify(candidate.approved_keywords)}\nJOB: ${job.title} at ${job.company}\nJD:\n${(job.jdText || '').slice(0, 5000)}`,
-        },
+        { role: 'user', content: `Score candidate-job fit from 0 to 100 using role/skills/experience/location.\n${prompt}` },
       ],
-    }),
-  });
+    };
+    // Reasoning models can spend tokens on hidden reasoning and return empty content.
+    if (isReasoningModel) {
+      (body as any).reasoning_effort = 'none';
+      (body as any).reasoning_format = 'hidden';
+    }
 
-  if (!res.ok) throw new Error(`Groq HTTP ${res.status}`);
-  const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-  const parsed = JSON.parse(data.choices?.[0]?.message?.content || '{}') as {
-    fitScore?: number;
-    headline?: string;
-    summary?: string;
-    orderedSkills?: string[];
-    projects?: Array<{ title: string; bullets: string[] }>;
-  };
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.GROQ_API_KEY}` },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      const retryable = res.status === 429 || res.status === 408 || res.status >= 500;
+      console.warn(`[worker-naukri] Groq score error status=${res.status} retryable=${retryable} body=${errBody.slice(0, 200)}`);
+      return localScore;
+    }
+    const data = (await res.json()) as { choices?: Array<{ message?: { content?: string; reasoning?: string }; finish_reason?: string }> };
+    const choice = data.choices?.[0];
+    const content = String(choice?.message?.content || '').trim();
+    const reasoning = String((choice?.message as any)?.reasoning || '').trim();
+    const textForParse = content || reasoning;
 
-  return {
-    fitScore: Number(parsed.fitScore || 0),
-    headline: String(parsed.headline || ''),
-    summary: String(parsed.summary || ''),
-    orderedSkills: sanitizeApprovedKeywords(parsed.orderedSkills || [], candidate.approved_keywords),
-    projects: Array.isArray(parsed.projects) ? parsed.projects : [],
-  };
-}
+    // Prefer explicit fitScore field; tolerate plain integer responses.
+    const fitMatch = textForParse.match(/"fitScore"\s*:\s*(\d{1,3})/i);
+    const bareInt = !fitMatch ? textForParse.match(/(?:^|\b)(100|\d{1,2})(?:\b|$)/) : null;
+    const score = Number(fitMatch?.[1] ?? bareInt?.[1]);
+    if (Number.isFinite(score)) {
+      const bounded = Math.max(0, Math.min(100, Math.round(score)));
+      // Enforce hard cap locally even if model ignores instruction.
+      const expMismatch = isExperienceMismatchForCandidate(candidate, job.minExp ?? null, job.maxExp ?? null);
+      const loc = locationMatchesAllowed(String(job.location || ''), allowedLoc);
+      if (expMismatch || (loc.known && !loc.allowed)) return Math.min(bounded, 30);
+      return bounded;
+    }
 
-async function renderTailoredPdfTmp(context: BrowserContext, candidate: CandidateRow, tailored: Awaited<ReturnType<typeof tailorWithGroq>>, jobId: string): Promise<Buffer> {
-  const tmpPath = path.join('/tmp', `tailored_${jobId.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`);
-  const pdfPage = await context.newPage();
-  try {
-    const html = `<html><body style="font-family:Arial,sans-serif;padding:24px;"><h1>${candidate.locked_full_name}</h1><h3>${tailored.headline}</h3><p>${tailored.summary}</p><p><strong>Skills:</strong> ${tailored.orderedSkills.join(' | ')}</p></body></html>`;
-    await pdfPage.setContent(html, { waitUntil: 'load' });
-    await pdfPage.pdf({ path: tmpPath, format: 'A4', printBackground: true });
-    return fs.readFileSync(tmpPath);
-  } finally {
-    await pdfPage.close().catch(() => {});
-    if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    const choiceDebug = JSON.stringify({
+      finish_reason: (choice as any)?.finish_reason,
+      model,
+      content: content.slice(0, 200),
+      reasoning: reasoning.slice(0, 200),
+      hasContent: Boolean(content),
+      hasReasoning: Boolean(reasoning),
+    });
+    console.warn(`[worker-naukri] Groq score unparsable finish_reason=${String((choice as any)?.finish_reason || '')} model=${model} choice=${choiceDebug.slice(0, 400)}`);
+    return localScore;
+  } catch (err) {
+    // Genuine network/timeout/rate-limit style transport failure.
+    console.warn('[worker-naukri] Groq score network/timeout fallback:', err instanceof Error ? err.message : String(err));
+    return localScore;
   }
 }
 
 async function handleScreeningModalOrDrawer(page: Page, candidate: CandidateRow): Promise<void> {
+  // Fast exit if Naukri already shows applied confirmation.
+  const appliedNow = await page
+    .locator('span:has-text("Applied"), button:has-text("Applied"), .already-applied, [class*="applied" i]')
+    .first()
+    .isVisible({ timeout: 250 })
+    .catch(() => false);
+  if (appliedNow) return;
+
   const container = page.locator('div.chatbot_Drawer, div[class*="chatbot"], div.ltCont, div[role="dialog"]').first();
-  if (!(await container.isVisible({ timeout: 3500 }).catch(() => false))) return;
+  if (!(await container.isVisible({ timeout: 1500 }).catch(() => false))) return;
 
-  for (let i = 0; i < 8; i += 1) {
-    if (!(await container.isVisible({ timeout: 1200 }).catch(() => false))) break;
-    const text = (await container.innerText().catch(() => '')).toLowerCase();
+  for (let i = 0; i < 5; i += 1) {
+    if (!(await container.isVisible({ timeout: 500 }).catch(() => false))) break;
+    const bodyText = (await container.innerText().catch(() => '')).toLowerCase();
+    if (bodyText.includes('successfully applied') || bodyText.includes('application submitted')) return;
+
     const input = container.locator('input[type="text"], input[type="number"], textarea').last();
-
-    if (await input.isVisible({ timeout: 800 }).catch(() => false)) {
-      const answer = text.includes('location') ? (candidate.current_location || 'Bengaluru') : '1';
-      await input.fill(answer);
-      await container.locator('button:has-text("Save"), button:has-text("Submit"), button:has-text("Send")').first().click().catch(() => {});
-      await page.waitForTimeout(1200);
-    } else {
-      break;
+    if (await input.isVisible({ timeout: 300 }).catch(() => false)) {
+      const answer = bodyText.includes('location') ? (candidate.current_location || 'Bengaluru') : '1';
+      await input.fill(answer).catch(() => {});
+      await container.locator('button:has-text("Save"), button:has-text("Submit"), button:has-text("Send"), button:has-text("Next")').first().click().catch(() => {});
+      await page.waitForTimeout(400);
+      continue;
     }
+
+    const radio = container.locator('input[type="radio"]').first();
+    if (await radio.isVisible({ timeout: 250 }).catch(() => false)) {
+      await radio.check().catch(() => {});
+      await container.locator('button:has-text("Save"), button:has-text("Submit"), button:has-text("Apply"), button:has-text("Next")').first().click().catch(() => {});
+      await page.waitForTimeout(400);
+      continue;
+    }
+
+    const submit = container.locator('button:has-text("Submit"), button:has-text("Apply"), button[type="submit"]').first();
+    if (await submit.isVisible({ timeout: 250 }).catch(() => false)) {
+      await submit.click().catch(() => {});
+      await page.waitForTimeout(400);
+      continue;
+    }
+    break;
   }
 }
 
@@ -107,10 +584,64 @@ export async function runNaukriCandidateLane(
   env: AppEnv,
   supabase: SupabaseClient,
   context: BrowserContext,
-  candidate: CandidateRow
+  candidate: CandidateRow,
+  runJob?: RunProgressJob
 ) {
   const page = await context.newPage();
-  const maxJds = Math.min(25, candidate.daily_apply_cap || 25);
+  const runRef = runJob?.id != null ? String(runJob.id) : null;
+  const recentJobs: Array<Record<string, unknown>> = [];
+  let processed = 0;
+  let total = 0;
+
+  const emitProgress = async (currentStep: string, lastJob?: Record<string, unknown>) => {
+    if (lastJob) {
+      recentJobs.unshift({ ...lastJob, at: new Date().toISOString() });
+      if (recentJobs.length > 8) recentJobs.length = 8;
+    }
+    const payload = {
+      runRef,
+      candidateId: candidate.id,
+      module: 'naukri',
+      status: 'RUNNING',
+      processed,
+      total,
+      currentStep,
+      recentJobs: recentJobs.slice(0, 5),
+    };
+    try {
+      await runJob?.updateProgress(payload);
+    } catch (err) {
+      console.warn('[worker-naukri] progress update failed:', err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const recordJob = async (jd: ScoutedJob, status: 'APPLIED' | 'EXTERNAL_REDIRECT' | 'FAILED', fitScore: number | null) => {
+    const row = {
+      candidate_id: candidate.id,
+      module: 'naukri',
+      external_job_id: jd.externalJobId,
+      title: jd.title,
+      company: jd.company,
+      url: jd.url,
+      status,
+      fit_score: fitScore,
+      run_ref: runRef,
+      location: jd.location || candidate.current_location || null,
+    };
+    const { data, error } = await supabase.from('applied_jobs').insert(row).select('id, title, company, status, applied_at, location, url').single();
+    if (error) {
+      // Backward-compat if migration not applied yet.
+      const fallback = { ...row } as Record<string, unknown>;
+      delete fallback.run_ref;
+      delete fallback.location;
+      await supabase.from('applied_jobs').insert(fallback);
+    }
+    await supabase.rpc('append_candidate_application', {
+      p_candidate_id: candidate.id,
+      p_entry: { module: 'naukri', externalJobId: jd.externalJobId, title: jd.title, company: jd.company, status, appliedAt: new Date().toISOString(), runRef },
+    });
+    return (data as Record<string, unknown> | null) || { title: jd.title, company: jd.company, status, location: row.location, url: jd.url };
+  };
 
   const mailer = env.SMTP_HOST
     ? nodemailer.createTransport({
@@ -122,10 +653,44 @@ export async function runNaukriCandidateLane(
     : null;
 
   try {
+    console.log('[candidate-cv] run start', JSON.stringify(buildCandidateCvLogBlock(candidate, {})));
+    await emitProgress('Authenticating Naukri session');
     const auth = await ensureNaukriSession(page, candidate, supabase, env.DB_ENCRYPTION_SECRET);
     if (!auth.ok) {
       await supabase.from('candidates').update({ status: auth.reason === 'OTP_REQUIRED' ? 'OTP_REQUIRED' : 'VERIFICATION_REQUIRED' }).eq('id', candidate.id);
-      return { halted: auth.reason };
+      return { halted: auth.reason, runRef, processed, total };
+    }
+    // Let post-login SPA settle (but do not force a blind reload race).
+    await page.waitForTimeout(1500).catch(() => {});
+
+    let workingCandidate: CandidateRow = candidate;
+    const dbCvPoisoned = isInvalidOrNavbarCv(String((candidate as any).base_cv_html || ''));
+    const missingExp = (candidate as any).total_experience_years === null
+      || (candidate as any).total_experience_years === undefined
+      || Number((candidate as any).total_experience_years) <= 0
+      || !Number.isFinite(Number((candidate as any).total_experience_years));
+    const needsProfileSync = dbCvPoisoned || missingExp;
+    if (needsProfileSync) {
+      if (dbCvPoisoned) console.warn('[candidate-cv] detected poisoned/navbar base_cv_html; refetching Naukri profile', JSON.stringify({ candidateId: candidate.id }));
+      try {
+        // If ensureNaukriSession already landed on /mnjuser/profile, wait for hydrated DOM before any navigation.
+        if (/\/mnjuser\/profile/i.test(page.url())) {
+          await page.locator('#lazyAttachCV, #attachCV, [id*="attachCV" i], .attachCV, .experienceOneTheme, [class*="experienceOneTheme" i], text=/\d+\s*Years?/i')
+            .first()
+            .waitFor({ state: 'attached', timeout: 8000 })
+            .catch(() => {});
+        }
+        const snap = await fetchNaukriProfileAndCv(page, candidate, { allowDownload: true });
+        workingCandidate = await syncNaukriProfileToCandidate(supabase, candidate, snap);
+        console.log('[candidate-cv] run profile snapshot', JSON.stringify(buildCandidateCvLogBlock(workingCandidate, snap)));
+      } catch (err) {
+        console.warn('[candidate-cv] run profile fetch failed:', err instanceof Error ? err.message : String(err));
+      }
+    } else {
+      console.log('[candidate-cv] run profile snapshot', JSON.stringify(buildCandidateCvLogBlock(candidate, {
+        cvSource: candidate.base_cv_html ? 'db_base_cv_html' : 'missing',
+        cvText: '',
+      })));
     }
 
     const { data: existingRows } = await supabase
@@ -135,111 +700,335 @@ export async function runNaukriCandidateLane(
       .eq('module', 'naukri');
 
     const seen = new Set((existingRows || []).map((r: { external_job_id: string }) => r.external_job_id));
-    for (const entry of (candidate.applied_history || []) as Array<{ externalJobId?: string }>) {
+    for (const entry of (workingCandidate.applied_history || []) as Array<{ externalJobId?: string }>) {
       if (entry?.externalJobId) seen.add(entry.externalJobId);
     }
-    const roles = candidate.target_roles.length ? candidate.target_roles : ['software-developer'];
+    const roles = workingCandidate.target_roles.length ? workingCandidate.target_roles : ['software-developer'];
+    const targetApplies = targetAppliesForRun(env, workingCandidate);
+    const maxScoutPool = 100;
+    const deadlineAt = Date.now() + 19 * 60 * 1000;
     const scouted: ScoutedJob[] = [];
+    let scoutRawCards = 0;
+    let scoutAfterFilter = 0;
+    let scoutDroppedIrrelevant = 0;
+    let scoutDroppedExp = 0;
+    let scoutDroppedLoc = 0;
+    let scoutLastUrl = '';
+    let scoutLastTitle = '';
+    let scoutReason = '';
+    const relevance = buildRelevanceMatcher(workingCandidate);
+    const pageRef = { current: page };
+    await emitProgress(`Scouting jobs for ${roles[0] || 'target role'} (target ${targetApplies} applies)`);
+    // Let any post-login SPA redirect settle before first scout navigation.
+    await pageRef.current.waitForTimeout(1200).catch(() => {});
 
-    for (const role of roles) {
-      if (scouted.length >= maxJds) break;
+    const buildRoleSearchUrls = (role: string): string[] => {
       const slug = encodeURIComponent(role.trim().replace(/\s+/g, '-').toLowerCase());
-      await page.goto(`https://www.naukri.com/${slug}-jobs`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-      await page.waitForTimeout(2500);
+      const cityRaw = String(workingCandidate.current_location || '').trim();
+      const citySlug = encodeURIComponent(cityRaw.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''));
+      const exp = (workingCandidate as any).total_experience_years;
+      const hasExp = exp !== undefined && exp !== null && String(exp).trim() !== '' && Number.isFinite(Number(exp));
+      const expQuery = hasExp ? `?experience=${encodeURIComponent(String(exp))}` : '';
+      return [
+        ...(citySlug ? [`https://www.naukri.com/${slug}-jobs-in-${citySlug}${expQuery}`] : []),
+        `https://www.naukri.com/${slug}-jobs${expQuery}`,
+        ...(citySlug ? [`https://www.naukri.com/${slug}-jobs-in-${citySlug}`] : []),
+        `https://www.naukri.com/${slug}-jobs`,
+        ...[2, 3, 4, 5].flatMap((n) => [
+          ...(citySlug ? [`https://www.naukri.com/${slug}-jobs-in-${citySlug}-${n}${expQuery}`] : []),
+          `https://www.naukri.com/${slug}-jobs-${n}${expQuery}`,
+          `https://www.naukri.com/${slug}-jobs-${n}`,
+        ]),
+      ];
+    };
 
-      const pageTitle = (await page.title().catch(() => '')).toLowerCase();
-      const bodyText = (await page.locator('body').innerText().catch(() => '')).toLowerCase();
-      if (pageTitle.includes('access denied') || bodyText.includes('errors.edgesuite.net') || bodyText.includes("you don't have permission to access")) {
-        throw new Error('Blocked by Naukri CDN (Access Denied)');
-      }
-
-      const cards = await page.evaluate(() =>
-        Array.from(document.querySelectorAll('article.jobTuple, div.srp-jobtuple-wrapper')).map((el) => ({
-          id: el.getAttribute('data-job-id') || '',
-          title: el.querySelector('a.title')?.textContent?.trim() || '',
-          company: el.querySelector('a.comp-name, span.comp-name')?.textContent?.trim() || '',
-          url: el.querySelector('a.title')?.getAttribute('href') || '',
-        }))
-      );
-
-      for (const c of cards) {
-        if (scouted.length >= maxJds) break;
-        const jobId = c.id || (c.url.match(/(\d{6,})/)?.[1] ?? '');
-        if (!jobId || seen.has(jobId) || !c.url) continue;
-        seen.add(jobId);
-        scouted.push({
-          externalJobId: jobId,
-          title: c.title || 'Role',
-          company: c.company || 'Company',
-          url: c.url.startsWith('http') ? c.url : `https://www.naukri.com${c.url}`,
-        });
-      }
-    }
-
-    let applied = 0;
-    for (let i = 0; i < scouted.length; i += 1) {
-      const jd = scouted[i];
+    const collectFromUrl = async (searchUrl: string): Promise<void> => {
+      if (scouted.length >= maxScoutPool) return;
+      if (Date.now() >= deadlineAt) { scoutReason = 'deadline_reached_during_scout'; return; }
       try {
-        await page.goto(jd.url, { waitUntil: 'domcontentloaded', timeout: 60000 });
-        jd.jdText = await page.locator('section.job-desc, div.dang-inner-html').first().innerText().catch(() => '');
+        await safeGoto(pageRef, context, searchUrl, 20000);
+        await pageRef.current.locator('article.jobTuple, div.srp-jobtuple-wrapper, div.cust-job-tuple, div[data-job-id], a[href*="job-listings"]').first().waitFor({ state: 'attached', timeout: 8000 }).catch(() => {});
+        await pageRef.current.waitForTimeout(700).catch(() => {});
 
-        const tailored = await tailorWithGroq(env, candidate, jd);
-        if (tailored.fitScore < 70) continue;
-
-        const pdfBuffer = await renderTailoredPdfTmp(context, candidate, tailored, jd.externalJobId);
-
-        const isExternal = await page.locator('button:has-text("Apply on company site")').first().isVisible({ timeout: 2000 }).catch(() => false);
-        const status = isExternal ? 'EXTERNAL_REDIRECT' : 'APPLIED';
-
-        if (!isExternal) {
-          await page.locator('#apply-button, button:has-text("Apply")').first().click({ timeout: 10000 });
-          await handleScreeningModalOrDrawer(page, candidate);
-          applied += 1;
+        const pageTitle = (await pageRef.current.title().catch(() => ''));
+        const pageTitleLower = pageTitle.toLowerCase();
+        const bodyText = (await pageRef.current.locator('body').innerText().catch(() => '')).toLowerCase();
+        scoutLastUrl = pageRef.current.url();
+        scoutLastTitle = pageTitle;
+        if (pageTitleLower.includes('access denied') || bodyText.includes('errors.edgesuite.net') || bodyText.includes("you don't have permission to access")) {
+          scoutReason = 'blocked_access_denied';
+          console.log(`[naukri-scout] url=${scoutLastUrl} title=${JSON.stringify(scoutLastTitle)} rawCards=${scoutRawCards} droppedIrrelevant=${scoutDroppedIrrelevant} droppedExp=${scoutDroppedExp} droppedLoc=${scoutDroppedLoc} kept=${scoutAfterFilter} reason=${scoutReason}`);
+          throw new Error('Blocked by Naukri CDN (Access Denied)');
+        }
+        if (pageRef.current.url().includes('/nlogin/')) {
+          scoutReason = 'not_logged_in';
+          console.log(`[naukri-scout] url=${scoutLastUrl} title=${JSON.stringify(scoutLastTitle)} rawCards=${scoutRawCards} droppedIrrelevant=${scoutDroppedIrrelevant} droppedExp=${scoutDroppedExp} droppedLoc=${scoutDroppedLoc} kept=${scoutAfterFilter} reason=${scoutReason}`);
+          throw new Error('NAUKRI_NOT_LOGGED_IN');
         }
 
-        await supabase.from('applied_jobs').insert({
-          candidate_id: candidate.id,
-          module: 'naukri',
-          external_job_id: jd.externalJobId,
-          title: jd.title,
-          company: jd.company,
-          url: jd.url,
-          status,
-          fit_score: tailored.fitScore,
+        const cards = await pageRef.current.evaluate(() => {
+          const nodes = Array.from(document.querySelectorAll(
+            'article.jobTuple, div.srp-jobtuple-wrapper, div.cust-job-tuple, div[data-job-id], article[data-job-id], a[href*="job-listings"]'
+          ));
+          return nodes.map((el) => {
+            const card = el.matches('a[href*="job-listings"]') ? (el.closest('article, div.srp-jobtuple-wrapper, div.cust-job-tuple, div[data-job-id]') || el) : el;
+            const titleEl = card.querySelector('a.title, a[class*="title" i], h2 a, h3 a') || (el.matches('a[href*="job-listings"]') ? el : null);
+            const compEl = card.querySelector('a.comp-name, span.comp-name') || card.querySelector('p.comp-name, a[class*="comp-name" i]');
+            const locEl = card.querySelector('.locWdth, span.loc, span.locWdth, span[class*="loc" i], li.experience + li, li[class*="loc" i]');
+            const expEl = card.querySelector('.expwdth, span.exp, span[class*="exp" i], li.experience, span.ni-job-tuple-icon-srp-experience');
+            const href = (titleEl as HTMLAnchorElement | null)?.getAttribute('href') || card.querySelector('a[href*="job-listings"]')?.getAttribute('href') || (el as HTMLAnchorElement).getAttribute?.('href') || '';
+            const expText = expEl?.textContent?.trim() || '';
+            const expMatch = expText.match(/(\d+(?:\.\d+)?)\s*[-–to]+\s*(\d+(?:\.\d+)?)/i);
+            const expSingle = !expMatch ? expText.match(/(\d+(?:\.\d+)?)\s*\+?\s*(?:yrs?|years?)/i) : null;
+            return {
+              id: card.getAttribute('data-job-id') || '',
+              title: titleEl?.textContent?.trim() || '',
+              company: compEl?.textContent?.trim() || '',
+              location: locEl?.textContent?.trim() || '',
+              expText,
+              minExp: expMatch ? Number(expMatch[1]) : (expSingle ? Number(expSingle[1]) : null),
+              maxExp: expMatch ? Number(expMatch[2]) : (expSingle ? Number(expSingle[1]) : null),
+              url: href || '',
+            };
+          });
+        });
+        scoutRawCards += cards.length;
+        if (cards.length === 0) {
+          console.log(`[naukri-scout-empty] status=loaded url=${scoutLastUrl} title=${JSON.stringify(scoutLastTitle)} body=${JSON.stringify(bodyText.slice(0, 200))}`);
+          return;
+        }
+
+        for (const c of cards) {
+          if (scouted.length >= maxScoutPool) break;
+          const rel = isRelevantCardTitle(c.title || '', relevance);
+          if (!rel.keep) {
+            scoutDroppedIrrelevant += 1;
+            continue;
+          }
+
+          // Experience gate (scout-time hard filter)
+          const candExp = candidateExpYears(workingCandidate);
+          const minExp = typeof c.minExp === 'number' && Number.isFinite(c.minExp) ? c.minExp : null;
+          const maxExp = typeof c.maxExp === 'number' && Number.isFinite(c.maxExp) ? c.maxExp : null;
+          if (candExp !== null && minExp !== null && maxExp !== null) {
+            if (!(candExp >= (minExp - 1) && candExp <= (maxExp + 1))) {
+              scoutDroppedExp += 1;
+              continue;
+            }
+          }
+          if (candExp !== null && candExp >= 3) {
+            const tnorm = ` ${normalizeText(c.title || '')} ${String(c.title || '').toLowerCase()} `;
+            if (/\b(fresher|intern|internship|trainee|entry level|graduate trainee)\b/.test(tnorm) || /\b0\s*[-to]\s*1\b|\b0\s*[-to]\s*2\b/.test(tnorm)) {
+              scoutDroppedExp += 1;
+              continue;
+            }
+          }
+          if (hasSeniorityMismatch(c.title || '', workingCandidate)) {
+            scoutDroppedExp += 1;
+            continue;
+          }
+
+          // Location gate (scout-time hard filter) - keep only candidate city or Remote/WFH/Anywhere.
+          const allowedLoc = getAllowedLocationTokens(workingCandidate);
+          const hasConcreteAllowedCity = allowedLoc.some((t) => !/remote|work from home|wfh|anywhere|pan india|hybrid/.test(normalizeText(t)));
+          const locCheck = locationMatchesAllowed(c.location || '', allowedLoc);
+          if (locCheck.known && !locCheck.allowed) {
+            scoutDroppedLoc += 1;
+            continue;
+          }
+          // If candidate has a concrete city, unknown non-remote card locations from pan-India searches are risky; drop when clearly other-city-like.
+          if (hasConcreteAllowedCity && !locCheck.known) {
+            const locNorm = normalizeText(c.location || '');
+            if (locNorm && !/remote|work from home|wfh|anywhere|pan india|india/.test(locNorm)) {
+              // Unknown city string that didn't match allowed tokens -> treat as other onsite city.
+              scoutDroppedLoc += 1;
+              continue;
+            }
+          }
+
+          const jobId = c.id || (c.url.match(/(\d{6,})/)?.[1] ?? '');
+          if (!jobId || seen.has(jobId) || !c.url) continue;
+          seen.add(jobId);
+          scouted.push({
+            externalJobId: jobId,
+            title: c.title || 'Role',
+            company: c.company || 'Company',
+            location: c.location || workingCandidate.current_location || '',
+            expText: c.expText || '',
+            minExp,
+            maxExp,
+            url: c.url.startsWith('http') ? c.url : `https://www.naukri.com${c.url}`,
+          });
+          scoutAfterFilter += 1;
+        }
+      } catch (err) {
+        if (err instanceof Error && err.message === 'NAUKRI_NOT_LOGGED_IN') throw err;
+        console.warn('[naukri-scout] source skipped:', searchUrl, err instanceof Error ? err.message : String(err));
+      }
+    };
+
+    try {
+      // 1) Exact target-role searches first.
+      for (const role of roles) {
+        if (scouted.length >= maxScoutPool) break;
+        if (Date.now() >= deadlineAt) { scoutReason = 'deadline_reached_during_scout'; break; }
+        await emitProgress(`Scouting "${role}" on Naukri`);
+        const seenUrls = new Set<string>();
+        const urls = buildRoleSearchUrls(role).filter((u) => (seenUrls.has(u) ? false : (seenUrls.add(u), true)));
+        for (const searchUrl of urls) {
+          if (scouted.length >= maxScoutPool) break;
+          await collectFromUrl(searchUrl);
+        }
+      }
+
+      // 2) Recommended feed only after role searches, and only if pool still needs cards.
+      if (scouted.length < maxScoutPool && Date.now() < deadlineAt) {
+        await emitProgress('Scouting recommended jobs');
+        await collectFromUrl('https://www.naukri.com/mnjuser/recommendedjobs');
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message === 'NAUKRI_NOT_LOGGED_IN') {
+        return { halted: 'VERIFICATION_REQUIRED', runRef, processed, total, scouted: 0 };
+      }
+      throw err;
+    }
+
+    if (scouted.length === 0 && !scoutReason) {
+      scoutReason = scoutRawCards === 0
+        ? 'no_cards_found'
+        : 'all_cards_filtered_dedupe_or_missing_fields';
+    }
+    const reasonPart = scouted.length === 0 ? ` reason=${scoutReason || 'unknown'}` : (scoutReason ? ` reason=${scoutReason}` : '');
+    console.log(`[naukri-scout] url=${scoutLastUrl} title=${JSON.stringify(scoutLastTitle)} rawCards=${scoutRawCards} droppedIrrelevant=${scoutDroppedIrrelevant} droppedExp=${scoutDroppedExp} droppedLoc=${scoutDroppedLoc} kept=${scoutAfterFilter}${reasonPart}`);
+
+    total = scouted.length;
+    await emitProgress(total ? `Found ${total} relevant jobs. Targeting ${targetApplies} applies (fit>=${minFitScore(env)})...` : 'No new relevant jobs found for target roles.');
+
+    let applied = 0;
+    const fitThreshold = minFitScore(env);
+    for (let i = 0; i < scouted.length; i += 1) {
+      if (applied >= targetApplies) {
+        await emitProgress(`Target reached (${applied}/${targetApplies} verified applies).`);
+        break;
+      }
+      if (Date.now() >= deadlineAt) {
+        await emitProgress(`Stopped at 19-minute cap (${applied}/${targetApplies} verified applies).`);
+        break;
+      }
+
+      const jd = scouted[i];
+      try {
+        await safeGoto(pageRef, context, jd.url, 15000);
+        jd.jdText = (await pageRef.current.locator('section.job-desc, div.dang-inner-html, div.styles_JDC__dang-inner-html__h0K4t').first().innerText({ timeout: 2500 }).catch(() => '')).slice(0, 2500);
+
+        // Applicability check BEFORE Groq (fast 500ms).
+        const pageText = (await pageRef.current.locator('body').innerText({ timeout: 1200 }).catch(() => '')).toLowerCase();
+        const applyOnCompany = await pageRef.current.locator('button:has-text("Apply on company site"), a:has-text("Apply on company site")').first().isVisible({ timeout: 500 }).catch(() => false);
+        const alreadyApplied = pageText.includes('already applied') ||
+          (await pageRef.current.locator('button:has-text("Applied"), span:has-text("Already applied"), div:has-text("Already applied")').first().isVisible({ timeout: 500 }).catch(() => false));
+        const jobClosed = /job (has )?expired|no longer accepting applications|no longer available|this job is closed/.test(pageText);
+
+        if (alreadyApplied || jobClosed) {
+          console.warn(`[worker-naukri] skip ${jd.externalJobId}: ${alreadyApplied ? 'already_applied' : 'job_closed'}`);
+          if (i < scouted.length - 1 && applied < targetApplies && Date.now() < deadlineAt) await sleep(randomBrowseDelay());
+          continue;
+        }
+
+        if (applyOnCompany) {
+          const quickFit = deterministicFitScore(workingCandidate, jd);
+          if (quickFit >= fitThreshold) {
+            const logged = await recordJob(jd, 'EXTERNAL_REDIRECT', quickFit);
+            processed += 1;
+            await emitProgress(`External (${quickFit}%): ${jd.title} @ ${jd.company}`, {
+              ...logged, title: jd.title, company: jd.company, status: 'EXTERNAL_REDIRECT', location: jd.location || candidate.current_location || '',
+            });
+          } else {
+            console.log(`[worker-naukri] skip external low-fit ${quickFit} < ${fitThreshold}: ${jd.title}`);
+          }
+          if (i < scouted.length - 1 && applied < targetApplies && Date.now() < deadlineAt) await sleep(randomBrowseDelay());
+          continue;
+        }
+
+        // Real on-site apply: lightweight fit scoring only.
+        const fitScore = await scoreFitFast(env, workingCandidate, jd);
+        if (fitScore < fitThreshold) {
+          console.log(`[worker-naukri] skip low-fit ${fitScore} < ${fitThreshold}: ${jd.title} @ ${jd.company}`);
+          if (i < scouted.length - 1 && applied < targetApplies && Date.now() < deadlineAt) await sleep(randomBrowseDelay());
+          continue;
+        }
+
+        await emitProgress(`Applying (${fitScore}%): ${jd.title} @ ${jd.company} (${applied}/${targetApplies})`);
+
+        // Click apply and verify confirmation (fast).
+        await pageRef.current.locator('#apply-button, button:has-text("Apply")').first().click({ timeout: 8000 });
+        await handleScreeningModalOrDrawer(pageRef.current, workingCandidate);
+
+        const confirmDeadline = Date.now() + 4000;
+        let confirmed = false;
+        while (Date.now() < confirmDeadline) {
+          const body = (await pageRef.current.locator('body').innerText({ timeout: 800 }).catch(() => '')).toLowerCase();
+          const applyBtnVisible = await pageRef.current.locator('#apply-button, button:has-text("Apply")').first().isVisible({ timeout: 250 }).catch(() => false);
+          const appliedSignal = /successfully applied|application submitted|applied successfully|you have successfully applied/.test(body)
+            || body.includes('already applied')
+            || (await pageRef.current.locator('span:has-text("Applied"), div:has-text("Applied"), button:has-text("Applied")').first().isVisible({ timeout: 250 }).catch(() => false));
+          if (appliedSignal || !applyBtnVisible) {
+            confirmed = true;
+            break;
+          }
+          await pageRef.current.waitForTimeout(250);
+        }
+
+        if (!confirmed) {
+          console.warn(`[worker-naukri] unconfirmed apply skipped (no FAILED row): ${jd.title} @ ${jd.company}`);
+          if (i < scouted.length - 1 && applied < targetApplies && Date.now() < deadlineAt) await sleep(randomBrowseDelay());
+          continue;
+        }
+
+        const logged = await recordJob(jd, 'APPLIED', fitScore);
+        applied += 1;
+        processed += 1;
+        await emitProgress(`Applied (${applied}/${targetApplies}, ${fitScore}%): ${jd.title} @ ${jd.company}`, {
+          ...logged, title: jd.title, company: jd.company, status: 'APPLIED', location: jd.location || candidate.current_location || '',
         });
 
-        await supabase.rpc('append_candidate_application', {
-          p_candidate_id: candidate.id,
-          p_entry: { module: 'naukri', externalJobId: jd.externalJobId, title: jd.title, company: jd.company, status, appliedAt: new Date().toISOString() },
-        });
-
-        if (mailer && candidate.email && status === 'APPLIED') {
-          await mailer.sendMail({
+        // Fire-and-forget plain-text mail (never blocks apply loop). Disabled by default to avoid noisy SMTP errors.
+        const enableApplyEmail = String((env as any).ENABLE_APPLY_EMAIL ?? process.env.ENABLE_APPLY_EMAIL ?? 'false').toLowerCase() === 'true';
+        if (enableApplyEmail && mailer && candidate.email) {
+          void mailer.sendMail({
             from: env.SMTP_USER || 'no-reply@autoshortlist.local',
             to: candidate.email,
             subject: `[AutoShortlist] Applied: ${jd.title} at ${jd.company}`,
-            text: `Company: ${jd.company}\nRole: ${jd.title}\nURL: ${jd.url}\n\n${jd.jdText || ''}`,
-            attachments: [{ filename: `tailored_${jd.externalJobId}.pdf`, content: pdfBuffer, contentType: 'application/pdf' }],
-          }).catch(() => {});
+            text: `Company: ${jd.company}\nRole: ${jd.title}\nFit: ${fitScore}%\nURL: ${jd.url}\n\n${jd.jdText || ''}`,
+          }).catch((e) => console.warn('[worker-naukri] mail send failed:', e instanceof Error ? e.message : String(e)));
+        }
+
+        if (i < scouted.length - 1 && applied < targetApplies && Date.now() < deadlineAt) {
+          await sleep(randomAppliedDelay(env));
         }
       } catch (err) {
-        console.error(`[worker-naukri] JD ${jd.externalJobId} failed:`, err instanceof Error ? err.message : String(err));
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn(`[worker-naukri] JD skipped (no FAILED row): ${jd.externalJobId} ${jd.title} - ${msg}`);
+        if (i < scouted.length - 1 && applied < targetApplies && Date.now() < deadlineAt) await sleep(randomBrowseDelay());
       }
-
-      if (i < scouted.length - 1) await sleep(randomPaceDelay());
     }
 
-    return { scouted: scouted.length, applied };
+    const stoppedByDeadline = Date.now() >= deadlineAt && applied < targetApplies;
+    await emitProgress(applied ? `Completed. Verified ${applied}/${targetApplies} applies.${stoppedByDeadline ? ' (19-min cap)' : ''}` : 'Completed run.');
+    return { scouted: scouted.length, applied, processed, total, runRef, targetApplies, stoppedByDeadline };
   } finally {
-    const stateJson = JSON.stringify(await context.storageState());
-    const encryptedState = await encryptVaultText(supabase, stateJson, env.DB_ENCRYPTION_SECRET);
-    await supabase
-      .from('candidates')
-      .update({
-        encrypted_naukri_storage_state: encryptedState,
-        encrypted_storage_state: encryptedState,
-      })
-      .eq('id', candidate.id);
+    try {
+      const stateJson = JSON.stringify(await context.storageState());
+      const encryptedState = await encryptVaultText(supabase, stateJson, env.DB_ENCRYPTION_SECRET);
+      await supabase
+        .from('candidates')
+        .update({
+          encrypted_naukri_storage_state: encryptedState,
+          encrypted_storage_state: encryptedState,
+        })
+        .eq('id', candidate.id);
+    } catch (stateErr) {
+      console.warn('[worker-naukri] failed to persist storageState:', stateErr instanceof Error ? stateErr.message : String(stateErr));
+    }
     await context.close().catch(() => {});
   }
 }

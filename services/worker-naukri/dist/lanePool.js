@@ -12,14 +12,8 @@ const playwright_1 = require("playwright");
 let browserPromise = null;
 async function getSharedBrowser() {
     if (!browserPromise) {
-        browserPromise = playwright_1.chromium.launch({
+        browserPromise = playwright_1.firefox.launch({
             headless: true,
-            args: [
-                '--no-sandbox',
-                '--disable-setuid-sandbox',
-                '--disable-dev-shm-usage',
-                '--disable-blink-features=AutomationControlled',
-            ],
         });
     }
     return browserPromise;
@@ -64,13 +58,9 @@ async function openIsolatedLaneContext(env, jobId, storageStateJson) {
         proxy: pickStickyProxy(jobId, env.LANE_PROXIES),
         viewport: { width: 1366, height: 820 },
     });
-    await context.route('**/*', (route) => {
-        const url = route.request().url().toLowerCase();
-        if (/\.(png|jpe?g|gif|webp|svg|mp4|woff2?)(\?|$)/i.test(url)) {
-            return route.abort();
-        }
-        return route.continue();
-    });
+    // Do NOT intercept all requests in Firefox (breaks Naukri SPA/XHR hydration).
+    // Optionally block heavy media only.
+    await context.route(/\.(mp4|webm)(\?|$)/i, (route) => route.abort()).catch(() => { });
     return context;
 }
 //# sourceMappingURL=lanePool.js.map

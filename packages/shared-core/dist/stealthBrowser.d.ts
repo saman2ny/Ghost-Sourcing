@@ -15,13 +15,14 @@ export declare function parseProxyUrl(proxyUrl?: string): {
     password?: string;
 } | undefined;
 /**
- * Launches an isolated Playwright Chromium browser + context with anti-detection init scripts
- * and region-matched locale, timezone, user-agent, and sticky residential proxy.
+ * Launches an isolated Playwright browser + context with anti-detection init scripts
+ * and region-matched locale, timezone, and sticky residential proxy.
+ * Supports Chromium and Firefox launchers (Firefox preferred for Naukri in Docker).
  */
 export declare function launchStealthContext<TBrowser extends {
     newContext: (opts: any) => Promise<any>;
     close: () => Promise<void>;
-}>(chromiumLauncher: {
+}>(browserLauncher: {
     launch: (opts: any) => Promise<TBrowser>;
 }, options: StealthLaunchOptions): Promise<StealthBrowserSession<TBrowser, Awaited<ReturnType<TBrowser['newContext']>>>>;
 /**

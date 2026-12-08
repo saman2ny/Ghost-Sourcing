@@ -49,7 +49,7 @@ async function start() {
             }
         }
         try {
-            return await (0, indeedRunner_1.runIndeedCandidateLane)(supabase, stealth.context, candidate);
+            return await (0, indeedRunner_1.runIndeedCandidateLane)(supabase, stealth.context, candidate, job);
         }
         finally {
             await stealth.close();

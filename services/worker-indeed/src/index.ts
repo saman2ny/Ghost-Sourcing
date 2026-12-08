@@ -52,7 +52,7 @@ async function start() {
       }
 
       try {
-        return await runIndeedCandidateLane(supabase, stealth.context, candidate);
+        return await runIndeedCandidateLane(supabase, stealth.context, candidate, job);
       } finally {
         await stealth.close();
       }

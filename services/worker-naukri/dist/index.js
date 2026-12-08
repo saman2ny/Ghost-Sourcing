@@ -30,7 +30,8 @@ async function start() {
         const candidate = data;
         const proxyUrl = pickCandidateProxy(env, candidate.id);
         if (job.name === 'setup-naukri') {
-            const stealth = await (0, shared_core_1.launchStealthContext)(playwright_1.chromium, {
+            console.log(`[worker-naukri] job started jobId=${job.id || ''} name=${job.name} mode=${job.data.mode || ''} candidateId=${candidateId}`);
+            const stealth = await (0, shared_core_1.launchStealthContext)(playwright_1.firefox, {
                 region: 'IN',
                 proxyUrl,
                 headless: env.HEADLESS_BROWSER,
@@ -43,7 +44,7 @@ async function start() {
             }
         }
         const stateJson = await (0, naukriRunner_1.decryptCandidateState)(supabase, candidate, env.DB_ENCRYPTION_SECRET).catch(() => null);
-        const stealth = await (0, shared_core_1.launchStealthContext)(playwright_1.chromium, {
+        const stealth = await (0, shared_core_1.launchStealthContext)(playwright_1.firefox, {
             region: 'IN',
             proxyUrl,
             storageState: stateJson || undefined,
@@ -69,7 +70,7 @@ async function start() {
             }
         }
         try {
-            return await (0, naukriRunner_1.runNaukriCandidateLane)(env, supabase, stealth.context, candidate);
+            return await (0, naukriRunner_1.runNaukriCandidateLane)(env, supabase, stealth.context, candidate, job);
         }
         finally {
             await stealth.close();

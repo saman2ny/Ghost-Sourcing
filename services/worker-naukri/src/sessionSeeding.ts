@@ -1,8 +1,9 @@
 import fs from 'fs';
 import path from 'path';
-import { Page } from 'playwright';
+import { Page, chromium } from 'playwright';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { CandidateRow, decryptVaultText, encryptVaultText, extractPortalPassword } from '@autoshortlist/shared-core';
+import { buildCandidateCvLogBlock, fetchNaukriProfileAndCv, isInvalidOrNavbarCv, syncNaukriProfileToCandidate } from './naukriProfile';
 
 async function hasOtpOrCaptcha(page: Page): Promise<boolean> {
   const html = (await page.content().catch(() => '')).toLowerCase();
@@ -26,7 +27,16 @@ export async function ensureNaukriSession(
   dbSecret: string
 ): Promise<{ ok: boolean; reason?: string }> {
   await page.goto('https://www.naukri.com/mnjuser/profile', { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await page.waitForTimeout(2500);
+  // Wait for either a real profile page (non-empty title) or redirect to login before deciding.
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    const url = page.url();
+    if (url.includes('/nlogin/')) break;
+    const title = (await page.title().catch(() => '')).trim();
+    const bodyLen = await page.evaluate(() => (document.body?.innerText || '').trim().length).catch(() => 0);
+    if (title && (bodyLen > 20 || /mnjuser\/profile/i.test(url))) break;
+    await page.waitForTimeout(500).catch(() => {});
+  }
 
   if (!page.url().includes('/nlogin/')) {
     return { ok: true };
@@ -73,25 +83,62 @@ export async function runSessionSeeding(
     return { seeded: false, reason: auth.reason };
   }
 
-  if (candidate.base_cv_html) {
-    const tmpMasterPath = path.join('/tmp', `Master_CV_${candidate.id}.pdf`);
+  // Fetch/sync existing Naukri profile + CV when missing key data (never overwrites existing attachCV).
+  let workingCandidate = candidate;
+  const dbCvPoisoned = isInvalidOrNavbarCv(String((candidate as any).base_cv_html || ''));
+  const missingExp = (candidate as any).total_experience_years === null || (candidate as any).total_experience_years === undefined || !Number.isFinite(Number((candidate as any).total_experience_years)) || Number((candidate as any).total_experience_years) <= 0;
+  const needsProfileSync = dbCvPoisoned || missingExp;
+  let profileSnap: Awaited<ReturnType<typeof fetchNaukriProfileAndCv>> | null = null;
+  if (needsProfileSync) {
+    if (dbCvPoisoned) console.warn('[candidate-cv] detected poisoned/navbar base_cv_html; refetching Naukri profile', JSON.stringify({ candidateId: candidate.id }));
     try {
-      const pdfPage = await page.context().newPage();
-      await pdfPage.setContent(candidate.base_cv_html, { waitUntil: 'load' });
-      await pdfPage.pdf({ path: tmpMasterPath, format: 'A4', printBackground: true });
-      await pdfPage.close();
+      // ensureNaukriSession may already be on /mnjuser/profile; wait for hydration before any navigation.
+      if (/\/mnjuser\/profile/i.test(page.url())) {
+        await page.locator('#lazyAttachCV, #attachCV, [id*="attachCV" i], .attachCV, .experienceOneTheme, [class*="experienceOneTheme" i], text=/\d+\s*Years?/i')
+          .first()
+          .waitFor({ state: 'attached', timeout: 8000 })
+          .catch(() => {});
+      }
+      profileSnap = await fetchNaukriProfileAndCv(page, candidate, { allowDownload: true });
+      workingCandidate = await syncNaukriProfileToCandidate(supabase, candidate, profileSnap);
+      console.log('[candidate-cv] session-seed profile sync', JSON.stringify(buildCandidateCvLogBlock(workingCandidate, profileSnap)));
+    } catch (err) {
+      console.warn('[candidate-cv] session-seed profile fetch failed:', err instanceof Error ? err.message : String(err));
+    }
+  }
 
+  // Only upload Master CV when we have a real (non-poisoned) DB base_cv_html (never overwrite existing Naukri attachCV for invite/no-CV cases).
+  const hasRealDbCv = Boolean(workingCandidate.base_cv_html) && !isInvalidOrNavbarCv(String(workingCandidate.base_cv_html || ''));
+  if (hasRealDbCv) {
+    const tmpMasterPath = path.join('/tmp', `Master_CV_${workingCandidate.id}.pdf`);
+    // Render local HTML in an isolated Chromium instance (Firefox page cannot use .pdf(); never touches naukri.com).
+    const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+    try {
+      const pdfPage = await browser.newPage();
+      await pdfPage.setContent(String(workingCandidate.base_cv_html || ''), { waitUntil: 'load' });
+      await pdfPage.pdf({ path: tmpMasterPath, format: 'A4', printBackground: true });
+      await pdfPage.close().catch(() => {});
+    } finally {
+      await browser.close().catch(() => {});
+    }
+    try {
       await page.goto('https://www.naukri.com/mnjuser/profile', { waitUntil: 'domcontentloaded', timeout: 60000 });
       await page.locator('#attachCV').setInputFiles(tmpMasterPath);
       await page.waitForTimeout(3000);
     } finally {
       if (fs.existsSync(tmpMasterPath)) fs.unlinkSync(tmpMasterPath);
     }
+  } else {
+    console.log('[candidate-cv] session-seed skipping attachCV upload (no base_cv_html; preserving existing Naukri CV)');
   }
 
-  const stateJson = JSON.stringify(await page.context().storageState());
-  const encryptedState = await encryptVaultText(supabase, stateJson, dbSecret);
-  await supabase.from('candidates').update({ encrypted_storage_state: encryptedState }).eq('id', candidate.id);
+  try {
+    const stateJson = JSON.stringify(await page.context().storageState());
+    const encryptedState = await encryptVaultText(supabase, stateJson, dbSecret);
+    await supabase.from('candidates').update({ encrypted_storage_state: encryptedState }).eq('id', workingCandidate.id);
+  } catch (stateErr) {
+    console.warn('[worker-naukri] failed to persist storageState (session-seed):', stateErr instanceof Error ? stateErr.message : String(stateErr));
+  }
 
   return { seeded: true };
 }

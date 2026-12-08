@@ -44,32 +44,40 @@ function parseProxyUrl(proxyUrl) {
     }
 }
 /**
- * Launches an isolated Playwright Chromium browser + context with anti-detection init scripts
- * and region-matched locale, timezone, user-agent, and sticky residential proxy.
+ * Launches an isolated Playwright browser + context with anti-detection init scripts
+ * and region-matched locale, timezone, and sticky residential proxy.
+ * Supports Chromium and Firefox launchers (Firefox preferred for Naukri in Docker).
  */
-async function launchStealthContext(chromiumLauncher, options) {
+async function launchStealthContext(browserLauncher, options) {
     const isIndia = options.region === 'IN';
     const envProxy = isIndia ? process.env.PROXY_IN_URL : process.env.PROXY_GLOBAL_URL;
     const proxy = parseProxyUrl(options.proxyUrl || envProxy);
     const headless = options.headless ?? process.env.HEADLESS_BROWSER !== 'false';
-    const launchArgs = [
+    const chromiumArgs = [
         '--disable-blink-features=AutomationControlled',
         '--no-sandbox',
         '--disable-dev-shm-usage',
     ];
     let browser;
     try {
-        browser = await chromiumLauncher.launch({
+        browser = await browserLauncher.launch({
             channel: 'chrome',
             headless,
-            args: launchArgs,
+            args: chromiumArgs,
         });
     }
     catch {
-        browser = await chromiumLauncher.launch({
-            headless,
-            args: launchArgs,
-        });
+        try {
+            browser = await browserLauncher.launch({
+                headless,
+                args: chromiumArgs,
+            });
+        }
+        catch {
+            browser = await browserLauncher.launch({
+                headless,
+            });
+        }
     }
     let parsedState;
     if (typeof options.storageState === 'string' && options.storageState.trim()) {

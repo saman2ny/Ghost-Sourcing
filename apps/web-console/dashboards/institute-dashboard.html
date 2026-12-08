@@ -404,28 +404,126 @@
       }
 
       clearTimeout(window.__instPollTimer);
-      if (hasLiveJob) {
-        window.__instPollTimer = setTimeout(load, 5000);
+      syncRunStreams();
+      const activeStreams = __runStreams && __runStreams.size > 0;
+      if (hasLiveJob && !activeStreams) {
+        window.__instPollTimer = setTimeout(load, 15000);
+      } else if (hasLiveJob && activeStreams) {
+        // SSE is active; keep a slow fallback refresh for counters/logs.
+        window.__instPollTimer = setTimeout(load, 45000);
       }
     }
 
     async function runAutoApply(studentId, mod) {
       try {
-        const res = await AS.api(`/api/institute/students/${encodeURIComponent(studentId)}/auto-apply?module=${encodeURIComponent(mod)}`, {
+        AS.showToast(`Queuing ${mod === 'naukri' ? 'Naukri' : 'Indeed'} auto-apply run...`);
+        await AS.api(`/api/institute/students/${encodeURIComponent(studentId)}/auto-apply?module=${encodeURIComponent(mod)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ module: mod }),
         });
-        AS.showToast(`${mod === 'naukri' ? 'Naukri' : 'Indeed'} auto-apply started! Searching & applying to matching jobs...`);
+        AS.showToast(`${mod === 'naukri' ? 'Naukri' : 'Indeed'} run queued.`);
         await load();
       } catch (err) {
         AS.showToast(err.message || 'Failed to queue auto-apply');
       }
     }
 
+    const __runStreams = new Map();
+
+    function renderRunJobs(container, jobs) {
+      if (!container) return;
+      const items = (jobs || []).slice(0, 5);
+      if (!items.length) {
+        container.innerHTML = '<div class="muted">No jobs processed yet.</div>';
+        return;
+      }
+      container.innerHTML = items.map((j) => {
+        const st = String(j.status || '').toUpperCase();
+        const color = st === 'APPLIED' ? 'var(--mint,#16a34a)' : st === 'FAILED' ? 'var(--rose,#dc2626)' : 'var(--amber,#d97706)';
+        const title = AS.escapeHtml(j.title || 'Role');
+        const company = AS.escapeHtml(j.company || '-');
+        const loc = j.location ? ` · ${AS.escapeHtml(j.location)}` : '';
+        return `<div style="display:flex;gap:8px;align-items:flex-start;"><span style="width:8px;height:8px;border-radius:999px;background:${color};margin-top:5px;flex:0 0 8px;"></span><div><div><strong>${title}</strong> <span class="muted">@ ${company}${loc}</span></div><div class="muted" style="font-size:11px;">${AS.escapeHtml(st || 'UPDATE')}</div></div></div>`;
+      }).join('');
+    }
+
+    function applyRunSnapshot(el, snap) {
+      if (!el || !snap) return;
+      const step = el.querySelector('.run-step');
+      const count = el.querySelector('.run-count');
+      const bar = el.querySelector('.run-bar');
+      const jobs = el.querySelector('.run-jobs');
+      const processed = Number(snap.processed || 0);
+      const total = Number(snap.total || 0);
+      if (step) step.textContent = snap.currentStep || snap.status || 'Running...';
+      if (count) count.textContent = `${processed} / ${total || '?'}`;
+      if (bar) bar.style.width = `${total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : (processed > 0 ? 35 : 5)}%`;
+      renderRunJobs(jobs, snap.recentJobs || []);
+      el.style.display = '';
+    }
+
+    function syncRunStreams() {
+      const seen = new Set();
+      document.querySelectorAll('[data-run-progress="1"]').forEach((el) => {
+        const busy = el.dataset.busy === '1';
+        const jobId = el.dataset.jobId || '';
+        const candidateId = el.dataset.candidateId || '';
+        const module = el.dataset.module || 'naukri';
+        const key = `${candidateId}:${module}:${jobId}`;
+        if (!busy || !jobId || !candidateId) return;
+        seen.add(key);
+        if (__runStreams.has(key)) return;
+
+        const url = `/api/institute/runs/${encodeURIComponent(jobId)}/stream?candidateId=${encodeURIComponent(candidateId)}&module=${encodeURIComponent(module)}`;
+        let es;
+        try { es = new EventSource(url); } catch {
+          const poll = setInterval(async () => {
+            if (!document.body.contains(el) || el.dataset.busy !== '1') { clearInterval(poll); __runStreams.delete(key); return; }
+            try {
+              const snap = await AS.api(`/api/institute/runs/${encodeURIComponent(jobId)}/status?candidateId=${encodeURIComponent(candidateId)}&module=${encodeURIComponent(module)}`);
+              applyRunSnapshot(el, snap);
+              if (['COMPLETED', 'FAILED', 'NOT_FOUND'].includes(snap.status)) { clearInterval(poll); __runStreams.delete(key); await load(); }
+            } catch {}
+          }, 3000);
+          __runStreams.set(key, { close: () => clearInterval(poll) });
+          return;
+        }
+        es.onmessage = async (evt) => {
+          try {
+            const snap = JSON.parse(evt.data);
+            applyRunSnapshot(el, snap);
+            if (['COMPLETED', 'FAILED', 'NOT_FOUND'].includes(snap.status)) { es.close(); __runStreams.delete(key); await load(); }
+          } catch {}
+        };
+        es.onerror = () => { try { es.close(); } catch {} __runStreams.delete(key); };
+        __runStreams.set(key, es);
+      });
+
+      for (const [key, stream] of __runStreams.entries()) {
+        if (!seen.has(key)) { try { stream.close(); } catch {} __runStreams.delete(key); }
+      }
+    }
+
     function filterLogsForStudent(studentId) {
+      // Activate overview panel first (logs live there).
+      const overviewNav = document.querySelector('#instNav [data-view="overview"]');
+      const overviewPanel = document.querySelector('.view-panel[data-panel="overview"]');
+      if (overviewPanel && overviewPanel.style.display === 'none') {
+        document.querySelectorAll('#instNav .nav-item').forEach((n) => n.classList.remove('active'));
+        if (overviewNav) overviewNav.classList.add('active');
+        document.querySelectorAll('.view-panel').forEach((p) => {
+          p.style.display = p.dataset.panel === 'overview' ? 'flex' : 'none';
+        });
+      }
+
       document.getElementById('logStudentFilter').value = studentId;
       renderStudentLogs();
+
+      const logsEl = document.getElementById('studentLogsBody')?.closest('section') || document.getElementById('studentLogsBody');
+      if (logsEl && typeof logsEl.scrollIntoView === 'function') {
+        logsEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     }
 
     function portalConnBadge(status) {
@@ -510,6 +608,7 @@
           const isActive = connStatus === 'ACTIVE';
           const busy = ['RUNNING', 'QUEUED'].includes(run.state);
           const runBtnText = run.state === 'RUNNING' ? 'Running…' : run.state === 'QUEUED' ? 'Queued…' : `Run ${label}`;
+          const progressId = `runprog-${s.id}-${mod}`;
           return `
             <div style="background:rgba(255,255,255,0.58);border:1px solid var(--glass-border);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
               <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
@@ -527,6 +626,19 @@
                 ${run.finishedAt ? `<span>Ran: ${AS.escapeHtml(new Date(run.finishedAt).toLocaleTimeString())}</span>` : ''}
                 ${run.jobId ? `<span title="${AS.escapeHtml(run.jobId)}" style="opacity:0.75;">Ref: ${AS.escapeHtml(String(run.jobId).slice(-8))}</span>` : ''}
                 ${run.failReason ? `<span style="color:var(--rose);">${AS.escapeHtml(run.failReason)}</span>` : ''}
+              </div>
+              <div id="${progressId}" data-run-progress="1" data-candidate-id="${AS.escapeHtml(s.id)}" data-module="${mod}" data-job-id="${AS.escapeHtml(run.jobId || '')}" data-busy="${busy ? '1' : '0'}" style="${busy ? '' : 'display:none;'}border:1px solid var(--glass-border);border-radius:10px;padding:10px 12px;background:rgba(255,255,255,0.45);">
+                <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12px;margin-bottom:6px;">
+                  <span class="run-step muted">Starting...</span>
+                  <strong class="run-count">0 / 0</strong>
+                </div>
+                <div style="height:7px;background:rgba(15,23,42,0.08);border-radius:999px;overflow:hidden;">
+                  <div class="run-bar" style="height:100%;width:0%;background:var(--accent);transition:width .25s ease;"></div>
+                </div>
+                <details class="run-details" style="margin-top:8px;">
+                  <summary class="muted" style="cursor:pointer;font-size:12px;">Recent jobs (live)</summary>
+                  <div class="run-jobs" style="margin-top:8px;display:flex;flex-direction:column;gap:6px;font-size:12px;"></div>
+                </details>
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:8px;">
                 <button type="button" class="btn btn-sm ${isActive ? '' : 'btn-accent'}" onclick="openSetup('${AS.escapeHtml(s.id)}','${mod}')">${isActive ? 'Re-Sync / OTP' : `Setup ${label}`}</button>
@@ -613,6 +725,14 @@
         .filter((a) => studId === 'ALL' || a.candidate_id === studId)
         .filter((a) => status === 'ALL' || a.status === status);
 
+      const selectedStudent = studId !== 'ALL'
+        ? (window.__students || []).find((s) => s.id === studId)
+        : null;
+      const selectedName = selectedStudent?.locked_full_name || 'this candidate';
+      const emptyMsg = studId === 'ALL'
+        ? 'No matching application logs yet.'
+        : `No job applications recorded yet for ${AS.escapeHtml(selectedName)}${status !== 'ALL' ? ` with status ${AS.escapeHtml(status)}` : ''}.`;
+
       document.getElementById('studentLogsBody').innerHTML = list.length
         ? list.map((a) => `
             <tr>
@@ -627,7 +747,7 @@
               <td><span class="badge ${a.status === 'APPLIED' ? 'badge-green' : a.status === 'FAILED' ? 'badge-rose' : 'badge-amber'}">${AS.escapeHtml(a.status)}</span></td>
             </tr>
           `).join('')
-        : '<tr><td colspan="6" class="muted">No matching application logs yet</td></tr>';
+        : `<tr><td colspan="6" class="muted">${emptyMsg}</td></tr>`;
     }
 
     document.getElementById('logStudentFilter').addEventListener('change', renderStudentLogs);

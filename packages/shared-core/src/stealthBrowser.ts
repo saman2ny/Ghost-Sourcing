@@ -54,13 +54,14 @@ export function parseProxyUrl(proxyUrl?: string): { server: string; username?: s
 }
 
 /**
- * Launches an isolated Playwright Chromium browser + context with anti-detection init scripts
- * and region-matched locale, timezone, user-agent, and sticky residential proxy.
+ * Launches an isolated Playwright browser + context with anti-detection init scripts
+ * and region-matched locale, timezone, and sticky residential proxy.
+ * Supports Chromium and Firefox launchers (Firefox preferred for Naukri in Docker).
  */
 export async function launchStealthContext<
   TBrowser extends { newContext: (opts: any) => Promise<any>; close: () => Promise<void> }
 >(
-  chromiumLauncher: { launch: (opts: any) => Promise<TBrowser> },
+  browserLauncher: { launch: (opts: any) => Promise<TBrowser> },
   options: StealthLaunchOptions
 ): Promise<StealthBrowserSession<TBrowser, Awaited<ReturnType<TBrowser['newContext']>>>> {
   const isIndia = options.region === 'IN';
@@ -68,7 +69,7 @@ export async function launchStealthContext<
   const proxy = parseProxyUrl(options.proxyUrl || envProxy);
   const headless = options.headless ?? process.env.HEADLESS_BROWSER !== 'false';
 
-  const launchArgs = [
+  const chromiumArgs = [
     '--disable-blink-features=AutomationControlled',
     '--no-sandbox',
     '--disable-dev-shm-usage',
@@ -76,16 +77,22 @@ export async function launchStealthContext<
 
   let browser: TBrowser;
   try {
-    browser = await chromiumLauncher.launch({
+    browser = await browserLauncher.launch({
       channel: 'chrome',
       headless,
-      args: launchArgs,
+      args: chromiumArgs,
     });
   } catch {
-    browser = await chromiumLauncher.launch({
-      headless,
-      args: launchArgs,
-    });
+    try {
+      browser = await browserLauncher.launch({
+        headless,
+        args: chromiumArgs,
+      });
+    } catch {
+      browser = await browserLauncher.launch({
+        headless,
+      });
+    }
   }
 
   let parsedState: Record<string, unknown> | undefined;

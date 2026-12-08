@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import crypto from 'crypto';
 import { SupabaseClient } from '@supabase/supabase-js';
-import { Queue } from 'bullmq';
+import { Job, Queue, QueueEvents } from 'bullmq';
 import Redis from 'ioredis';
 import {
   AppEnv,
@@ -102,7 +102,7 @@ export function createInstituteRoutes(
 
     const studentIdSet = new Set(studentIds);
     const liveQueueState = new Map<string, { state: string; jobId: string; failReason?: string; updatedAt?: number; scouted?: number | null; finishedAt?: string | null }>();
-    const statePriority: Record<string, number> = { RUNNING: 4, QUEUED: 3, FAILED: 2, COMPLETED: 1, IDLE: 0 };
+    const statePriority: Record<string, number> = { RUNNING: 4, QUEUED: 3, COMPLETED: 2, FAILED: 2, IDLE: 0 };
 
     async function inspectQueue(mod: 'naukri' | 'indeed', q: Queue) {
       const [activeJobs, waitingJobs, failedJobs, completedJobs] = await Promise.all([
@@ -126,7 +126,12 @@ export function createInstituteRoutes(
           const prev = liveQueueState.get(key);
           const ts = j.finishedOn || j.processedOn || j.timestamp || 0;
           const rv = (j.returnvalue || {}) as { scouted?: number; applied?: number; halted?: string };
-          if (!prev || statePriority[mapped] > statePriority[prev.state] || (mapped === prev.state && ts > (prev.updatedAt || 0))) {
+          // Pick the single most recent run across completed+failed (and active/waiting) by timestamp.
+          // Recency is primary so a newer completed run replaces an older failed run.
+          const isNewer = !prev
+            || ts > (prev.updatedAt || 0)
+            || (ts === (prev.updatedAt || 0) && (statePriority[mapped] || 0) > (statePriority[prev.state] || 0));
+          if (isNewer) {
             liveQueueState.set(key, {
               state: mapped,
               jobId: String(j.id || ''),
@@ -545,6 +550,108 @@ export function createInstituteRoutes(
     list.unshift(entry);
     await redis.set(SEAT_TOPUP_REQUESTS_KEY, JSON.stringify(list.slice(0, 100)));
     return res.status(201).json({ ok: true, request: entry });
+  });
+
+  async function loadRunSnapshot(jobId: string, candidateId: string, module: 'naukri' | 'indeed') {
+    const q = module === 'naukri' ? queues.naukri : queues.indeed;
+    const job = await Job.fromId(q, jobId);
+    if (!job) {
+      return {
+        status: 'NOT_FOUND',
+        processed: 0,
+        total: 0,
+        currentStep: 'Run not found (it may have expired).',
+        recentJobs: [] as Array<Record<string, unknown>>,
+      };
+    }
+    const jobCandidateId = String((job.data as { candidateId?: string })?.candidateId || '');
+    if (jobCandidateId && jobCandidateId !== candidateId) {
+      return { status: 'FORBIDDEN', processed: 0, total: 0, currentStep: 'Forbidden', recentJobs: [] as Array<Record<string, unknown>> };
+    }
+    const state = await job.getState();
+    const progress = (job.progress && typeof job.progress === 'object' ? (job.progress as Record<string, unknown>) : {}) as Record<string, unknown>;
+    const recentJobs = Array.isArray(progress.recentJobs) ? (progress.recentJobs as Array<Record<string, unknown>>) : [];
+    const status = state === 'active' ? 'RUNNING' : state === 'waiting' || state === 'delayed' ? 'QUEUED' : state === 'completed' ? 'COMPLETED' : state === 'failed' ? 'FAILED' : String(state).toUpperCase();
+    const currentStep = typeof progress.currentStep === 'string'
+      ? progress.currentStep
+      : status === 'QUEUED'
+        ? 'Queued...'
+        : status === 'COMPLETED'
+          ? 'Completed.'
+          : status === 'FAILED'
+            ? (job.failedReason || 'Failed.')
+            : 'Running...';
+    return {
+      status,
+      processed: Number(progress.processed || 0),
+      total: Number(progress.total || 0),
+      currentStep,
+      recentJobs: recentJobs.slice(0, 5),
+      jobId: String(job.id || jobId),
+      finishedAt: job.finishedOn ? new Date(job.finishedOn).toISOString() : null,
+      failReason: job.failedReason || null,
+    };
+  }
+
+  async function assertCandidateOwned(instituteId: string, candidateId: string) {
+    const { data } = await supabase.from('candidates').select('id').eq('id', candidateId).eq('institute_id', instituteId).single();
+    return Boolean(data?.id);
+  }
+
+  router.get('/runs/:ref/status', async (req: AuthedRequest, res) => {
+    const instituteId = req.user?.institute_id;
+    if (!instituteId) return res.status(400).json({ error: 'No institute linked to user' });
+    const candidateId = String(req.query.candidateId || '');
+    const module = String(req.query.module || 'naukri') as 'naukri' | 'indeed';
+    const ref = String(req.params.ref || '');
+    if (!candidateId) return res.status(400).json({ error: 'candidateId is required' });
+    if (!['naukri', 'indeed'].includes(module)) return res.status(400).json({ error: 'Invalid module' });
+    if (!(await assertCandidateOwned(instituteId, candidateId))) return res.status(404).json({ error: 'Candidate not found' });
+    const snap = await loadRunSnapshot(ref, candidateId, module);
+    if (snap.status === 'FORBIDDEN') return res.status(403).json({ error: 'Forbidden' });
+    return res.json(snap);
+  });
+
+  router.get('/runs/:ref/stream', async (req: AuthedRequest, res) => {
+    const instituteId = req.user?.institute_id;
+    if (!instituteId) return res.status(400).json({ error: 'No institute linked to user' });
+    const candidateId = String(req.query.candidateId || '');
+    const module = String(req.query.module || 'naukri') as 'naukri' | 'indeed';
+    const ref = String(req.params.ref || '');
+    if (!candidateId) return res.status(400).json({ error: 'candidateId is required' });
+    if (!['naukri', 'indeed'].includes(module)) return res.status(400).json({ error: 'Invalid module' });
+    if (!(await assertCandidateOwned(instituteId, candidateId))) return res.status(404).json({ error: 'Candidate not found' });
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+
+    let closed = false;
+    req.on('close', () => { closed = true; });
+
+    const send = async () => {
+      if (closed) return;
+      const snap = await loadRunSnapshot(ref, candidateId, module);
+      if (snap.status === 'FORBIDDEN') {
+        res.write(`event: error\ndata: ${JSON.stringify({ error: 'Forbidden' })}\n\n`);
+        res.end();
+        closed = true;
+        return;
+      }
+      res.write(`data: ${JSON.stringify(snap)}\n\n`);
+      if (['COMPLETED', 'FAILED', 'NOT_FOUND'].includes(snap.status)) {
+        res.end();
+        closed = true;
+      }
+    };
+
+    await send();
+    const timer = setInterval(async () => {
+      if (closed) { clearInterval(timer); return; }
+      try { await send(); } catch { /* ignore */ }
+      if (closed) clearInterval(timer);
+    }, 2000);
   });
 
   return router;
