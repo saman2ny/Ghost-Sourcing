@@ -104,17 +104,20 @@ async function resilientGoto(page, url, opts = {}) {
         try {
             const resp = await current.goto(url, { waitUntil, timeout });
             if (isFinal) {
-                // wait for body to be present/rendered
                 await current.waitForLoadState('domcontentloaded', { timeout: 10000 }).catch(() => { });
                 const hasBody = await waitForBody(current, 10000);
                 if (!hasBody) {
-                    // one last nudge: if URL landed, accept it; otherwise throw to trigger outer error
                     const landed = !current.isClosed() && current.url() !== 'about:blank';
                     if (!landed)
                         throw new Error(`resilientGoto: body not ready after commit fallback url=${url}`);
                 }
             }
-            // Non-fatal: resp can be null for some navigations; URL check is enough.
+            else {
+                // SPA pages can settle before content paints; require a real body.
+                const hasBody = await waitForBody(current, 8000);
+                if (!hasBody)
+                    throw new Error(`resilientGoto: body not ready after ${waitUntil} url=${url}`);
+            }
             if (resp && !resp.ok() && resp.status() >= 500) {
                 throw new Error(`HTTP ${resp.status()} ${resp.statusText()} for ${url}`);
             }
@@ -124,16 +127,27 @@ async function resilientGoto(page, url, opts = {}) {
             lastErr = err;
             const msg = err instanceof Error ? err.message : String(err);
             console.warn(`[resilientGoto] attempt=${attempt}/${totalAttempts} failed url=${url} waitUntil=${waitUntil} err=${msg}`);
-            if (attempt < totalAttempts && isRetryable(err)) {
+            // Recover when Playwright reports nav error but the page actually landed.
+            try {
+                if (!current.isClosed()) {
+                    const landedUrl = current.url();
+                    const landed = landedUrl && landedUrl !== 'about:blank' && /naukri\.com/i.test(landedUrl);
+                    if (landed) {
+                        const hasBody = await waitForBody(current, isFinal ? 10000 : 5000);
+                        if (hasBody) {
+                            console.warn(`[resilientGoto] recovered after nav error using landed page url=${landedUrl}`);
+                            return current;
+                        }
+                    }
+                }
+            }
+            catch { }
+            const retryable = isRetryable(err) || /body not ready|<unknown error>/i.test(msg);
+            if (attempt < totalAttempts && retryable)
                 continue;
-            }
-            // For non-retryable errors, still try commit fallback once on final attempt path.
-            if (!isRetryable(err) && attempt < totalAttempts) {
-                // don't burn retries on deterministic errors
-                throw err;
-            }
             if (attempt >= totalAttempts)
                 break;
+            throw err;
         }
     }
     throw lastErr instanceof Error ? lastErr : new Error(String(lastErr || `resilientGoto failed: ${url}`));

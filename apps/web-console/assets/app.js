@@ -18,9 +18,10 @@ window.AS = {
   },
   async api(url, options = {}) {
     const res = await fetch(url, options);
-    if (res.status === 401) {
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (res.status === 401 || (res.redirected && /\/login(\?|$)/i.test(res.url)) || (String(url).startsWith('/api/') && ct.includes('text/html'))) {
       window.location.href = '/login';
-      throw new Error('Unauthorized');
+      throw new Error('Session expired. Redirecting to login...');
     }
     const data = await res.json().catch(() => ({}));
     if (res.status === 403 && data.mustResetPassword) {

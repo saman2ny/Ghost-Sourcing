@@ -358,6 +358,24 @@
       </div>
     </div>
   </div>
+  <!-- Application Packet Drawer -->
+  <div id="appPacketDrawer" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.35);z-index:1260;align-items:stretch;justify-content:flex-end;padding:0;">
+    <div class="glass panel" style="width:min(1040px,100vw);height:100vh;overflow:auto;padding:18px;border-radius:0;border-left:1px solid var(--glass-border);">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px;">
+        <div>
+          <h2 style="margin:0;">Application Packet</h2>
+          <div class="muted" id="appPacketMeta" style="margin-top:4px;font-size:12.5px;">-</div>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn btn-sm" id="appPacketRefreshBtn">Refresh</button>
+          <button type="button" class="btn btn-sm" id="appPacketCloseBtn">Close</button>
+        </div>
+      </div>
+      <div id="appPacketError" style="display:none;margin-bottom:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(220,38,38,0.25);background:rgba(254,242,242,0.9);color:#991b1b;font-size:12.5px;"></div>
+      <div id="appPacketBody"><div class="muted">Select an application to view its packet.</div></div>
+    </div>
+  </div>
+
   <!-- AI Keywords Modal -->
   <div id="aiKeywordsModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.35);z-index:1200;align-items:center;justify-content:center;padding:16px;">
     <div class="glass panel" style="width:min(860px,100%);max-height:90vh;overflow:auto;padding:18px 18px 16px 18px;position:relative;">
@@ -838,6 +856,7 @@
               ${run.jobId ? `<span title="${AS.escapeHtml(run.jobId)}" style="opacity:0.75;">Ref: ${AS.escapeHtml(String(run.jobId).slice(-8))}</span>` : ''}
               ${run.failReason ? `<span style="color:var(--rose);">${AS.escapeHtml(run.failReason)}</span>` : ''}
             </div>
+            ${mod === 'naukri' && run.locationTotal != null ? `<div class="muted" style="font-size:12px;opacity:0.85;">${AS.escapeHtml(s.current_location || 'Location')} (${AS.escapeHtml((s.target_roles || [])[0] || 'Role')}): ${run.locationTotal} total jobs &middot; ${run.nativeReady ?? 0} native ready</div>` : ''}
             <div id="${progressId}" data-run-progress="1" data-candidate-id="${AS.escapeHtml(s.id)}" data-module="${mod}" data-job-id="${AS.escapeHtml(run.jobId || '')}" data-busy="${busy ? '1' : '0'}" style="${busy ? '' : 'display:none;'}border:1px solid var(--glass-border);border-radius:10px;padding:10px 12px;background:rgba(255,255,255,0.45);">
               <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12px;margin-bottom:6px;"><span class="run-step muted">Starting...</span><strong class="run-count">0 / 0</strong></div>
               <div style="height:7px;background:rgba(15,23,42,0.08);border-radius:999px;overflow:hidden;"><div class="run-bar" style="height:100%;width:0%;background:var(--accent);transition:width .25s ease;"></div></div>
@@ -1642,7 +1661,10 @@
               </td>
               <td>${a.fit_score != null ? `${a.fit_score}%` : '-'}</td>
               <td><span class="badge ${a.status === 'APPLIED' ? 'badge-green' : a.status === 'FAILED' ? 'badge-rose' : 'badge-amber'}">${AS.escapeHtml(a.status || '-')}</span></td>
-              <td class="muted" style="font-size:11px;">${AS.escapeHtml(String(a.run_ref || '-')).slice(-12)}</td>
+              <td class="muted" style="font-size:11px;">
+                <div>${AS.escapeHtml(String(a.run_ref || '-')).slice(-12)}</div>
+                ${(String(a.status || '').toUpperCase() === 'EXTERNAL_REDIRECT' || String(a.status || '').toUpperCase() === 'NEEDS_LOGIN' || a.pipeline_stage) ? `<button class="btn btn-sm" style="margin-top:6px;padding:4px 8px;font-size:11px;" onclick="openApplicationPacket('${AS.escapeHtml(String(a.id || ''))}')">View Packet</button>` : ''}
+              </td>
             </tr>`).join('');
         }
         const from = total ? ((page - 1) * pageSize + 1) : 0;
@@ -1657,13 +1679,61 @@
       }
     }
 
+    function formatScoutStatsSummary(scout) {
+      if (!scout || typeof scout !== 'object') return 'No scout summary available.';
+      const raw = Number(scout.rawCards || 0);
+      const kept = Number(scout.kept || 0);
+      const native = Number(scout.native ?? scout.nativeReady ?? 0);
+      const external = Number(scout.external || 0);
+      const droppedIrrelevant = Number(scout.droppedIrrelevant || 0);
+      const droppedExp = Number(scout.droppedExp || 0);
+      const droppedLoc = Number(scout.droppedLoc || 0);
+      const locationTotal = (scout.locationTotal != null && Number.isFinite(Number(scout.locationTotal))) ? Number(scout.locationTotal) : null;
+      const parts = [];
+      if (locationTotal != null) parts.push(`${locationTotal.toLocaleString()} total listings in location`);
+      parts.push(`${raw} cards scanned`);
+      parts.push(`${kept} matched role & filters`);
+      if (native || external) parts.push(`${native} native ready · ${external} external`);
+      if (droppedIrrelevant) parts.push(`${droppedIrrelevant} other roles/irrelevant`);
+      if (droppedLoc) parts.push(`${droppedLoc} outside city`);
+      if (droppedExp) parts.push(`${droppedExp} experience mismatch`);
+      if (scout.reason) parts.push(`reason: ${String(scout.reason)}`);
+      return parts.join(' · ');
+    }
+
+    function formatRunStepMessage(step) {
+      const s = step && typeof step === 'object' ? step : {};
+      const detail = (s.detail && typeof s.detail === 'object') ? s.detail : {};
+      if (typeof detail.message === 'string' && detail.message.trim()) return detail.message.trim();
+      const name = String(s.step || s.status || 'step');
+      if (name === 'scout_counts') {
+        const raw = Number(detail.rawCards || 0);
+        const kept = Number(detail.kept || 0);
+        const native = Number(detail.native || 0);
+        const ext = Number(detail.external || 0);
+        const locTotal = (detail.locationTotal != null && Number.isFinite(Number(detail.locationTotal))) ? `${Number(detail.locationTotal).toLocaleString()} total in location · ` : '';
+        return `${locTotal}Scanned ${raw} cards · ${kept} matched role & city/filters · ${native} native ready · ${ext} external.`;
+      }
+      if (name === 'run_start') return 'Run started.';
+      if (name === 'session_check_start') return 'Checking Naukri session...';
+      if (name === 'session_check_result') return detail.ok ? 'Naukri session verified.' : `Session check failed${detail.reason ? ` (${detail.reason})` : ''}.`;
+      if (name === 'profile_sync_start') return 'Syncing Naukri profile/CV...';
+      if (name === 'profile_sync_done') return `Profile synced${detail.totalExperienceYears != null ? ` · ${detail.totalExperienceYears} yrs` : ''}${detail.cvSource ? ` · CV: ${detail.cvSource}` : ''}.`;
+      if (name === 'profile_sync_failed') return `Profile sync failed: ${detail.error || 'unknown error'}.`;
+      if (name === 'profile_sync_skipped') return 'Profile sync skipped (already up to date).';
+      if (name === 'run_completed') return `Run completed${detail.applied != null ? ` · ${detail.applied} applied` : ''}${detail.externalLogged != null ? ` · ${detail.externalLogged} external logged` : ''}.`;
+      if (name === 'run_failed') return `Run failed: ${detail.error || 'unknown error'}.`;
+      const compact = Object.keys(detail).length ? JSON.stringify(detail) : '';
+      return compact ? `${name}: ${compact.slice(0, 180)}` : name;
+    }
+
     function renderRunSteps(steps) {
       const items = Array.isArray(steps) ? steps.slice(-120) : [];
       if (!items.length) return '<div class="muted" style="font-size:12px;">No step trace recorded for this run.</div>';
       return items.map((s) => {
-        const at = s.at ? new Date(s.at).toLocaleTimeString() : '';
-        const detail = s.detail ? ` <span class="muted" style="font-size:11px;">${AS.escapeHtml(JSON.stringify(s.detail)).slice(0,220)}</span>` : '';
-        return `<div style="font-size:12px;padding:4px 0;border-top:1px dashed rgba(0,0,0,0.06);"><span class="muted">${AS.escapeHtml(at)}</span> <strong>${AS.escapeHtml(s.step || s.status || '-')}</strong>${detail}</div>`;
+        const at = s && s.at ? new Date(s.at).toLocaleTimeString() : '';
+        const msg = formatRunStepMessage(s);
+        return `<div style="font-size:12px;padding:4px 0;border-top:1px dashed rgba(0,0,0,0.06);"><span class="muted">${AS.escapeHtml(at)}</span> <span>${AS.escapeHtml(msg)}</span></div>`;
       }).join('');
     }
 
@@ -1683,7 +1753,8 @@
         box.innerHTML = items.map((r) => {
           const status = String(r.status || 'UNKNOWN').toUpperCase();
           const badge = status === 'COMPLETED' ? 'badge-green' : status === 'FAILED' ? 'badge-rose' : status === 'RUNNING' ? 'badge-blue' : 'badge-amber';
-          const scout = r.scout_stats && typeof r.scout_stats === 'object' ? JSON.stringify(r.scout_stats) : '{}';
+          const scout = r.scout_stats && typeof r.scout_stats === 'object' ? r.scout_stats : {};
+          const scoutSummary = formatScoutStatsSummary(scout);
           const err = r.error_message ? `<div style="margin-top:6px;color:#b91c1c;font-size:12px;white-space:pre-wrap;">${AS.escapeHtml(String(r.error_message))}</div>` : '';
           const stack = r.error_stack ? `<details style="margin-top:6px;"><summary class="muted" style="cursor:pointer;font-size:12px;">Error stack</summary><pre style="white-space:pre-wrap;font-size:11px;margin-top:6px;">${AS.escapeHtml(String(r.error_stack))}</pre></details>` : '';
           return `
@@ -1698,7 +1769,7 @@
                   <div class="muted" style="font-size:12px;margin-top:4px;">Started: ${r.started_at ? AS.escapeHtml(new Date(r.started_at).toLocaleString()) : '-'} · Finished: ${r.finished_at ? AS.escapeHtml(new Date(r.finished_at).toLocaleString()) : '-'}</div>
                   <div class="muted" style="font-size:12px;margin-top:4px;">Last step: ${AS.escapeHtml(String(r.current_step || '-'))}</div>
                 </div>
-                <div class="muted" style="font-size:11px;max-width:340px;">Scout stats: ${AS.escapeHtml(scout)}</div>
+                <div class="muted" style="font-size:12px;max-width:420px;line-height:1.45;">${AS.escapeHtml(scoutSummary)}</div>
               </div>
               ${err}${stack}
               <details style="margin-top:8px;">
@@ -1710,6 +1781,201 @@
       } catch (err) {
         box.innerHTML = '<div class="muted">Failed to load run history.</div>';
         setCandLogsError(`Run history failed to load: ${err.message || err}. Use Retry.`);
+      }
+    }
+
+    // --- Application Packet drawer ---
+    window.__appPacketJobId = null;
+
+    function setAppPacketError(msg) {
+      const el = document.getElementById('appPacketError');
+      if (!el) return;
+      if (!msg) { el.style.display = 'none'; el.textContent = ''; return; }
+      el.style.display = 'block';
+      el.textContent = msg;
+    }
+
+    function closeApplicationPacket() {
+      const el = document.getElementById('appPacketDrawer');
+      if (el) el.style.display = 'none';
+    }
+
+    function escapeMultiline(s) {
+      return AS.escapeHtml(String(s || '')).replace(/\n/g, '<br/>');
+    }
+
+    async function copyPacketText(text, btnId) {
+      try {
+        await navigator.clipboard.writeText(String(text || ''));
+        const btn = document.getElementById(btnId);
+        if (btn) { const old = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = old; }, 1200); }
+      } catch (e) {
+        setAppPacketError(`Copy failed: ${e.message || e}`);
+      }
+    }
+
+    async function markPacketSubmitted(jobId) {
+      try {
+        setAppPacketError('');
+        await AS.api(`/api/institute/applications/${encodeURIComponent(jobId)}/stage`, {
+          method: 'PATCH',
+          body: JSON.stringify({ pipeline_stage: 'APPLIED', markSubmitted: true })
+        });
+        await loadCandidateAppliedLogs();
+        await openApplicationPacket(jobId);
+      } catch (e) {
+        setAppPacketError(`Failed to mark submitted: ${e.message || e}`);
+      }
+    }
+
+    async function updatePacketStage(jobId, stage) {
+      try {
+        setAppPacketError('');
+        await AS.api(`/api/institute/applications/${encodeURIComponent(jobId)}/stage`, {
+          method: 'PATCH',
+          body: JSON.stringify({ pipeline_stage: stage })
+        });
+        await loadCandidateAppliedLogs();
+        await openApplicationPacket(jobId);
+      } catch (e) {
+        setAppPacketError(`Failed to update stage: ${e.message || e}`);
+      }
+    }
+
+    function renderPacketStepTrace(steps) {
+      const items = Array.isArray(steps) ? steps : [];
+      if (!items.length) return '<div class="muted" style="font-size:12px;">No step trace recorded.</div>';
+      return items.map((s) => {
+        const at = s && s.at ? new Date(s.at).toLocaleTimeString() : '';
+        const msg = (s && (s.message || s.step)) ? String(s.message || s.step) : 'Step';
+        return `<div style="font-size:12px;padding:5px 0;border-top:1px dashed rgba(0,0,0,0.06);"><span class="muted">${AS.escapeHtml(at)}</span> <span>${AS.escapeHtml(msg)}</span></div>`;
+      }).join('');
+    }
+
+    function renderSubmittedAnswersTable(answers) {
+      const entries = answers && typeof answers === 'object' && !Array.isArray(answers) ? Object.entries(answers) : [];
+      if (!entries.length) return '<div class="muted" style="font-size:12px;">No submitted form fields captured.</div>';
+      return `
+        <div style="overflow:auto;border:1px solid var(--glass-border);border-radius:12px;">
+          <table style="width:100%;border-collapse:separate;border-spacing:0;">
+            <thead><tr>
+              <th style="position:sticky;top:0;background:var(--glass-bg-strong);">Field</th>
+              <th style="position:sticky;top:0;background:var(--glass-bg-strong);">Submitted Value</th>
+            </tr></thead>
+            <tbody>
+              ${entries.map(([k,v]) => `<tr><td style="font-size:12px;white-space:nowrap;">${AS.escapeHtml(String(k))}</td><td style="font-size:12px;white-space:pre-wrap;">${AS.escapeHtml(String(v ?? ''))}</td></tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    async function openApplicationPacket(jobId) {
+      window.__appPacketJobId = String(jobId || '');
+      const drawer = document.getElementById('appPacketDrawer');
+      const body = document.getElementById('appPacketBody');
+      const meta = document.getElementById('appPacketMeta');
+      if (!window.__appPacketJobId) return;
+      setAppPacketError('');
+      if (drawer) drawer.style.display = 'flex';
+      if (body) body.innerHTML = '<div class="muted">Loading packet...</div>';
+      try {
+        const res = await AS.api(`/api/institute/applications/${encodeURIComponent(window.__appPacketJobId)}/packet`);
+        const job = res.job || {};
+        const art = res.artifact || {};
+        const urls = res.signedUrls || {};
+        if (meta) meta.textContent = `${job.title || 'Role'} @ ${job.company || 'Company'} · ${job.status || '-'}${job.pipeline_stage ? ` · ${job.pipeline_stage}` : ''}`;
+
+        const fit = job.fit_score != null ? `${job.fit_score}%` : '-';
+        const ats = art.ats_platform || job.ats_platform || 'Unknown';
+        const keywords = Array.isArray(art.emphasized_keywords) ? art.emphasized_keywords : [];
+        const stage = String(job.pipeline_stage || (job.status === 'NEEDS_LOGIN' ? 'NEEDS_LOGIN' : (job.status === 'APPLIED' ? 'APPLIED' : '')) || 'APPLIED').toUpperCase();
+        const stages = ['APPLIED','NEEDS_LOGIN','RECRUITER_SCREEN','INTERVIEW','OFFER','REJECTED'];
+        const coverId = `packetCover_${String(job.id || '').replace(/[^a-zA-Z0-9_-]/g,'')}`;
+
+        body.innerHTML = `
+          <div style="display:flex;flex-direction:column;gap:14px;">
+            <div class="glass" style="padding:14px;border:1px solid var(--glass-border);border-radius:14px;">
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
+                <span class="badge badge-blue">Fit ${AS.escapeHtml(String(fit))}</span>
+                <span class="badge badge-amber">ATS: ${AS.escapeHtml(String(ats))}</span>
+                <span class="badge badge-green">Role Titles &amp; History: 100% Locked</span>
+                <span class="badge ${job.status === 'APPLIED' ? 'badge-green' : job.status === 'FAILED' ? 'badge-rose' : 'badge-amber'}">${AS.escapeHtml(String(job.status || '-'))}</span>
+              </div>
+              <div class="muted" style="font-size:12px;margin-bottom:8px;">Emphasized JD keywords (verified):</div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">${keywords.length ? keywords.map((k) => `<span class="badge" style="background:rgba(99,102,241,0.08);border:1px solid rgba(99,102,241,0.18);">${AS.escapeHtml(String(k))}</span>`).join('') : '<span class="muted" style="font-size:12px;">No keyword emphasis captured.</span>'}</div>
+            </div>
+
+            <div class="glass" style="padding:14px;border:1px solid var(--glass-border);border-radius:14px;">
+              <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
+                <strong>Tailored CV & Cover Letter</strong>
+                <div class="actions">
+                  ${urls.tailoredCvUrl ? `<a class="btn btn-sm" href="${AS.escapeHtml(urls.tailoredCvUrl)}" target="_blank" rel="noopener noreferrer">Open/Download CV PDF</a>` : '<span class="muted" style="font-size:12px;">CV PDF not available</span>'}
+                  <button type="button" class="btn btn-sm" id="${coverId}Btn">Copy Cover Letter</button>
+                </div>
+              </div>
+              <div class="muted" style="font-size:12px;margin-bottom:6px;">Tailored cover letter</div>
+              <pre id="${coverId}" style="white-space:pre-wrap;font-size:12px;line-height:1.55;margin:0;padding:12px;border:1px solid var(--glass-border);border-radius:10px;background:rgba(255,255,255,0.45);max-height:220px;overflow:auto;">${AS.escapeHtml(String(art.cover_letter_text || 'No cover letter captured.'))}</pre>
+            </div>
+
+            <div class="glass" style="padding:14px;border:1px solid var(--glass-border);border-radius:14px;">
+              <strong style="display:block;margin-bottom:10px;">Pre-Submit & Confirmation Screenshots</strong>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
+                <div>
+                  <div class="muted" style="font-size:12px;margin-bottom:6px;">Pre-submit screenshot</div>
+                  ${urls.preSubmitScreenshotUrl ? `<a href="${AS.escapeHtml(urls.preSubmitScreenshotUrl)}" target="_blank" rel="noopener noreferrer"><img src="${AS.escapeHtml(urls.preSubmitScreenshotUrl)}" alt="Pre-submit screenshot" style="width:100%;border-radius:10px;border:1px solid var(--glass-border);" /></a>` : '<div class="muted" style="font-size:12px;">Not available.</div>'}
+                </div>
+                <div>
+                  <div class="muted" style="font-size:12px;margin-bottom:6px;">Confirmation screenshot</div>
+                  ${urls.confirmationScreenshotUrl ? `<a href="${AS.escapeHtml(urls.confirmationScreenshotUrl)}" target="_blank" rel="noopener noreferrer"><img src="${AS.escapeHtml(urls.confirmationScreenshotUrl)}" alt="Confirmation screenshot" style="width:100%;border-radius:10px;border:1px solid var(--glass-border);" /></a>` : '<div class="muted" style="font-size:12px;">Not available (or not submitted).</div>'}
+                </div>
+              </div>
+              ${art.confirmation_ref ? `<div class="muted" style="font-size:12px;margin-top:10px;">Confirmation ref: <strong>${AS.escapeHtml(String(art.confirmation_ref))}</strong></div>` : ''}
+            </div>
+
+            <div class="glass" style="padding:14px;border:1px solid var(--glass-border);border-radius:14px;">
+              <strong style="display:block;margin-bottom:10px;">Submitted Form Fields (Q&A)</strong>
+              ${renderSubmittedAnswersTable(art.submitted_answers)}
+            </div>
+
+            <div class="glass" style="padding:14px;border:1px solid var(--glass-border);border-radius:14px;">
+              <strong style="display:block;margin-bottom:10px;">Plain-English Step Trace</strong>
+              ${renderPacketStepTrace(art.step_trace)}
+            </div>
+
+            <div class="glass" style="padding:14px;border:1px solid var(--glass-border);border-radius:14px;">
+              <strong style="display:block;margin-bottom:10px;">Frozen JD Snapshot</strong>
+              <pre style="white-space:pre-wrap;font-size:12px;line-height:1.55;margin:0;max-height:220px;overflow:auto;">${AS.escapeHtml(String(art.jd_snapshot || 'No JD snapshot captured.'))}</pre>
+            </div>
+
+            <div class="glass" style="padding:14px;border:1px solid var(--glass-border);border-radius:14px;">
+              <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;">
+                <div>
+                  <strong style="display:block;margin-bottom:6px;">Pipeline Stage</strong>
+                  <div class="muted" style="font-size:12px;">Track this application through hiring stages.</div>
+                </div>
+                <div class="actions">
+                  <select id="appPacketStageSelect" class="btn btn-sm" style="min-width:180px;">
+                    ${stages.map((s) => `<option value="${s}" ${s === stage ? 'selected' : ''}>${s.replace(/_/g,' ')}</option>`).join('')}
+                  </select>
+                  <button type="button" class="btn btn-sm" id="appPacketStageSaveBtn">Save Stage</button>
+                  ${String(job.status || '').toUpperCase() === 'NEEDS_LOGIN' ? `<button type="button" class="btn btn-sm btn-accent" id="appPacketMarkSubmittedBtn">Mark as Submitted</button>` : ''}
+                </div>
+              </div>
+            </div>
+          </div>`;
+
+        const copyBtn = document.getElementById(`${coverId}Btn`);
+        if (copyBtn) copyBtn.addEventListener('click', () => copyPacketText(document.getElementById(coverId)?.textContent || '', `${coverId}Btn`));
+        const stageBtn = document.getElementById('appPacketStageSaveBtn');
+        if (stageBtn) stageBtn.addEventListener('click', () => {
+          const sel = document.getElementById('appPacketStageSelect');
+          updatePacketStage(window.__appPacketJobId, sel ? sel.value : stage);
+        });
+        const markBtn = document.getElementById('appPacketMarkSubmittedBtn');
+        if (markBtn) markBtn.addEventListener('click', () => markPacketSubmitted(window.__appPacketJobId));
+      } catch (e) {
+        if (body) body.innerHTML = '<div class="muted">Failed to load application packet.</div>';
+        setAppPacketError(`Packet load failed: ${e.message || e}`);
       }
     }
 
@@ -1734,6 +2000,9 @@
     document.getElementById('candLogsRetryBtn').addEventListener('click', async () => { await Promise.all([loadCandidateAppliedLogs(), loadCandidateRunLogs()]); });
     document.getElementById('candLogsAppsPrev').addEventListener('click', async () => { window.__candLogs.appsPage = Math.max(1, (window.__candLogs.appsPage || 1) - 1); await loadCandidateAppliedLogs(); });
     document.getElementById('candLogsAppsNext').addEventListener('click', async () => { window.__candLogs.appsPage = (window.__candLogs.appsPage || 1) + 1; await loadCandidateAppliedLogs(); });
+    document.getElementById('appPacketCloseBtn').addEventListener('click', closeApplicationPacket);
+    document.getElementById('appPacketDrawer').addEventListener('click', (e) => { if (e.target && e.target.id === 'appPacketDrawer') closeApplicationPacket(); });
+    document.getElementById('appPacketRefreshBtn').addEventListener('click', async () => { if (window.__appPacketJobId) await openApplicationPacket(window.__appPacketJobId); });
     // --- AI Keywords modal ---
     window.__aiKwCandidateId = null;
     window.__aiKwDraft = [];

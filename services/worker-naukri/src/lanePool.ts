@@ -7,11 +7,18 @@ let browserRuns = 0;
 let browserSerial = 0;
 const MAX_BROWSER_RUNS = 10;
 
-async function launchBrowser(): Promise<Browser> {
+function proxiesEnabled(env: AppEnv): boolean {
+  return process.env.ENABLE_PROXIES === 'true' && env.LANE_PROXIES.length > 0;
+}
+
+async function launchBrowser(enableProxies: boolean): Promise<Browser> {
   browserSerial += 1;
   const serial = browserSerial;
-  console.log(`[lanePool] launching firefox browser serial=${serial}`);
-  const b = await firefox.launch({ headless: true });
+  console.log(`[lanePool] launching firefox browser serial=${serial} proxies=${enableProxies}`);
+  const b = await firefox.launch({
+    headless: true,
+    ...(enableProxies ? { proxy: { server: 'http://per-context' } } : {}),
+  });
   b.on('disconnected', () => {
     console.warn(`[lanePool] firefox disconnected serial=${serial}`);
     // Force next acquire to relaunch.
@@ -24,7 +31,7 @@ async function launchBrowser(): Promise<Browser> {
   return b;
 }
 
-export async function getSharedBrowser(): Promise<Browser> {
+export async function getSharedBrowser(enableProxies = false): Promise<Browser> {
   if (browserPromise) {
     const b = await browserPromise.catch(() => null);
     if (b && b.isConnected()) {
@@ -38,7 +45,7 @@ export async function getSharedBrowser(): Promise<Browser> {
       browserPromise = null;
     }
   }
-  if (!browserPromise) browserPromise = launchBrowser();
+  if (!browserPromise) browserPromise = launchBrowser(enableProxies);
   return browserPromise;
 }
 
@@ -101,19 +108,19 @@ export async function openIsolatedLaneContext(
     try { storageState = JSON.parse(storageStateJson); } catch { storageState = undefined; }
   }
 
+  const enableProxies = proxiesEnabled(env);
+
   const make = async (): Promise<{ context: BrowserContext; page: Page }> => {
-    const browser = await getSharedBrowser();
+    const browser = await getSharedBrowser(enableProxies);
     if (!browser.isConnected()) {
       await resetLaneBrowser('disconnected_before_issue');
     }
-    const b2 = await getSharedBrowser();
+    const b2 = await getSharedBrowser(enableProxies);
     const context = await b2.newContext({
       storageState,
-      proxy: pickStickyProxy(jobId, env.LANE_PROXIES),
+      ...(enableProxies ? { proxy: pickStickyProxy(jobId, env.LANE_PROXIES) } : {}),
       viewport: { width: 1366, height: 820 },
     });
-    // Do NOT intercept all requests in Firefox (breaks Naukri SPA/XHR hydration).
-    await context.route(/\.(mp4|webm)(\?|$)/i, (route) => route.abort()).catch(() => {});
     const page = await context.newPage();
     return { context, page };
   };

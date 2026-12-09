@@ -2,8 +2,15 @@ import path from 'path';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 
+const laneProxiesExplicitlySet = Object.prototype.hasOwnProperty.call(process.env, 'LANE_PROXIES');
+const laneProxiesExplicitValue = process.env.LANE_PROXIES;
+
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
+
+if (laneProxiesExplicitlySet && laneProxiesExplicitValue === '') {
+  process.env.LANE_PROXIES = '';
+}
 
 export interface AppEnv {
   PORT: number;

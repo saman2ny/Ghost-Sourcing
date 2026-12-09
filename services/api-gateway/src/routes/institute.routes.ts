@@ -162,9 +162,30 @@ export function createInstituteRoutes(
       await Promise.all([inspectQueue('naukri', queues.naukri), inspectQueue('indeed', queues.indeed)]);
     }
 
+    const latestNaukriLogByCandidate = new Map<string, { locationTotal: number | null; nativeReady: number | null }>();
+    if (studentIds.length > 0) {
+      const { data: latestLogs } = await supabase
+        .from('candidate_run_logs')
+        .select('candidate_id, scout_stats, created_at')
+        .eq('module', 'naukri')
+        .in('candidate_id', studentIds)
+        .order('created_at', { ascending: false })
+        .limit(500);
+      for (const row of (latestLogs || []) as Array<{ candidate_id: string; scout_stats?: Record<string, unknown> | null }>) {
+        if (!row?.candidate_id || latestNaukriLogByCandidate.has(row.candidate_id)) continue;
+        const scout = (row.scout_stats && typeof row.scout_stats === 'object') ? (row.scout_stats as Record<string, unknown>) : {};
+        const locationTotalRaw = scout.locationTotal;
+        const nativeReadyRaw = scout.nativeReady;
+        const locationTotal = typeof locationTotalRaw === 'number' && Number.isFinite(locationTotalRaw) ? locationTotalRaw : null;
+        const nativeReady = typeof nativeReadyRaw === 'number' && Number.isFinite(nativeReadyRaw) ? nativeReadyRaw : null;
+        latestNaukriLogByCandidate.set(row.candidate_id, { locationTotal, nativeReady });
+      }
+    }
+
     const buildPortalRun = (cid: string, mod: 'naukri' | 'indeed') => {
       const qInfo = liveQueueState.get(`${cid}:${mod}`);
       const pStats = portalStats.get(`${cid}:${mod}`) || { applied: 0, external: 0, failed: 0, lastRunAt: null };
+      const latestLog = mod === 'naukri' ? latestNaukriLogByCandidate.get(cid) : undefined;
       return {
         state: qInfo?.state || 'IDLE',
         jobId: qInfo?.jobId || null,
@@ -173,6 +194,10 @@ export function createInstituteRoutes(
         finishedAt: qInfo?.finishedAt || null,
         ...pStats,
         lastRunAt: pStats.lastRunAt || qInfo?.finishedAt || null,
+        ...(mod === 'naukri' ? {
+          locationTotal: latestLog?.locationTotal ?? null,
+          nativeReady: latestLog?.nativeReady ?? null,
+        } : {}),
       };
     };
 
@@ -1049,7 +1074,7 @@ export function createInstituteRoutes(
 
     const { data, error, count } = await supabase
       .from('applied_jobs')
-      .select('id,candidate_id,module,title,company,url,status,fit_score,applied_at,run_ref,location', { count: 'exact' })
+      .select('id,candidate_id,module,title,company,url,status,fit_score,applied_at,run_ref,location,ats_platform,confirmation_ref,pipeline_stage', { count: 'exact' })
       .eq('candidate_id', candidateId)
       .order('applied_at', { ascending: false })
       .range(from, to);
@@ -1062,6 +1087,88 @@ export function createInstituteRoutes(
       total: count || 0,
       totalPages: Math.max(1, Math.ceil((count || 0) / pageSize)),
     });
+  });
+
+  router.get('/applications/:jobId/packet', async (req: AuthedRequest, res) => {
+    const instituteId = req.user?.institute_id;
+    if (!instituteId) return res.status(400).json({ error: 'No institute linked to user' });
+    const jobId = String(req.params.jobId || '').trim();
+    if (!jobId) return res.status(400).json({ error: 'jobId required' });
+
+    const { data: job, error: jErr } = await supabase
+      .from('applied_jobs')
+      .select('id,candidate_id,module,title,company,url,status,fit_score,applied_at,run_ref,location,ats_platform,confirmation_ref,pipeline_stage')
+      .eq('id', jobId)
+      .single();
+    if (jErr || !job) return res.status(404).json({ error: 'Application not found' });
+    if (!(await assertCandidateOwned(instituteId, String((job as any).candidate_id || '')))) {
+      return res.status(404).json({ error: 'Application not found' });
+    }
+
+    const { data: artifact } = await supabase
+      .from('application_artifacts')
+      .select('*')
+      .eq('applied_job_id', jobId)
+      .maybeSingle();
+
+    const sign = async (filePath: unknown) => {
+      const p = String(filePath || '').trim();
+      if (!p) return null;
+      const { data, error } = await supabase.storage.from('application-artifacts').createSignedUrl(p, 60 * 30);
+      if (error || !data?.signedUrl) return null;
+      return data.signedUrl;
+    };
+
+    const signedUrls = {
+      tailoredCvUrl: await sign((artifact as any)?.tailored_cv_path),
+      preSubmitScreenshotUrl: await sign((artifact as any)?.pre_submit_screenshot_path),
+      confirmationScreenshotUrl: await sign((artifact as any)?.confirmation_screenshot_path),
+    };
+
+    return res.json({ job, artifact: artifact || null, signedUrls });
+  });
+
+  router.patch('/applications/:jobId/stage', async (req: AuthedRequest, res) => {
+    const instituteId = req.user?.institute_id;
+    if (!instituteId) return res.status(400).json({ error: 'No institute linked to user' });
+    const jobId = String(req.params.jobId || '').trim();
+    const body = (req.body || {}) as { pipeline_stage?: string; markSubmitted?: boolean };
+    if (!jobId) return res.status(400).json({ error: 'jobId required' });
+
+    const allowed = new Set(['APPLIED', 'NEEDS_LOGIN', 'RECRUITER_SCREEN', 'INTERVIEW', 'OFFER', 'REJECTED']);
+    let nextStage = String(body.pipeline_stage || '').trim().toUpperCase();
+    if (body.markSubmitted === true) nextStage = 'APPLIED';
+    if (!allowed.has(nextStage)) return res.status(400).json({ error: 'Invalid pipeline_stage' });
+
+    const { data: job, error: jErr } = await supabase
+      .from('applied_jobs')
+      .select('id,candidate_id,status')
+      .eq('id', jobId)
+      .single();
+    if (jErr || !job) return res.status(404).json({ error: 'Application not found' });
+    if (!(await assertCandidateOwned(instituteId, String((job as any).candidate_id || '')))) {
+      return res.status(404).json({ error: 'Application not found' });
+    }
+
+    const patch: Record<string, unknown> = { pipeline_stage: nextStage, updated_at: new Date().toISOString() };
+    if (body.markSubmitted === true || nextStage === 'APPLIED') patch.status = 'APPLIED';
+
+    const { data: updated, error: uErr } = await supabase
+      .from('applied_jobs')
+      .update(patch)
+      .eq('id', jobId)
+      .select('id,candidate_id,status,pipeline_stage,updated_at')
+      .single();
+    if (uErr) return res.status(400).json({ error: uErr.message });
+
+    // Keep artifact status in sync when manually marked submitted.
+    if (patch.status === 'APPLIED') {
+      await supabase.from('application_artifacts').update({ status: 'APPLIED', updated_at: new Date().toISOString() }).eq('applied_job_id', jobId);
+    } else {
+      await supabase.from('application_artifacts').update({ updated_at: new Date().toISOString() }).eq('applied_job_id', jobId);
+    }
+
+    return res.json({ ok: true, job: updated });
   });
 
   router.get('/candidates/:id/run-logs', async (req: AuthedRequest, res) => {

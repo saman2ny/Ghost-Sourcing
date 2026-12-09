@@ -1,11 +1,12 @@
 import crypto from 'crypto';
-import { Worker } from 'bullmq';
+import { Queue, Worker } from 'bullmq';
 import { firefox } from 'playwright';
 import { CandidateRow, createRedisClient, createSupabaseAdmin, launchStealthContext, loadEnv } from '@autoshortlist/shared-core';
 import { runSessionSeeding } from './sessionSeeding';
 import { decryptCandidateState, runNaukriCandidateLane } from './naukriRunner';
 import { NaukriSetupJob, runNaukriSetup, syncNaukriProfile } from './naukriSetupRunner';
 import { closeSharedBrowser, getSharedBrowser, openIsolatedLaneContext, resetLaneBrowser } from './lanePool';
+import { processExternalApplyJob } from './externalApplyWorker';
 
 function pickCandidateProxy(env: ReturnType<typeof loadEnv>, candidateId: string): string | undefined {
   if (env.PROXY_IN_URL) return env.PROXY_IN_URL;
@@ -18,6 +19,7 @@ async function start() {
   const env = loadEnv();
   const supabase = createSupabaseAdmin(env);
   const redis = createRedisClient(env.REDIS_URL);
+  const externalApplyQueue = new Queue('external-apply', { connection: redis });
 
   const worker = new Worker(
     'worker-naukri',
@@ -75,7 +77,7 @@ async function start() {
       }
 
       try {
-        return await runNaukriCandidateLane(env, supabase, stealth.context, candidate, job);
+        return await runNaukriCandidateLane(env, supabase, stealth.context, candidate, job, externalApplyQueue);
       } finally {
         await stealth.close().catch(() => {});
       }
@@ -83,8 +85,17 @@ async function start() {
     { connection: redis, concurrency: 4, lockDuration: 5400000 }
   );
 
+  const externalWorker = new Worker(
+    'external-apply',
+    async (job) => {
+      return await processExternalApplyJob(env, supabase, job.data as any);
+    },
+    { connection: redis, concurrency: 1, lockDuration: 900000 }
+  );
+
   const shutdown = async () => {
     await worker.close().catch(() => {});
+    await externalWorker.close().catch(() => {});
     await closeSharedBrowser().catch(() => {});
     await redis.quit().catch(() => {});
     process.exit(0);
@@ -92,7 +103,7 @@ async function start() {
 
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
-  console.log('[worker-naukri] 4-lane worker online');
+  console.log('[worker-naukri] 4-lane worker online (+ external-apply worker)');
 }
 
 start().catch((err) => {

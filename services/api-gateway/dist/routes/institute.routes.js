@@ -13,6 +13,20 @@ const RECHARGE_REQUESTS_KEY = 'autoshortlist:token_recharge_requests';
 const SEAT_TOPUP_REQUESTS_KEY = 'autoshortlist:seat_topup_requests';
 function createInstituteRoutes(env, supabase, queues, redis) {
     const router = (0, express_1.Router)();
+    // Convenience alias for verification/scripts.
+    router.get('/candidates', async (req, res) => {
+        const instituteId = req.user?.institute_id;
+        if (!instituteId)
+            return res.status(400).json({ error: 'No institute linked to user' });
+        const { data, error } = await supabase
+            .from('candidates')
+            .select('id, locked_full_name, email, current_location, granted_modules, target_roles, approved_keywords, naukri_status, indeed_status, status, created_at')
+            .eq('institute_id', instituteId)
+            .order('created_at', { ascending: false });
+        if (error)
+            return res.status(500).json({ error: error.message });
+        return res.json({ candidates: data || [] });
+    });
     router.get('/overview', async (req, res) => {
         const instituteId = req.user?.institute_id;
         if (!instituteId)

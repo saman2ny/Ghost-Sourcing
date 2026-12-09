@@ -7,6 +7,8 @@ import {
   decryptVaultText,
   encryptVaultText,
 } from '@autoshortlist/shared-core';
+
+type ExternalApplyQueueLike = { add: (name: string, data: any, opts?: any) => Promise<any> };
 import { ensureNaukriSession } from './sessionSeeding';
 import { buildCandidateCvLogBlock, fetchNaukriProfileAndCv, isInvalidOrNavbarCv, syncNaukriProfileToCandidate } from './naukriProfile';
 import { resilientGoto } from './resilientGoto';
@@ -129,14 +131,14 @@ function randomBrowseDelay(): number {
 }
 
 function minFitScore(env: AppEnv): number {
-  const raw = Number((env as unknown as Record<string, unknown>).MIN_FIT_SCORE ?? process.env.MIN_FIT_SCORE ?? 80);
+  const raw = Number((env as unknown as Record<string, unknown>).MIN_FIT_SCORE ?? process.env.MIN_FIT_SCORE ?? 65);
   return Number.isFinite(raw) && raw > 0 ? raw : 80;
 }
 
 function targetAppliesForRun(env: AppEnv, candidate: CandidateRow): number {
   const raw = Number((env as unknown as Record<string, unknown>).NAUKRI_TARGET_APPLIES);
-  const configured = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 10;
-  const cap = Math.min(10, Number(candidate.daily_apply_cap || 10));
+  const configured = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 35;
+  const cap = Math.max(35, Number(candidate.daily_apply_cap || 35));
   return Math.max(1, Math.min(configured, cap));
 }
 
@@ -543,7 +545,7 @@ async function scoreFitFast(env: AppEnv, candidate: CandidateRow, job: ScoutedJo
     };
     // Reasoning models can spend tokens on hidden reasoning and return empty content.
     if (isReasoningModel) {
-      (body as any).reasoning_effort = 'none';
+      (body as any).reasoning_effort = 'low';
       (body as any).reasoning_format = 'hidden';
     }
 
@@ -646,7 +648,8 @@ export async function runNaukriCandidateLane(
   supabase: SupabaseClient,
   context: BrowserContext,
   candidate: CandidateRow,
-  runJob?: RunProgressJob
+  runJob?: RunProgressJob,
+  externalApplyQueue?: ExternalApplyQueueLike
 ) {
   const page = await context.newPage();
   const runRef = String((runJob?.data as any)?.runRef || (runJob?.id != null ? String(runJob.id) : `adhoc_${candidate.id}_${Date.now()}`));
@@ -776,7 +779,7 @@ export async function runNaukriCandidateLane(
     }
     const roles = workingCandidate.target_roles.length ? workingCandidate.target_roles : ['software-developer'];
     const targetApplies = targetAppliesForRun(env, workingCandidate);
-    const maxScoutPool = 100;
+    const maxScoutPool = 250;
     const deadlineAt = Date.now() + 19 * 60 * 1000;
     const scouted: ScoutedJob[] = [];
     let scoutRawCards = 0;
@@ -787,6 +790,7 @@ export async function runNaukriCandidateLane(
     let scoutLastUrl = '';
     let scoutLastTitle = '';
     let scoutReason = '';
+    let naukriLocationTotal: number | null = null;
     const relevance = buildRelevanceMatcher(workingCandidate);
     const pageRef = { current: page };
     const externalJobIds = new Map<string, boolean>(); // jobId -> isExternal
@@ -800,12 +804,12 @@ export async function runNaukriCandidateLane(
         const rec = node as Record<string, any>;
         const jobId = String(rec.jobId ?? rec.job_id ?? rec.jobID ?? rec.listingId ?? rec.jobListingId ?? '').match(/(\d{6,})/)?.[1] || '';
         if (jobId) {
-          const companyUrl = String(rec.companySiteUrl || rec.applyRedirectUrl || rec.redirectUrl || rec.externalApplyUrl || rec.applyUrl || rec.jdURL || '').trim();
-          const isNaukriUrl = /naukri\.com/i.test(companyUrl);
+          const companyUrl = String(rec.companySiteUrl || rec.applyRedirectUrl || rec.redirectUrl || rec.externalApplyUrl || rec.applyUrl || '').trim();
+          const isExternalUrl = /^https?:\/\//i.test(companyUrl) && !/^https?:\/\/([^/]*\.)?naukri\.com(\/|$)/i.test(companyUrl);
           const extFlag = Boolean(
             rec.isExternalApply === true || rec.externalApply === true || rec.applyOnCompanySite === true ||
             rec.isCompanySiteApply === true || rec.isExternal === true || rec.external === true ||
-            (companyUrl && !isNaukriUrl)
+            isExternalUrl
           );
           if (extFlag) externalJobIds.set(jobId, true);
           else if (!externalJobIds.has(jobId)) externalJobIds.set(jobId, false);
@@ -824,7 +828,15 @@ export async function runNaukriCandidateLane(
         const ct = String((await res.allHeaders())['content-type'] || '');
         if (!/application\/json/i.test(ct)) return;
         const json = await res.json().catch(() => null);
-        if (json) markExternalFromPayload(json);
+        if (json) {
+          markExternalFromPayload(json);
+          if (/jobapi\/v3\/search/i.test(url)) {
+            const total = Number((json as any)?.noOfJobs ?? (json as any)?.totalJobs ?? (json as any)?.count);
+            if (Number.isFinite(total) && total > 0) {
+              naukriLocationTotal = Math.max(naukriLocationTotal ?? 0, total);
+            }
+          }
+        }
       } catch { /* ignore */ }
     };
     context.on('response', externalResponseHandler);
@@ -846,7 +858,7 @@ export async function runNaukriCandidateLane(
         `https://www.naukri.com/${slug}-jobs${expQuery}`,
         ...(citySlug ? [`https://www.naukri.com/${slug}-jobs-in-${citySlug}`] : []),
         `https://www.naukri.com/${slug}-jobs`,
-        ...[2, 3, 4, 5].flatMap((n) => [
+        ...[2, 3, 4, 5, 6, 7, 8, 9, 10].flatMap((n) => [
           ...(citySlug ? [`https://www.naukri.com/${slug}-jobs-in-${citySlug}-${n}${expQuery}`] : []),
           `https://www.naukri.com/${slug}-jobs-${n}${expQuery}`,
           `https://www.naukri.com/${slug}-jobs-${n}`,
@@ -893,7 +905,7 @@ export async function runNaukriCandidateLane(
             const expMatch = expText.match(/(\d+(?:\.\d+)?)\s*[-–to]+\s*(\d+(?:\.\d+)?)/i);
             const expSingle = !expMatch ? expText.match(/(\d+(?:\.\d+)?)\s*\+?\s*(?:yrs?|years?)/i) : null;
             const cardText = (card.textContent || '').toLowerCase();
-            const externalBadge = /company site|external|apply on company site/.test(cardText);
+            const externalBadge = /apply on company site|company site apply/i.test(cardText);
             return {
               id: card.getAttribute('data-job-id') || '',
               title: titleEl?.textContent?.trim() || '',
@@ -991,6 +1003,7 @@ export async function runNaukriCandidateLane(
     };
 
     try {
+      const seenRoleUrlsGlobal = new Set<string>();
       // 1) Exact target-role searches first.
       for (const role of roles) {
         if (scouted.length >= maxScoutPool) break;
@@ -1002,11 +1015,23 @@ export async function runNaukriCandidateLane(
           if (scouted.length >= maxScoutPool) break;
           const nativeSoFar = scouted.filter((j) => j.isExternal !== true).length;
           if (nativeSoFar >= targetApplies * 3) break;
+          seenRoleUrlsGlobal.add(searchUrl);
           await collectFromUrl(searchUrl);
         }
       }
 
-      // 2) Recommended feed only after role searches, and only if native pool still needs cards.
+      // 2) Ensure primary role + city search page 1 is always queried (captures locationTotal/noOfJobs) even if recommended/feed already filled pool.
+      try {
+        const primaryRole = roles[0] || 'software-developer';
+        const primaryUrls = buildRoleSearchUrls(primaryRole);
+        const primaryCityUrl = primaryUrls[0];
+        if (primaryCityUrl && !seenRoleUrlsGlobal.has(primaryCityUrl) && Date.now() < deadlineAt) {
+          await collectFromUrl(primaryCityUrl);
+          seenRoleUrlsGlobal.add(primaryCityUrl);
+        }
+      } catch { /* non-blocking */ }
+
+      // 3) Recommended feed only after role searches, and only if native pool still needs cards.
       const nativeAfterRoles = scouted.filter((j) => j.isExternal !== true).length;
       if (nativeAfterRoles < targetApplies * 3 && scouted.length < maxScoutPool && Date.now() < deadlineAt) {
         await emitProgress('Scouting recommended jobs');
@@ -1035,8 +1060,8 @@ export async function runNaukriCandidateLane(
     }
     const reasonPart = scouted.length === 0 ? ` reason=${scoutReason || 'unknown'}` : (scoutReason ? ` reason=${scoutReason}` : '');
     console.log(`[naukri-scout] url=${scoutLastUrl} title=${JSON.stringify(scoutLastTitle)} rawCards=${scoutRawCards} droppedIrrelevant=${scoutDroppedIrrelevant} droppedExp=${scoutDroppedExp} droppedLoc=${scoutDroppedLoc} kept=${scoutAfterFilter} native=${nativeCount} external=${externalCount}${reasonPart}`);
-    await rlog.setScoutStats({ url: scoutLastUrl, title: scoutLastTitle, rawCards: scoutRawCards, droppedIrrelevant: scoutDroppedIrrelevant, droppedExp: scoutDroppedExp, droppedLoc: scoutDroppedLoc, kept: scoutAfterFilter, native: nativeCount, external: externalCount, reason: scoutReason || null });
-    await rlog.log('scout_counts', { rawCards: scoutRawCards, kept: scoutAfterFilter, native: nativeCount, external: externalCount, droppedIrrelevant: scoutDroppedIrrelevant, droppedExp: scoutDroppedExp, droppedLoc: scoutDroppedLoc, reason: scoutReason || null }).catch(() => {});
+    await rlog.setScoutStats({ url: scoutLastUrl, title: scoutLastTitle, rawCards: scoutRawCards, droppedIrrelevant: scoutDroppedIrrelevant, droppedExp: scoutDroppedExp, droppedLoc: scoutDroppedLoc, kept: scoutAfterFilter, native: nativeCount, external: externalCount, reason: scoutReason || null, locationTotal: naukriLocationTotal, nativeReady: nativeCount });
+    await rlog.log('scout_counts', { rawCards: scoutRawCards, kept: scoutAfterFilter, native: nativeCount, external: externalCount, droppedIrrelevant: scoutDroppedIrrelevant, droppedExp: scoutDroppedExp, droppedLoc: scoutDroppedLoc, reason: scoutReason || null, locationTotal: naukriLocationTotal, nativeReady: nativeCount }).catch(() => {});
 
     total = scouted.length;
     await emitProgress(total ? `Found ${total} relevant jobs (${nativeCount} native, ${externalCount} external). Targeting ${targetApplies} applies (fit>=${minFitScore(env)})...` : 'No new relevant jobs found for target roles.');
@@ -1067,15 +1092,18 @@ export async function runNaukriCandidateLane(
         const jobClosed = /job (has )?expired|no longer accepting applications|no longer available|this job is closed/.test(pageText);
 
         if (alreadyApplied || jobClosed) {
-          console.warn(`[worker-naukri] skip ${jd.externalJobId}: ${alreadyApplied ? 'already_applied' : 'job_closed'}`);
+          const reason = alreadyApplied ? 'already_applied' : 'job_closed';
+          console.warn(`[worker-naukri] skip ${jd.externalJobId}: ${reason}`);
+          await rlog.log('apply_attempt', { outcome: 'SKIPPED', reason, title: jd.title, company: jd.company, url: jd.url, message: `Skipped ${jd.title} @ ${jd.company} — ${alreadyApplied ? 'already applied' : 'job closed/expired'}` }).catch(() => {});
           if (i < scouted.length - 1 && directApplied < targetApplies && Date.now() < deadlineAt) await sleep(randomBrowseDelay());
           continue;
         }
 
         // JD-level competing-stack guard (catches "Java Fullstack ... (ReactJS)" cases).
-        const jdCompeting = hasCompetingStackMismatch(`${jd.title || ''} ${jd.jdText || ''}`, workingCandidate);
+        const jdCompeting = hasCompetingStackMismatch(jd.title || '', workingCandidate);
         if (jdCompeting) {
           console.log(`[worker-naukri] skip competing-stack(${jdCompeting}): ${jd.title} @ ${jd.company}`);
+          await rlog.log('apply_attempt', { outcome: 'SKIPPED', reason: 'competing_stack', stack: jdCompeting, title: jd.title, company: jd.company, url: jd.url, message: `Skipped ${jd.title} @ ${jd.company} — competing stack (${jdCompeting})` }).catch(() => {});
           if (i < scouted.length - 1 && directApplied < targetApplies && Date.now() < deadlineAt) await sleep(randomBrowseDelay());
           continue;
         }
@@ -1084,6 +1112,7 @@ export async function runNaukriCandidateLane(
           // External listings must NEVER consume direct-apply quota.
           if (externalLogged >= maxExternalPerRun) {
             console.log(`[worker-naukri] skip external (cap ${externalLogged}/${maxExternalPerRun}): ${jd.title} @ ${jd.company}`);
+            await rlog.log('apply_attempt', { outcome: 'SKIPPED', reason: 'external_cap', title: jd.title, company: jd.company, url: jd.url, message: `Skipped ${jd.title} @ ${jd.company} — external-apply cap reached` }).catch(() => {});
             if (i < scouted.length - 1 && directApplied < targetApplies && Date.now() < deadlineAt) await sleep(randomBrowseDelay());
             continue;
           }
@@ -1092,12 +1121,42 @@ export async function runNaukriCandidateLane(
             const logged = await recordJob(jd, 'EXTERNAL_REDIRECT', quickFit);
             externalLogged += 1;
             processed += 1;
-            await rlog.log('apply_attempt', { outcome: 'EXTERNAL_REDIRECT', title: jd.title, company: jd.company, fitScore: quickFit, url: jd.url }).catch(() => {});
+            await rlog.log('apply_attempt', { outcome: 'EXTERNAL_REDIRECT', title: jd.title, company: jd.company, fitScore: quickFit, url: jd.url, message: `External apply (logged): ${jd.title} @ ${jd.company} (${quickFit}% match)` }).catch(() => {});
             await emitProgress(`External (${externalLogged}/${maxExternalPerRun}, ${quickFit}%): ${jd.title} @ ${jd.company}`, {
               ...logged, title: jd.title, company: jd.company, status: 'EXTERNAL_REDIRECT', location: jd.location || candidate.current_location || '',
             });
+            // Additive: enqueue external packet/apply job for high-fit external redirects only.
+            try {
+              if (externalApplyQueue && quickFit >= 75) {
+                const appliedJobId = String((logged as any)?.id || '').trim();
+                if (appliedJobId) {
+                  await externalApplyQueue.add('external-apply', {
+                    appliedJobId,
+                    candidateId: candidate.id,
+                    instituteId: (candidate as any).institute_id || null,
+                    title: jd.title,
+                    company: jd.company,
+                    location: jd.location || candidate.current_location || '',
+                    targetUrl: jd.url,
+                    jdText: jd.jdText || '',
+                    fitScore: quickFit,
+                  }, {
+                    jobId: `external:${appliedJobId}`,
+                    attempts: 2,
+                    backoff: { type: 'exponential', delay: 5000 },
+                    removeOnComplete: 200,
+                    removeOnFail: 200,
+                  });
+                  await rlog.log('external_packet_queued', { appliedJobId, title: jd.title, company: jd.company, fitScore: quickFit, message: `Queued external apply packet: ${jd.title} @ ${jd.company}` }).catch(() => {});
+                }
+              }
+            } catch (qErr) {
+              console.warn('[worker-naukri] external-apply enqueue failed:', qErr instanceof Error ? qErr.message : String(qErr));
+              await rlog.log('external_packet_queue_failed', { title: jd.title, company: jd.company, error: qErr instanceof Error ? qErr.message : String(qErr), message: `External packet queue failed: ${jd.title} @ ${jd.company}` }).catch(() => {});
+            }
           } else {
             console.log(`[worker-naukri] skip external low-fit ${quickFit} < ${fitThreshold}: ${jd.title}`);
+            await rlog.log('apply_attempt', { outcome: 'SKIPPED', reason: 'external_low_fit', fitScore: quickFit, threshold: fitThreshold, title: jd.title, company: jd.company, url: jd.url, message: `Skipped ${jd.title} @ ${jd.company} — low skill match (${quickFit}%) [external]` }).catch(() => {});
           }
           if (i < scouted.length - 1 && directApplied < targetApplies && Date.now() < deadlineAt) await sleep(randomBrowseDelay());
           continue;
@@ -1107,6 +1166,7 @@ export async function runNaukriCandidateLane(
         const fitScore = await scoreFitFast(env, workingCandidate, jd);
         if (fitScore < fitThreshold) {
           console.log(`[worker-naukri] skip low-fit ${fitScore} < ${fitThreshold}: ${jd.title} @ ${jd.company}`);
+          await rlog.log('apply_attempt', { outcome: 'SKIPPED', reason: 'low_fit', fitScore, threshold: fitThreshold, title: jd.title, company: jd.company, url: jd.url, message: `Skipped ${jd.title} @ ${jd.company} — low skill match (${fitScore}%)` }).catch(() => {});
           if (i < scouted.length - 1 && directApplied < targetApplies && Date.now() < deadlineAt) await sleep(randomBrowseDelay());
           continue;
         }
@@ -1134,6 +1194,7 @@ export async function runNaukriCandidateLane(
 
         if (!confirmed) {
           console.warn(`[worker-naukri] unconfirmed apply skipped (no FAILED row): ${jd.title} @ ${jd.company}`);
+          await rlog.log('apply_attempt', { outcome: 'SKIPPED', reason: 'unconfirmed', fitScore, title: jd.title, company: jd.company, url: jd.url, message: `Skipped ${jd.title} @ ${jd.company} — apply not confirmed (screening/manual step or no confirmation)` }).catch(() => {});
           if (i < scouted.length - 1 && directApplied < targetApplies && Date.now() < deadlineAt) await sleep(randomBrowseDelay());
           continue;
         }
@@ -1141,7 +1202,7 @@ export async function runNaukriCandidateLane(
         const logged = await recordJob(jd, 'APPLIED', fitScore);
         directApplied += 1;
         processed += 1;
-        await rlog.log('apply_attempt', { outcome: 'APPLIED', title: jd.title, company: jd.company, fitScore, url: jd.url }).catch(() => {});
+        await rlog.log('apply_attempt', { outcome: 'APPLIED', title: jd.title, company: jd.company, fitScore, url: jd.url, message: `Applied to ${jd.title} @ ${jd.company} (${fitScore}% match)` }).catch(() => {});
         await emitProgress(`Applied (${directApplied}/${targetApplies}, ${fitScore}%): ${jd.title} @ ${jd.company}`, {
           ...logged, title: jd.title, company: jd.company, status: 'APPLIED', location: jd.location || candidate.current_location || '',
         });
@@ -1163,7 +1224,7 @@ export async function runNaukriCandidateLane(
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         console.warn(`[worker-naukri] JD skipped (no FAILED row): ${jd.externalJobId} ${jd.title} - ${msg}`);
-        await rlog.log('apply_attempt', { outcome: 'SKIPPED_ERROR', title: jd.title, company: jd.company, url: jd.url, error: msg }).catch(() => {});
+        await rlog.log('apply_attempt', { outcome: 'SKIPPED_ERROR', title: jd.title, company: jd.company, url: jd.url, error: msg, message: `Skipped ${jd.title} @ ${jd.company} — error: ${msg}` }).catch(() => {});
         if (i < scouted.length - 1 && directApplied < targetApplies && Date.now() < deadlineAt) await sleep(randomBrowseDelay());
       }
     }
