@@ -4,6 +4,7 @@ import { Page, chromium } from 'playwright';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { CandidateRow, decryptVaultText, encryptVaultText, extractPortalPassword } from '@autoshortlist/shared-core';
 import { buildCandidateCvLogBlock, fetchNaukriProfileAndCv, isInvalidOrNavbarCv, syncNaukriProfileToCandidate } from './naukriProfile';
+import { resilientGoto } from './resilientGoto';
 
 async function hasOtpOrCaptcha(page: Page): Promise<boolean> {
   const html = (await page.content().catch(() => '')).toLowerCase();
@@ -26,7 +27,7 @@ export async function ensureNaukriSession(
   supabase: SupabaseClient,
   dbSecret: string
 ): Promise<{ ok: boolean; reason?: string }> {
-  await page.goto('https://www.naukri.com/mnjuser/profile', { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await resilientGoto(page, 'https://www.naukri.com/mnjuser/profile', { waitUntil: 'domcontentloaded', timeout: 60000, label: 'ensureNaukriSession:profile' });
   // Wait for either a real profile page (non-empty title) or redirect to login before deciding.
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline) {
@@ -48,7 +49,7 @@ export async function ensureNaukriSession(
     return { ok: false, reason: 'MISSING_CREDENTIALS' };
   }
 
-  await page.goto('https://www.naukri.com/nlogin/login', { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await resilientGoto(page, 'https://www.naukri.com/nlogin/login', { waitUntil: 'domcontentloaded', timeout: 60000, label: 'ensureNaukriSession:login' });
   if (await hasOtpOrCaptcha(page)) {
     return { ok: false, reason: 'OTP_REQUIRED' };
   }
@@ -122,7 +123,7 @@ export async function runSessionSeeding(
       await browser.close().catch(() => {});
     }
     try {
-      await page.goto('https://www.naukri.com/mnjuser/profile', { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await resilientGoto(page, 'https://www.naukri.com/mnjuser/profile', { waitUntil: 'domcontentloaded', timeout: 60000, label: 'sessionSeeding:postUploadProfile' });
       await page.locator('#attachCV').setInputFiles(tmpMasterPath);
       await page.waitForTimeout(3000);
     } finally {

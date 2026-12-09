@@ -10,6 +10,7 @@ const path_1 = __importDefault(require("path"));
 const playwright_1 = require("playwright");
 const shared_core_1 = require("@autoshortlist/shared-core");
 const naukriProfile_1 = require("./naukriProfile");
+const resilientGoto_1 = require("./resilientGoto");
 async function hasOtpOrCaptcha(page) {
     const html = (await page.content().catch(() => '')).toLowerCase();
     return (html.includes('enter otp') ||
@@ -23,7 +24,7 @@ async function hasOtpOrCaptcha(page) {
  * Halts cleanly with OTP_REQUIRED on verification challenges.
  */
 async function ensureNaukriSession(page, candidate, supabase, dbSecret) {
-    await page.goto('https://www.naukri.com/mnjuser/profile', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await (0, resilientGoto_1.resilientGoto)(page, 'https://www.naukri.com/mnjuser/profile', { waitUntil: 'domcontentloaded', timeout: 60000, label: 'ensureNaukriSession:profile' });
     // Wait for either a real profile page (non-empty title) or redirect to login before deciding.
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
@@ -44,7 +45,7 @@ async function ensureNaukriSession(page, candidate, supabase, dbSecret) {
     if (!candidate.email || !plainPassword) {
         return { ok: false, reason: 'MISSING_CREDENTIALS' };
     }
-    await page.goto('https://www.naukri.com/nlogin/login', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await (0, resilientGoto_1.resilientGoto)(page, 'https://www.naukri.com/nlogin/login', { waitUntil: 'domcontentloaded', timeout: 60000, label: 'ensureNaukriSession:login' });
     if (await hasOtpOrCaptcha(page)) {
         return { ok: false, reason: 'OTP_REQUIRED' };
     }
@@ -110,7 +111,7 @@ async function runSessionSeeding(page, candidate, supabase, dbSecret) {
             await browser.close().catch(() => { });
         }
         try {
-            await page.goto('https://www.naukri.com/mnjuser/profile', { waitUntil: 'domcontentloaded', timeout: 60000 });
+            await (0, resilientGoto_1.resilientGoto)(page, 'https://www.naukri.com/mnjuser/profile', { waitUntil: 'domcontentloaded', timeout: 60000, label: 'sessionSeeding:postUploadProfile' });
             await page.locator('#attachCV').setInputFiles(tmpMasterPath);
             await page.waitForTimeout(3000);
         }

@@ -55,24 +55,17 @@
       <!-- View 1: Students -->
       <div data-panel="students" class="view-panel" style="display:flex;flex-direction:column;gap:16px;">
         <section class="glass panel">
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;">
             <div>
               <h2 style="margin:0;">Enrolled Candidates &amp; Batch Progress</h2>
               <span class="muted" id="studentsCountLabel" style="font-size:12.5px;"></span>
             </div>
             <div class="actions">
-              <input id="candSearchInput" type="search" placeholder="Search name, email, role..." style="width:210px;" />
-              <select id="candFilterSelect" style="width:165px;">
-                <option value="ALL">All Statuses</option>
-                <option value="NK_ACTIVE">Naukri Connected</option>
-                <option value="IN_ACTIVE">Indeed Connected</option>
-                <option value="SETUP_NEEDED">Setup Needed</option>
-                <option value="LIVE">Running / Queued</option>
-              </select>
               <button type="button" class="btn btn-sm" id="instExtKeyBtn">Chrome Companion</button>
               <button type="button" class="btn btn-sm btn-accent" id="instInviteBtn">+ Invite Candidate Link</button>
             </div>
           </div>
+
           <div id="instExtBox" class="glass" style="display:none;padding:12px 14px;margin-bottom:14px;">
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
               <div>
@@ -99,63 +92,108 @@
               </div>
             </div>
           </div>
-          <div id="studentsCards" style="display:flex;flex-direction:column;gap:14px;">
-            <div class="muted">Loading candidates...</div>
-          </div>
-          <div id="candPaginationBar" style="display:none;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--glass-border);">
-            <span class="muted" id="candPageInfo" style="font-size:12.5px;"></span>
-            <div class="actions">
-              <button type="button" class="btn btn-sm" id="candPrevBtn">Prev</button>
-              <button type="button" class="btn btn-sm" id="candNextBtn">Next</button>
-            </div>
-          </div>
-        </section>
 
-        <section class="glass panel">
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px;">
-            <div>
-              <h2 style="margin:0;">Candidate Application Logs</h2>
-              <div class="muted" id="logMatchCount" style="margin-top:4px;font-size:12px;">0 matching logs</div>
+          <div class="actions" style="gap:8px;margin-bottom:12px;border-bottom:1px solid var(--glass-border);padding-bottom:10px;">
+            <button type="button" class="btn btn-sm btn-accent" id="candTabCandidates">Candidates (<span id="candTabCount">0</span>)</button>
+            <button type="button" class="btn btn-sm" id="candTabLogs">Application Logs (<span id="logTabCount">0</span>)</button>
+          </div>
+
+          <div id="candidatesTabPane">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
+              <div class="actions" id="candStatusPills" style="gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm btn-accent" data-cand-pill="ALL">All <span class="muted" data-cand-pill-count="ALL" style="margin-left:4px;color:inherit;opacity:.8;">0</span></button>
+                <button type="button" class="btn btn-sm" data-cand-pill="RUNNING">Running Now <span class="muted" data-cand-pill-count="RUNNING" style="margin-left:4px;">0</span></button>
+                <button type="button" class="btn btn-sm" data-cand-pill="CONNECTED">Connected <span class="muted" data-cand-pill-count="CONNECTED" style="margin-left:4px;">0</span></button>
+                <button type="button" class="btn btn-sm" data-cand-pill="FAILED">Setup Failed <span class="muted" data-cand-pill-count="FAILED" style="margin-left:4px;">0</span></button>
+                <button type="button" class="btn btn-sm" data-cand-pill="SETUP_NEEDED">Setup Needed <span class="muted" data-cand-pill-count="SETUP_NEEDED" style="margin-left:4px;">0</span></button>
+              </div>
+              <div class="actions" style="gap:8px;flex-wrap:wrap;align-items:center;">
+                <input id="candSearchInput" type="search" placeholder="Search name, email, role..." style="width:220px;" />
+                <select id="candSortSelect" style="width:150px;">
+                  <option value="RUNNING_FIRST" selected>Running First</option>
+                  <option value="LAST_ACTIVITY">Last Activity</option>
+                  <option value="MOST_APPLIED">Most Applied</option>
+                  <option value="NAME_ASC">Name A–Z</option>
+                </select>
+                <select id="candPageSize" style="width:96px;">
+                  <option value="10">10 / page</option>
+                  <option value="20" selected>20 / page</option>
+                  <option value="50">50 / page</option>
+                </select>
+                <div style="display:inline-flex;border:1px solid var(--glass-border);border-radius:10px;overflow:hidden;">
+                  <button type="button" class="btn btn-sm btn-accent" id="candViewCompact" style="border:none;border-radius:0;">Compact Table</button>
+                  <button type="button" class="btn btn-sm" id="candViewCards" style="border:none;border-radius:0;">Cards</button>
+                </div>
+              </div>
             </div>
-            <div class="actions" style="align-items:center;flex-wrap:wrap;">
-              <input id="logSearchInput" type="text" placeholder="Search role or company..." style="width:220px;" />
-              <select id="logStudentFilter" style="width:200px;"><option value="ALL">All Candidates</option></select>
-              <select id="logStatusFilter" style="width:160px;">
-                <option value="ALL">All Statuses</option>
-                <option value="APPLIED">Success (Applied)</option>
-                <option value="EXTERNAL_REDIRECT">External</option>
-                <option value="FAILED">Failed</option>
-              </select>
-              <select id="logPageSize" style="width:96px;">
-                <option value="10">10 / page</option>
-                <option value="15" selected>15 / page</option>
-                <option value="25">25 / page</option>
-                <option value="50">50 / page</option>
-              </select>
+            <select id="candFilterSelect" style="display:none;"><option value="ALL">All</option></select>
+
+            <div id="candBulkBar" style="display:none;position:sticky;top:8px;z-index:20;margin-bottom:10px;padding:10px 12px;border:1px solid var(--glass-border);border-radius:12px;background:var(--glass-bg-strong);box-shadow:0 8px 18px rgba(68,50,32,0.08);align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <strong id="candBulkCount" style="font-size:13px;">0 selected</strong>
+              <div class="actions" style="gap:8px;">
+                <button type="button" class="btn btn-sm btn-accent" id="candBulkRunNaukri">Run Naukri for Selected</button>
+                <button type="button" class="btn btn-sm" id="candBulkClear">Clear Selection</button>
+              </div>
+            </div>
+
+            <div id="studentsCards" style="display:flex;flex-direction:column;gap:14px;">
+              <div class="muted">Loading candidates...</div>
+            </div>
+            <div id="candPaginationBar" style="display:none;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--glass-border);">
+              <span class="muted" id="candPageInfo" style="font-size:12.5px;"></span>
+              <div class="actions" style="align-items:center;">
+                <button type="button" class="btn btn-sm" id="candPrevBtn">Prev</button>
+                <button type="button" class="btn btn-sm" id="candNextBtn">Next</button>
+              </div>
             </div>
           </div>
-          <div id="logQuickCounts" class="muted" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px;font-size:12px;"></div>
-          <div style="max-height:460px;overflow-y:auto;overflow-x:auto;width:100%;border:1px solid var(--glass-border);border-radius:12px;">
-            <table style="width:100%;border-collapse:separate;border-spacing:0;">
-              <thead>
-                <tr>
-                  <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Date &amp; Time</th>
-                  <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Candidate</th>
-                  <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Portal</th>
-                  <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Role &amp; Company</th>
-                  <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Fit</th>
-                  <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Status</th>
-                </tr>
-              </thead>
-              <tbody id="studentLogsBody"><tr><td colspan="6" class="muted">No application activity yet</td></tr></tbody>
-            </table>
-          </div>
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;">
-            <span class="muted" id="logPageInfo" style="font-size:12.5px;">Showing 0–0 of 0 logs</span>
-            <div class="actions" style="align-items:center;">
-              <button type="button" class="btn btn-sm" id="logPrevBtn">Prev</button>
-              <span class="muted" id="logPageIndicator" style="font-size:12.5px;min-width:88px;text-align:center;">Page 1 of 1</span>
-              <button type="button" class="btn btn-sm" id="logNextBtn">Next</button>
+
+          <div id="logsTabPane" style="display:none;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px;">
+              <div>
+                <h3 style="margin:0;font-size:16px;">Candidate Application Logs</h3>
+                <div class="muted" id="logMatchCount" style="margin-top:4px;font-size:12px;">0 matching logs</div>
+              </div>
+              <div class="actions" style="align-items:center;flex-wrap:wrap;">
+                <input id="logSearchInput" type="text" placeholder="Search role or company..." style="width:220px;" />
+                <select id="logStudentFilter" style="width:200px;"><option value="ALL">All Candidates</option></select>
+                <select id="logStatusFilter" style="width:160px;">
+                  <option value="ALL">All Statuses</option>
+                  <option value="APPLIED">Success (Applied)</option>
+                  <option value="EXTERNAL_REDIRECT">External</option>
+                  <option value="FAILED">Failed</option>
+                </select>
+                <select id="logPageSize" style="width:96px;">
+                  <option value="10">10 / page</option>
+                  <option value="15" selected>15 / page</option>
+                  <option value="25">25 / page</option>
+                  <option value="50">50 / page</option>
+                </select>
+              </div>
+            </div>
+            <div id="logQuickCounts" class="muted" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px;font-size:12px;"></div>
+            <div style="max-height:460px;overflow-y:auto;overflow-x:auto;width:100%;border:1px solid var(--glass-border);border-radius:12px;">
+              <table style="width:100%;border-collapse:separate;border-spacing:0;">
+                <thead>
+                  <tr>
+                    <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Date &amp; Time</th>
+                    <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Candidate</th>
+                    <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Portal</th>
+                    <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Role &amp; Company</th>
+                    <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Fit</th>
+                    <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="studentLogsBody"><tr><td colspan="6" class="muted">No application activity yet</td></tr></tbody>
+              </table>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;">
+              <span class="muted" id="logPageInfo" style="font-size:12.5px;">Showing 0–0 of 0 logs</span>
+              <div class="actions" style="align-items:center;">
+                <button type="button" class="btn btn-sm" id="logPrevBtn">Prev</button>
+                <span class="muted" id="logPageIndicator" style="font-size:12.5px;min-width:88px;text-align:center;">Page 1 of 1</span>
+                <button type="button" class="btn btn-sm" id="logNextBtn">Next</button>
+              </div>
             </div>
           </div>
         </section>
@@ -271,6 +309,55 @@
 
   <script src="/assets/app.js"></script>
 
+  <!-- Candidate Logs Drawer -->
+  <div id="candLogsDrawer" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.35);z-index:1250;align-items:stretch;justify-content:flex-end;padding:0;">
+    <div class="glass panel" style="width:min(980px,100vw);height:100vh;overflow:auto;padding:18px;border-radius:0;border-left:1px solid var(--glass-border);">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px;">
+        <div>
+          <h2 style="margin:0;">Candidate Logs</h2>
+          <div class="muted" id="candLogsMeta" style="margin-top:4px;font-size:12.5px;">-</div>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn btn-sm" id="candLogsRetryBtn">Retry</button>
+          <button type="button" class="btn btn-sm" id="candLogsCloseBtn">Close</button>
+        </div>
+      </div>
+      <div id="candLogsError" style="display:none;margin-bottom:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(220,38,38,0.25);background:rgba(254,242,242,0.9);color:#991b1b;font-size:12.5px;"></div>
+      <div class="actions" style="gap:8px;margin-bottom:12px;border-bottom:1px solid var(--glass-border);padding-bottom:10px;">
+        <button type="button" class="btn btn-sm btn-accent" id="candLogsTabApps">Application Logs</button>
+        <button type="button" class="btn btn-sm" id="candLogsTabRuns">Run History &amp; Errors</button>
+      </div>
+
+      <div id="candLogsAppsPane">
+        <div class="muted" id="candLogsAppsSummary" style="font-size:12px;margin-bottom:8px;">Loading...</div>
+        <div style="max-height:62vh;overflow:auto;border:1px solid var(--glass-border);border-radius:12px;">
+          <table style="width:100%;border-collapse:separate;border-spacing:0;">
+            <thead><tr>
+              <th style="position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;">Date &amp; Time</th>
+              <th style="position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;">Portal</th>
+              <th style="position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;">Role &amp; Company</th>
+              <th style="position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;">Fit</th>
+              <th style="position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;">Status</th>
+              <th style="position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;">Run Ref</th>
+            </tr></thead>
+            <tbody id="candLogsAppsBody"><tr><td colspan="6" class="muted">Loading...</td></tr></tbody>
+          </table>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap;">
+          <span class="muted" id="candLogsAppsPageInfo" style="font-size:12px;">-</span>
+          <div class="actions">
+            <button type="button" class="btn btn-sm" id="candLogsAppsPrev">Prev</button>
+            <button type="button" class="btn btn-sm" id="candLogsAppsNext">Next</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="candLogsRunsPane" style="display:none;">
+        <div class="muted" style="font-size:12px;margin-bottom:8px;">Every run ref with status, timestamps, scout stats, and step-by-step trace.</div>
+        <div id="candLogsRunsBody" style="display:flex;flex-direction:column;gap:10px;"></div>
+      </div>
+    </div>
+  </div>
   <!-- AI Keywords Modal -->
   <div id="aiKeywordsModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.35);z-index:1200;align-items:center;justify-content:center;padding:16px;">
     <div class="glass panel" style="width:min(860px,100%);max-height:90vh;overflow:auto;padding:18px 18px 16px 18px;position:relative;">
@@ -375,25 +462,6 @@
         '<option value="__NEW__">+ Create New Candidate</option>';
       if (prevStud) cvSel.value = prevStud;
       syncSelectedStudentCv();
-
-      function portalConnBadge(status) {
-        const st = status || 'NOT_CONNECTED';
-        if (st === 'ACTIVE') return { cls: 'badge-green', label: 'CONNECTED' };
-        if (st === 'OTP_REQUIRED' || st === 'VERIFICATION_REQUIRED') return { cls: 'badge-rose', label: 'OTP REQUIRED' };
-        if (st === 'SETUP_FAILED') return { cls: 'badge-rose', label: 'SETUP FAILED' };
-        return { cls: 'badge-amber', label: 'NOT CONNECTED' };
-      }
-
-      function autoApplyBadge(run, connStatus, paused) {
-        if (paused) return { cls: 'badge-amber', label: 'PAUSED' };
-        if (connStatus !== 'ACTIVE') return { cls: 'badge-amber', label: 'SETUP NEEDED' };
-        const st = run?.state || 'IDLE';
-        if (st === 'RUNNING') return { cls: 'badge-blue', label: 'RUNNING NOW' };
-        if (st === 'QUEUED') return { cls: 'badge-blue', label: 'QUEUED' };
-        if (st === 'FAILED') return { cls: 'badge-rose', label: 'RUN FAILED' };
-        if (st === 'COMPLETED') return { cls: 'badge-green', label: 'COMPLETED' };
-        return { cls: 'badge-green', label: 'READY (9AM CRON)' };
-      }
 
       let hasLiveJob = false;
       for (const s of window.__students) {
@@ -579,24 +647,7 @@
     }
 
     function filterLogsForStudent(studentId) {
-      // Activate overview panel first (logs live there).
-      const overviewNav = document.querySelector('#instNav [data-view="overview"]');
-      const overviewPanel = document.querySelector('.view-panel[data-panel="overview"]');
-      if (overviewPanel && overviewPanel.style.display === 'none') {
-        document.querySelectorAll('#instNav .nav-item').forEach((n) => n.classList.remove('active'));
-        if (overviewNav) overviewNav.classList.add('active');
-        document.querySelectorAll('.view-panel').forEach((p) => {
-          p.style.display = p.dataset.panel === 'overview' ? 'flex' : 'none';
-        });
-      }
-
-      document.getElementById('logStudentFilter').value = studentId;
-      renderStudentLogs();
-
-      const logsEl = document.getElementById('studentLogsBody')?.closest('section') || document.getElementById('studentLogsBody');
-      if (logsEl && typeof logsEl.scrollIntoView === 'function') {
-        logsEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
+      openCandidateLogsDrawer(studentId);
     }
 
     function portalConnBadge(status) {
@@ -604,7 +655,7 @@
       if (st === 'ACTIVE') return { cls: 'badge-green', label: 'CONNECTED' };
       if (st === 'OTP_REQUIRED' || st === 'VERIFICATION_REQUIRED') return { cls: 'badge-rose', label: 'OTP REQUIRED' };
       if (st === 'SETUP_FAILED') return { cls: 'badge-rose', label: 'SETUP FAILED' };
-      return { cls: 'badge-amber', label: 'NOT CONNECTED' };
+      return { cls: 'badge-amber', label: 'SETUP NEEDED' };
     }
 
     function autoApplyBadge(run, connStatus, paused) {
@@ -618,34 +669,138 @@
       return { cls: 'badge-green', label: 'READY (9AM CRON)' };
     }
 
+    window.__candViewMode = window.__candViewMode || null; // 'table' | 'cards'
+    window.__candSelected = window.__candSelected || new Set();
+    window.__candExpanded = window.__candExpanded || new Set();
+    window.__candActiveTab = window.__candActiveTab || 'candidates';
+
+    function isCandRunning(s) {
+      const r = s.portalRuns || {};
+      return ['RUNNING', 'QUEUED'].includes(r.naukri?.state) || ['RUNNING', 'QUEUED'].includes(r.indeed?.state);
+    }
+    function isCandConnected(s) { return s.naukri_status === 'ACTIVE' || s.indeed_status === 'ACTIVE'; }
+    function isCandSetupFailed(s) {
+      return ['SETUP_FAILED','OTP_REQUIRED','VERIFICATION_REQUIRED'].includes(s.naukri_status) || ['SETUP_FAILED','OTP_REQUIRED','VERIFICATION_REQUIRED'].includes(s.indeed_status);
+    }
+    function isCandSetupNeeded(s) { return s.naukri_status !== 'ACTIVE' || s.indeed_status !== 'ACTIVE'; }
+    function candidateLastActivityMs(s) {
+      const st = s.stats || {}; const r = s.portalRuns || {};
+      const iso = st.lastRunAt || r.naukri?.finishedAt || r.indeed?.finishedAt || r.naukri?.lastRunAt || r.indeed?.lastRunAt || s.created_at || null;
+      const t = iso ? new Date(iso).getTime() : 0;
+      return Number.isFinite(t) ? t : 0;
+    }
+    function getCandViewMode(totalCount) {
+      if (window.__candViewMode === 'table' || window.__candViewMode === 'cards') return window.__candViewMode;
+      return totalCount > 8 ? 'table' : 'cards';
+    }
+    function setCandViewMode(mode) { window.__candViewMode = mode; renderStudentCards(); }
+    function setCandFilter(value) {
+      const sel = document.getElementById('candFilterSelect'); if (sel) sel.value = value;
+      window.__candPage = 1; renderStudentCards();
+    }
+    function syncCandTabs() {
+      const tab = window.__candActiveTab || 'candidates';
+      const cPane = document.getElementById('candidatesTabPane');
+      const lPane = document.getElementById('logsTabPane');
+      const cBtn = document.getElementById('candTabCandidates');
+      const lBtn = document.getElementById('candTabLogs');
+      if (cPane) cPane.style.display = tab === 'candidates' ? '' : 'none';
+      if (lPane) lPane.style.display = tab === 'logs' ? '' : 'none';
+      if (cBtn) cBtn.className = `btn btn-sm ${tab === 'candidates' ? 'btn-accent' : ''}`;
+      if (lBtn) lBtn.className = `btn btn-sm ${tab === 'logs' ? 'btn-accent' : ''}`;
+    }
+    function setCandTab(tab) { window.__candActiveTab = tab; syncCandTabs(); if (tab === 'logs') renderStudentLogs(); }
+    function updateCandBulkBar() {
+      const n = (window.__candSelected || new Set()).size;
+      const bar = document.getElementById('candBulkBar');
+      const countEl = document.getElementById('candBulkCount');
+      if (countEl) countEl.textContent = `${n} selected`;
+      if (bar) bar.style.display = n > 0 ? 'flex' : 'none';
+    }
+    function toggleCandSelection(id, checked) {
+      if (!window.__candSelected) window.__candSelected = new Set();
+      if (checked) window.__candSelected.add(id); else window.__candSelected.delete(id);
+      updateCandBulkBar();
+      const allBoxes = Array.from(document.querySelectorAll('[data-cand-select]'));
+      const checkedBoxes = allBoxes.filter((b) => b.checked);
+      const head = document.getElementById('candSelectAll');
+      if (head) { head.checked = allBoxes.length > 0 && checkedBoxes.length === allBoxes.length; head.indeterminate = checkedBoxes.length > 0 && checkedBoxes.length < allBoxes.length; }
+    }
+    function clearCandSelection() {
+      window.__candSelected = new Set();
+      document.querySelectorAll('[data-cand-select], #candSelectAll').forEach((el) => { el.checked = false; if ('indeterminate' in el) el.indeterminate = false; });
+      updateCandBulkBar();
+    }
+    async function runNaukriForSelected() {
+      const ids = Array.from(window.__candSelected || []);
+      if (!ids.length) { AS.showToast('No candidates selected'); return; }
+      const students = window.__students || [];
+      const eligible = ids.map((id) => students.find((s) => s.id === id)).filter(Boolean).filter((s) => {
+        const run = s.portalRuns?.naukri || {};
+        return s.naukri_status === 'ACTIVE' && !['RUNNING','QUEUED'].includes(run.state) && !s.auto_apply_paused;
+      });
+      if (!eligible.length) { AS.showToast('No eligible connected Naukri candidates selected'); return; }
+      const btn = document.getElementById('candBulkRunNaukri');
+      if (btn) { btn.disabled = true; btn.textContent = `Queuing 0/${eligible.length}...`; }
+      let ok = 0; let fail = 0;
+      for (let i = 0; i < eligible.length; i++) {
+        const s = eligible[i];
+        if (btn) btn.textContent = `Queuing ${i + 1}/${eligible.length}...`;
+        try {
+          await AS.api(`/api/institute/students/${encodeURIComponent(s.id)}/auto-apply?module=naukri`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ module: 'naukri' }),
+          });
+          ok += 1;
+        } catch (_e) { fail += 1; }
+      }
+      if (btn) { btn.disabled = false; btn.textContent = 'Run Naukri for Selected'; }
+      AS.showToast(`Queued ${ok} Naukri run${ok === 1 ? '' : 's'}${fail ? `, ${fail} failed` : ''}.`);
+      clearCandSelection();
+      await load();
+    }
+
     function renderStudentCards() {
       const all = window.__students || [];
       const grantedMods = window.__instGrantedMods || new Set();
       const q = (document.getElementById('candSearchInput')?.value || '').trim().toLowerCase();
       const filt = document.getElementById('candFilterSelect')?.value || 'ALL';
+      const sort = document.getElementById('candSortSelect')?.value || 'RUNNING_FIRST';
+      const pageSize = Math.max(1, parseInt(document.getElementById('candPageSize')?.value || '20', 10) || 20);
+      window.__candPage = window.__candPage || 1;
+
+      const counts = { ALL: all.length, RUNNING: all.filter(isCandRunning).length, CONNECTED: all.filter(isCandConnected).length, FAILED: all.filter(isCandSetupFailed).length, SETUP_NEEDED: all.filter(isCandSetupNeeded).length };
+      document.querySelectorAll('[data-cand-pill-count]').forEach((el) => { const k = el.getAttribute('data-cand-pill-count'); if (k && counts[k] !== undefined) el.textContent = String(counts[k]); });
+      document.querySelectorAll('[data-cand-pill]').forEach((btn) => { const k = btn.getAttribute('data-cand-pill'); const active = k === filt; btn.className = `btn btn-sm ${active ? 'btn-accent' : ''}`; const c = btn.querySelector('[data-cand-pill-count]'); if (c) c.style.color = active ? 'inherit' : ''; });
+      const candTabCount = document.getElementById('candTabCount'); if (candTabCount) candTabCount.textContent = String(all.length);
+      const logTabCount = document.getElementById('logTabCount'); if (logTabCount) logTabCount.textContent = String((window.__applications || []).length);
 
       const filtered = all.filter((s) => {
         if (q) {
-          const hay = [
-            s.locked_full_name,
-            s.email,
-            s.current_location,
-            ...(s.target_roles || []),
-            ...(s.approved_keywords || []),
-          ].join(' ').toLowerCase();
+          const hay = [s.locked_full_name, s.email, s.current_location, ...(s.target_roles || []), ...(s.approved_keywords || [])].join(' ').toLowerCase();
           if (!hay.includes(q)) return false;
         }
-        if (filt === 'NK_ACTIVE') return s.naukri_status === 'ACTIVE';
-        if (filt === 'IN_ACTIVE') return s.indeed_status === 'ACTIVE';
-        if (filt === 'SETUP_NEEDED') return s.naukri_status !== 'ACTIVE' || s.indeed_status !== 'ACTIVE';
-        if (filt === 'LIVE') {
-          const r = s.portalRuns || {};
-          return ['RUNNING', 'QUEUED'].includes(r.naukri?.state) || ['RUNNING', 'QUEUED'].includes(r.indeed?.state);
-        }
+        if (filt === 'RUNNING') return isCandRunning(s);
+        if (filt === 'CONNECTED') return isCandConnected(s);
+        if (filt === 'FAILED') return isCandSetupFailed(s);
+        if (filt === 'SETUP_NEEDED') return isCandSetupNeeded(s);
         return true;
       });
 
-      const pageSize = 6;
+      filtered.sort((a, b) => {
+        const ra = isCandRunning(a) ? 1 : 0; const rb = isCandRunning(b) ? 1 : 0;
+        if (ra !== rb) return rb - ra; // RUNNING NOW always top
+        if (sort === 'MOST_APPLIED') {
+          const d = (b.stats?.applied || 0) - (a.stats?.applied || 0); if (d) return d;
+        } else if (sort === 'LAST_ACTIVITY') {
+          const d = candidateLastActivityMs(b) - candidateLastActivityMs(a); if (d) return d;
+        } else if (sort === 'NAME_ASC') {
+          const d = String(a.locked_full_name || '').localeCompare(String(b.locked_full_name || '')); if (d) return d;
+        } else {
+          const d = candidateLastActivityMs(b) - candidateLastActivityMs(a); if (d) return d;
+        }
+        return String(a.locked_full_name || '').localeCompare(String(b.locked_full_name || ''));
+      });
+
       const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
       const page = Math.min(Math.max(1, window.__candPage || 1), totalPages);
       window.__candPage = page;
@@ -653,147 +808,233 @@
       const pageItems = filtered.slice(startIdx, startIdx + pageSize);
 
       const countLabelEl = document.getElementById('studentsCountLabel');
-      if (countLabelEl) {
-        countLabelEl.textContent = filtered.length === all.length
-          ? `${all.length} ${all.length === 1 ? 'candidate' : 'candidates'}`
-          : `${filtered.length} of ${all.length} candidates`;
-      }
+      if (countLabelEl) countLabelEl.textContent = filtered.length === all.length ? `${all.length} ${all.length === 1 ? 'candidate' : 'candidates'}` : `${filtered.length} of ${all.length} candidates`;
 
-      const initialsFor = (name) => {
-        const parts = String(name || 'C').trim().split(/\s+/).filter(Boolean);
-        return ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase() || 'C';
+      const viewMode = getCandViewMode(all.length);
+      const compactBtn = document.getElementById('candViewCompact');
+      const cardsBtn = document.getElementById('candViewCards');
+      if (compactBtn) { compactBtn.className = `btn btn-sm ${viewMode === 'table' ? 'btn-accent' : ''}`; compactBtn.style.border='none'; compactBtn.style.borderRadius='0'; }
+      if (cardsBtn) { cardsBtn.className = `btn btn-sm ${viewMode === 'cards' ? 'btn-accent' : ''}`; cardsBtn.style.border='none'; cardsBtn.style.borderRadius='0'; }
+
+      const initialsFor = (name) => { const parts = String(name || 'C').trim().split(/\s+/).filter(Boolean); return ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase() || 'C'; };
+
+      const renderPortalLane = (s, mod, label, connStatus, run) => {
+        const conn = portalConnBadge(connStatus);
+        const rBadge = autoApplyBadge(run, connStatus, s.auto_apply_paused);
+        const isActive = connStatus === 'ACTIVE';
+        const busy = ['RUNNING', 'QUEUED'].includes(run.state);
+        const runBtnText = run.state === 'RUNNING' ? 'Running…' : run.state === 'QUEUED' ? 'Queued…' : `Run ${label}`;
+        const progressId = `runprog-${s.id}-${mod}`;
+        return `
+          <div style="background:rgba(255,255,255,0.58);border:1px solid var(--glass-border);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+              <strong style="font-size:13.5px;">${label}</strong>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;"><span class="badge ${conn.cls}">${AS.escapeHtml(conn.label)}</span><span class="badge ${rBadge.cls}">${AS.escapeHtml(rBadge.label)}</span></div>
+            </div>
+            <div class="muted" style="font-size:12px;display:flex;flex-wrap:wrap;gap:10px;">
+              ${run.scouted != null ? `<span>Scouted: <strong>${run.scouted}</strong></span>` : ''}
+              <span>Applied: <strong>${run.applied || 0}</strong></span><span>Ext: <strong>${run.external || 0}</strong></span><span>Failed: <strong>${run.failed || 0}</strong></span>
+              ${run.finishedAt ? `<span>Ran: ${AS.escapeHtml(new Date(run.finishedAt).toLocaleTimeString())}</span>` : ''}
+              ${run.jobId ? `<span title="${AS.escapeHtml(run.jobId)}" style="opacity:0.75;">Ref: ${AS.escapeHtml(String(run.jobId).slice(-8))}</span>` : ''}
+              ${run.failReason ? `<span style="color:var(--rose);">${AS.escapeHtml(run.failReason)}</span>` : ''}
+            </div>
+            <div id="${progressId}" data-run-progress="1" data-candidate-id="${AS.escapeHtml(s.id)}" data-module="${mod}" data-job-id="${AS.escapeHtml(run.jobId || '')}" data-busy="${busy ? '1' : '0'}" style="${busy ? '' : 'display:none;'}border:1px solid var(--glass-border);border-radius:10px;padding:10px 12px;background:rgba(255,255,255,0.45);">
+              <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12px;margin-bottom:6px;"><span class="run-step muted">Starting...</span><strong class="run-count">0 / 0</strong></div>
+              <div style="height:7px;background:rgba(15,23,42,0.08);border-radius:999px;overflow:hidden;"><div class="run-bar" style="height:100%;width:0%;background:var(--accent);transition:width .25s ease;"></div></div>
+              <details class="run-details" style="margin-top:8px;" ${busy ? 'open' : ''}><summary class="muted" style="cursor:pointer;font-size:12px;">Recent jobs (live)</summary><div class="run-jobs" style="margin-top:8px;display:flex;flex-direction:column;gap:6px;font-size:12px;"></div></details>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button type="button" class="btn btn-sm ${isActive ? '' : 'btn-accent'}" onclick="openSetup('${AS.escapeHtml(s.id)}','${mod}')">${isActive ? 'Re-Sync / OTP' : `Setup ${label}`}</button>
+              ${isActive ? `<button type="button" class="btn btn-sm btn-accent" ${busy ? 'disabled' : ''} onclick="runAutoApply('${AS.escapeHtml(s.id)}','${mod}')">${runBtnText}</button>` : ''}
+            </div>
+          </div>`;
       };
 
-      document.getElementById('studentsCards').innerHTML = pageItems.map((s) => {
-        const st = s.stats || { dispatched: 0, applied: 0, external: 0, failed: 0, lastRunAt: null };
-        const runs = s.portalRuns || {};
-        const nkRun = runs.naukri || { state: 'IDLE', applied: 0, external: 0, failed: 0 };
-        const inRun = runs.indeed || { state: 'IDLE', applied: 0, external: 0, failed: 0 };
-        const lastActivityIso = st.lastRunAt || nkRun.finishedAt || inRun.finishedAt || null;
-        const lastTime = lastActivityIso ? new Date(lastActivityIso).toLocaleString() : 'Not dispatched yet';
-        const sMods = new Set(s.granted_modules || []);
-        const hasNaukri = sMods.has('naukri') || grantedMods.has('naukri');
-        const hasIndeed = sMods.has('indeed') || grantedMods.has('indeed');
-
-        const renderPortalLane = (mod, label, connStatus, run) => {
-          const conn = portalConnBadge(connStatus);
-          const rBadge = autoApplyBadge(run, connStatus, s.auto_apply_paused);
-          const isActive = connStatus === 'ACTIVE';
-          const busy = ['RUNNING', 'QUEUED'].includes(run.state);
-          const runBtnText = run.state === 'RUNNING' ? 'Running…' : run.state === 'QUEUED' ? 'Queued…' : `Run ${label}`;
-          const progressId = `runprog-${s.id}-${mod}`;
-          return `
-            <div style="background:rgba(255,255,255,0.58);border:1px solid var(--glass-border);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
-              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
-                <strong style="font-size:13.5px;">${label}</strong>
-                <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                  <span class="badge ${conn.cls}">${AS.escapeHtml(conn.label)}</span>
-                  <span class="badge ${rBadge.cls}">${AS.escapeHtml(rBadge.label)}</span>
-                </div>
-              </div>
-              <div class="muted" style="font-size:12px;display:flex;flex-wrap:wrap;gap:10px;">
-                ${run.scouted != null ? `<span>Scouted: <strong>${run.scouted}</strong></span>` : ''}
-                <span>Applied: <strong>${run.applied || 0}</strong></span>
-                <span>Ext: <strong>${run.external || 0}</strong></span>
-                <span>Failed: <strong>${run.failed || 0}</strong></span>
-                ${run.finishedAt ? `<span>Ran: ${AS.escapeHtml(new Date(run.finishedAt).toLocaleTimeString())}</span>` : ''}
-                ${run.jobId ? `<span title="${AS.escapeHtml(run.jobId)}" style="opacity:0.75;">Ref: ${AS.escapeHtml(String(run.jobId).slice(-8))}</span>` : ''}
-                ${run.failReason ? `<span style="color:var(--rose);">${AS.escapeHtml(run.failReason)}</span>` : ''}
-              </div>
-              <div id="${progressId}" data-run-progress="1" data-candidate-id="${AS.escapeHtml(s.id)}" data-module="${mod}" data-job-id="${AS.escapeHtml(run.jobId || '')}" data-busy="${busy ? '1' : '0'}" style="${busy ? '' : 'display:none;'}border:1px solid var(--glass-border);border-radius:10px;padding:10px 12px;background:rgba(255,255,255,0.45);">
-                <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12px;margin-bottom:6px;">
-                  <span class="run-step muted">Starting...</span>
-                  <strong class="run-count">0 / 0</strong>
-                </div>
-                <div style="height:7px;background:rgba(15,23,42,0.08);border-radius:999px;overflow:hidden;">
-                  <div class="run-bar" style="height:100%;width:0%;background:var(--accent);transition:width .25s ease;"></div>
-                </div>
-                <details class="run-details" style="margin-top:8px;">
-                  <summary class="muted" style="cursor:pointer;font-size:12px;">Recent jobs (live)</summary>
-                  <div class="run-jobs" style="margin-top:8px;display:flex;flex-direction:column;gap:6px;font-size:12px;"></div>
-                </details>
-              </div>
-              <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                <button type="button" class="btn btn-sm ${isActive ? '' : 'btn-accent'}" onclick="openSetup('${AS.escapeHtml(s.id)}','${mod}')">${isActive ? 'Re-Sync / OTP' : `Setup ${label}`}</button>
-                ${isActive ? `<button type="button" class="btn btn-sm btn-accent" ${busy ? 'disabled' : ''} onclick="runAutoApply('${AS.escapeHtml(s.id)}','${mod}')">${runBtnText}</button>` : ''}
-              </div>
-            </div>
-          `;
-        };
-
-        const lanes = [];
-        if (hasNaukri) lanes.push(renderPortalLane('naukri', 'Naukri', s.naukri_status, nkRun));
-        if (hasIndeed) lanes.push(renderPortalLane('indeed', 'Indeed', s.indeed_status, inRun));
-
-        return `
-          <div style="background:var(--glass-bg-strong);border:1px solid var(--glass-border);border-radius:16px;padding:16px 18px;display:flex;flex-direction:column;gap:14px;">
-            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
-              <div style="display:flex;align-items:center;gap:12px;min-width:220px;">
-                <div style="width:40px;height:40px;border-radius:12px;background:rgba(194,65,12,0.12);color:var(--accent);font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                  ${AS.escapeHtml(initialsFor(s.locked_full_name))}
-                </div>
-                <div>
-                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                    <strong style="font-size:15px;">${AS.escapeHtml(s.locked_full_name)}</strong>
-                    <span class="badge ${s.status === 'ACTIVE' ? 'badge-green' : 'badge-amber'}">${AS.escapeHtml(s.status)}</span>
-                    ${s.master_cv_score != null ? `<span class="badge badge-blue">CV: ${s.master_cv_score} / 100</span>` : ''}
-                  </div>
-                  <div class="muted" style="font-size:12.5px;margin-top:2px;">${AS.escapeHtml(s.email || '-')}${s.current_location ? ` &middot; ${AS.escapeHtml(s.current_location)}` : ''}</div>
-                </div>
-              </div>
-              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-                <span class="badge badge-green" title="Success">Success: ${st.applied}</span>
-                <span class="badge badge-amber" title="External Redirect">Ext: ${st.external}</span>
-                <span class="badge badge-rose" title="Failed">Failed: ${st.failed}</span>
-                <button type="button" class="btn btn-sm" onclick="openAiKeywordsModal('${AS.escapeHtml(s.id)}')">✨ AI Keywords</button>
-                <button type="button" class="btn btn-sm" onclick="filterLogsForStudent('${AS.escapeHtml(s.id)}')">Logs</button>
-                ${s.master_cv_score != null ? `<a class="btn btn-sm" href="/api/cv/download/${AS.escapeHtml(s.id)}" style="text-decoration:none;">PDF</a>` : ''}
-              </div>
-            </div>
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
-              ${lanes.join('') || '<div class="muted">No portal modules assigned yet.</div>'}
-            </div>
-            <div class="muted" style="font-size:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;border-top:1px solid var(--glass-border);padding-top:8px;">
-              <span>Last Activity: ${AS.escapeHtml(lastTime)}</span>
-              <span style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-                ${(s.target_roles || []).length ? `<span>Target Roles: ${AS.escapeHtml((s.target_roles || []).join(', '))}</span>` : '<span>Target Roles: -</span>'}
-                <span class="badge badge-blue" id="kwcount-${AS.escapeHtml(s.id)}">Keywords: ${(s.approved_keywords || []).length}</span>
-              </span>
-            </div>
+      const renderPortalCompact = (s, mod, label, connStatus, run) => {
+        const conn = portalConnBadge(connStatus);
+        const isActive = connStatus === 'ACTIVE';
+        const busy = ['RUNNING', 'QUEUED'].includes(run.state);
+        const runBtnText = run.state === 'RUNNING' ? 'Running…' : run.state === 'QUEUED' ? 'Queued…' : 'Run';
+        const processed = Number(run.processed || 0); const total = Number(run.total || 0);
+        const pct = total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : (busy ? 15 : 0);
+        const statusLabel = busy ? (run.state === 'QUEUED' ? 'QUEUED' : 'RUNNING NOW') : conn.label;
+        const statusCls = busy ? 'badge-blue' : conn.cls;
+        return `<div style="display:flex;flex-direction:column;gap:4px;min-width:0;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="badge ${statusCls}" style="white-space:nowrap;">${AS.escapeHtml(statusLabel)}</span>
+            ${isActive
+              ? `<button type="button" class="btn btn-sm ${busy ? '' : 'btn-accent'}" style="padding:4px 8px;font-size:11px;" ${busy ? 'disabled' : ''} onclick="runAutoApply('${AS.escapeHtml(s.id)}','${mod}')">${runBtnText}</button>`
+              : `<button type="button" class="btn btn-sm btn-accent" style="padding:4px 8px;font-size:11px;" onclick="openSetup('${AS.escapeHtml(s.id)}','${mod}')">Setup ${label}</button>`}
+            ${isActive && !busy ? `<button type="button" class="btn btn-sm" style="padding:4px 8px;font-size:11px;" onclick="openSetup('${AS.escapeHtml(s.id)}','${mod}')">Re-Sync</button>` : ''}
           </div>
-        `;
-      }).join('') || '<div class="muted">No matching candidates found.</div>';
+          ${busy ? `<div style="display:flex;align-items:center;gap:6px;"><div style="height:5px;flex:1;min-width:64px;max-width:120px;background:rgba(15,23,42,0.08);border-radius:999px;overflow:hidden;"><div style="height:100%;width:${pct}%;background:var(--accent);"></div></div><span class="muted" style="font-size:10px;white-space:nowrap;">${processed}/${total || '?'}</span></div>` : ''}
+        </div>`;
+      };
+
+      const container = document.getElementById('studentsCards');
+      if (!pageItems.length) {
+        container.innerHTML = '<div class="muted">No matching candidates found.</div>';
+      } else if (viewMode === 'table') {
+        const rows = pageItems.map((s) => {
+          const st = s.stats || { dispatched: 0, applied: 0, external: 0, failed: 0, lastRunAt: null };
+          const runs = s.portalRuns || {};
+          const nkRun = runs.naukri || { state: 'IDLE', applied: 0, external: 0, failed: 0 };
+          const inRun = runs.indeed || { state: 'IDLE', applied: 0, external: 0, failed: 0 };
+          const lastActivityIso = st.lastRunAt || nkRun.finishedAt || inRun.finishedAt || null;
+          const lastTime = lastActivityIso ? new Date(lastActivityIso).toLocaleString() : 'Not dispatched yet';
+          const sMods = new Set(s.granted_modules || []);
+          const hasNaukri = sMods.has('naukri') || grantedMods.has('naukri');
+          const hasIndeed = sMods.has('indeed') || grantedMods.has('indeed');
+          const selected = (window.__candSelected || new Set()).has(s.id);
+          const expanded = (window.__candExpanded || new Set()).has(s.id);
+          const rolesText = (s.target_roles || []).join(', ');
+          const rolesShort = rolesText.length > 34 ? rolesText.slice(0, 32) + '…' : (rolesText || '-');
+          const detailLanes = [];
+          if (hasNaukri) detailLanes.push(renderPortalLane(s, 'naukri', 'Naukri', s.naukri_status, nkRun));
+          if (hasIndeed) detailLanes.push(renderPortalLane(s, 'indeed', 'Indeed', s.indeed_status, inRun));
+          return `
+            <tr style="border-top:1px solid var(--glass-border);">
+              <td style="padding:8px 10px;width:36px;vertical-align:middle;"><input type="checkbox" data-cand-select="${AS.escapeHtml(s.id)}" ${selected ? 'checked' : ''} /></td>
+              <td style="padding:8px 10px;min-width:220px;vertical-align:middle;">
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <div style="width:32px;height:32px;border-radius:10px;background:rgba(194,65,12,0.12);color:var(--accent);font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${AS.escapeHtml(initialsFor(s.locked_full_name))}</div>
+                  <div style="min-width:0;">
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><strong style="font-size:13px;white-space:nowrap;">${AS.escapeHtml(s.locked_full_name || '-')}</strong><span class="badge ${s.status === 'ACTIVE' ? 'badge-green' : 'badge-amber'}" style="font-size:10px;">${AS.escapeHtml(s.status || 'ACTIVE')}</span></div>
+                    <div class="muted" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px;">${AS.escapeHtml(s.email || '-')}${s.current_location ? ` · ${AS.escapeHtml(s.current_location)}` : ''}</div>
+                  </div>
+                </div>
+              </td>
+              <td style="padding:8px 10px;min-width:170px;vertical-align:middle;">${hasNaukri ? renderPortalCompact(s,'naukri','Naukri',s.naukri_status,nkRun) : '<span class="muted" style="font-size:11px;">Not assigned</span>'}</td>
+              <td style="padding:8px 10px;min-width:140px;vertical-align:middle;">${hasIndeed ? renderPortalCompact(s,'indeed','Indeed',s.indeed_status,inRun) : '<span class="muted" style="font-size:11px;">Not assigned</span>'}</td>
+              <td style="padding:8px 10px;white-space:nowrap;vertical-align:middle;"><div style="display:flex;gap:4px;flex-wrap:wrap;font-size:11px;"><span class="badge badge-green">S: ${st.applied || 0}</span><span class="badge badge-amber">E: ${st.external || 0}</span><span class="badge badge-rose">F: ${st.failed || 0}</span></div></td>
+              <td style="padding:8px 10px;min-width:230px;vertical-align:middle;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span class="muted" style="font-size:11px;max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${AS.escapeHtml(rolesText || '-')}">${AS.escapeHtml(rolesShort)}</span>
+                  <span class="badge badge-blue" id="kwcount-${AS.escapeHtml(s.id)}" style="font-size:10px;">Keywords: ${(s.approved_keywords || []).length}</span>
+                  <button type="button" class="btn btn-sm" style="padding:3px 7px;font-size:11px;" onclick="openAiKeywordsModal('${AS.escapeHtml(s.id)}')">✨ AI Keywords</button>
+                </div>
+              </td>
+              <td style="padding:8px 10px;white-space:nowrap;vertical-align:middle;">
+                <div style="display:flex;gap:6px;align-items:center;">
+                  <button type="button" class="btn btn-sm" style="padding:4px 8px;font-size:11px;" onclick="filterLogsForStudent('${AS.escapeHtml(s.id)}')">Logs</button>
+                  <button type="button" class="btn btn-sm" data-cand-expand="${AS.escapeHtml(s.id)}" style="padding:4px 8px;font-size:12px;" aria-label="Expand details" title="Expand details">${expanded ? '▴' : '▾'}</button>
+                </div>
+              </td>
+            </tr>
+            <tr style="display:${expanded ? 'table-row' : 'none'};background:rgba(255,255,255,0.35);">
+              <td colspan="7" style="padding:10px 12px 14px 12px;">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-bottom:10px;">${detailLanes.join('') || '<div class="muted">No portal modules assigned.</div>'}</div>
+                <div class="muted" style="font-size:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;border-top:1px solid var(--glass-border);padding-top:8px;"><span>Last Activity: ${AS.escapeHtml(lastTime)}</span><span>Target Roles: ${AS.escapeHtml(rolesText || '-')}</span></div>
+              </td>
+            </tr>`;
+        }).join('');
+
+        container.innerHTML = `
+          <div style="overflow-x:auto;width:100%;border:1px solid var(--glass-border);border-radius:12px;">
+            <table style="width:100%;border-collapse:separate;border-spacing:0;min-width:980px;">
+              <thead><tr>
+                <th style="padding:10px;width:36px;position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;"><input type="checkbox" id="candSelectAll" /></th>
+                <th style="padding:10px;text-align:left;font-size:12px;position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;">Candidate</th>
+                <th style="padding:10px;text-align:left;font-size:12px;position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;">Naukri</th>
+                <th style="padding:10px;text-align:left;font-size:12px;position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;">Indeed</th>
+                <th style="padding:10px;text-align:left;font-size:12px;position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;">Stats</th>
+                <th style="padding:10px;text-align:left;font-size:12px;position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;">Roles &amp; Keywords</th>
+                <th style="padding:10px;text-align:left;font-size:12px;position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;">Actions</th>
+              </tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>`;
+      } else {
+        container.innerHTML = pageItems.map((s) => {
+          const st = s.stats || { dispatched: 0, applied: 0, external: 0, failed: 0, lastRunAt: null };
+          const runs = s.portalRuns || {};
+          const nkRun = runs.naukri || { state: 'IDLE', applied: 0, external: 0, failed: 0 };
+          const inRun = runs.indeed || { state: 'IDLE', applied: 0, external: 0, failed: 0 };
+          const lastActivityIso = st.lastRunAt || nkRun.finishedAt || inRun.finishedAt || null;
+          const lastTime = lastActivityIso ? new Date(lastActivityIso).toLocaleString() : 'Not dispatched yet';
+          const sMods = new Set(s.granted_modules || []);
+          const hasNaukri = sMods.has('naukri') || grantedMods.has('naukri');
+          const hasIndeed = sMods.has('indeed') || grantedMods.has('indeed');
+          const selected = (window.__candSelected || new Set()).has(s.id);
+          const lanes = [];
+          if (hasNaukri) lanes.push(renderPortalLane(s, 'naukri', 'Naukri', s.naukri_status, nkRun));
+          if (hasIndeed) lanes.push(renderPortalLane(s, 'indeed', 'Indeed', s.indeed_status, inRun));
+          return `
+            <div style="background:var(--glass-bg-strong);border:1px solid var(--glass-border);border-radius:16px;padding:16px 18px;display:flex;flex-direction:column;gap:14px;">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+                <div style="display:flex;align-items:center;gap:12px;min-width:220px;">
+                  <input type="checkbox" data-cand-select="${AS.escapeHtml(s.id)}" ${selected ? 'checked' : ''} style="margin-top:2px;" />
+                  <div style="width:40px;height:40px;border-radius:12px;background:rgba(194,65,12,0.12);color:var(--accent);font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${AS.escapeHtml(initialsFor(s.locked_full_name))}</div>
+                  <div>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><strong style="font-size:15px;">${AS.escapeHtml(s.locked_full_name)}</strong><span class="badge ${s.status === 'ACTIVE' ? 'badge-green' : 'badge-amber'}">${AS.escapeHtml(s.status)}</span>${s.master_cv_score != null ? `<span class="badge badge-blue">CV: ${s.master_cv_score} / 100</span>` : ''}</div>
+                    <div class="muted" style="font-size:12.5px;margin-top:2px;">${AS.escapeHtml(s.email || '-')}${s.current_location ? ` &middot; ${AS.escapeHtml(s.current_location)}` : ''}</div>
+                  </div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                  <span class="badge badge-green" title="Success">Success: ${st.applied}</span>
+                  <span class="badge badge-amber" title="External Redirect">Ext: ${st.external}</span>
+                  <span class="badge badge-rose" title="Failed">Failed: ${st.failed}</span>
+                  <button type="button" class="btn btn-sm" onclick="openAiKeywordsModal('${AS.escapeHtml(s.id)}')">✨ AI Keywords</button>
+                  <button type="button" class="btn btn-sm" onclick="filterLogsForStudent('${AS.escapeHtml(s.id)}')">Logs</button>
+                  ${s.master_cv_score != null ? `<a class="btn btn-sm" href="/api/cv/download/${AS.escapeHtml(s.id)}" style="text-decoration:none;">PDF</a>` : ''}
+                </div>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">${lanes.join('') || '<div class="muted">No portal modules assigned yet.</div>'}</div>
+              <div class="muted" style="font-size:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;border-top:1px solid var(--glass-border);padding-top:8px;">
+                <span>Last Activity: ${AS.escapeHtml(lastTime)}</span>
+                <span style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">${(s.target_roles || []).length ? `<span>Target Roles: ${AS.escapeHtml((s.target_roles || []).join(', '))}</span>` : '<span>Target Roles: -</span>'}<span class="badge badge-blue" id="kwcount-${AS.escapeHtml(s.id)}">Keywords: ${(s.approved_keywords || []).length}</span></span>
+              </div>
+            </div>`;
+        }).join('');
+      }
+
+      container.querySelectorAll('[data-cand-select]').forEach((el) => { el.addEventListener('change', () => toggleCandSelection(el.getAttribute('data-cand-select'), el.checked)); });
+      const selectAll = container.querySelector('#candSelectAll');
+      if (selectAll) {
+        const boxes = Array.from(container.querySelectorAll('[data-cand-select]'));
+        const checkedCount = boxes.filter((b) => b.checked).length;
+        selectAll.checked = boxes.length > 0 && checkedCount === boxes.length;
+        selectAll.indeterminate = checkedCount > 0 && checkedCount < boxes.length;
+        selectAll.addEventListener('change', () => { boxes.forEach((b) => { b.checked = selectAll.checked; toggleCandSelection(b.getAttribute('data-cand-select'), selectAll.checked); }); updateCandBulkBar(); });
+      }
+      container.querySelectorAll('[data-cand-expand]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-cand-expand'); if (!id) return;
+          if (!window.__candExpanded) window.__candExpanded = new Set();
+          if (window.__candExpanded.has(id)) window.__candExpanded.delete(id); else window.__candExpanded.add(id);
+          renderStudentCards();
+        });
+      });
+
+      updateCandBulkBar();
+      syncCandTabs();
 
       const pagBar = document.getElementById('candPaginationBar');
       if (pagBar) {
-        if (filtered.length > pageSize) {
-          pagBar.style.display = 'flex';
-          document.getElementById('candPageInfo').textContent =
-            `Showing ${startIdx + 1}–${Math.min(startIdx + pageSize, filtered.length)} of ${filtered.length} (Page ${page} / ${totalPages})`;
-          document.getElementById('candPrevBtn').disabled = page <= 1;
-          document.getElementById('candNextBtn').disabled = page >= totalPages;
-        } else {
-          pagBar.style.display = 'none';
-        }
+        const show = filtered.length > 0;
+        pagBar.style.display = show ? 'flex' : 'none';
+        const from = filtered.length ? startIdx + 1 : 0;
+        const to = filtered.length ? Math.min(startIdx + pageItems.length, filtered.length) : 0;
+        document.getElementById('candPageInfo').textContent = `Showing ${from}–${to} of ${filtered.length} candidates`;
+        const prev = document.getElementById('candPrevBtn'); const next = document.getElementById('candNextBtn');
+        if (prev) prev.disabled = page <= 1;
+        if (next) next.disabled = page >= totalPages;
       }
     }
 
-    document.getElementById('candSearchInput').addEventListener('input', () => {
-      window.__candPage = 1;
-      renderStudentCards();
-    });
-    document.getElementById('candFilterSelect').addEventListener('change', () => {
-      window.__candPage = 1;
-      renderStudentCards();
-    });
-    document.getElementById('candPrevBtn').addEventListener('click', () => {
-      window.__candPage = Math.max(1, (window.__candPage || 1) - 1);
-      renderStudentCards();
-    });
-    document.getElementById('candNextBtn').addEventListener('click', () => {
-      window.__candPage = (window.__candPage || 1) + 1;
-      renderStudentCards();
-    });
+    document.getElementById('candSearchInput').addEventListener('input', () => { window.__candPage = 1; renderStudentCards(); });
+    document.getElementById('candFilterSelect').addEventListener('change', () => { window.__candPage = 1; renderStudentCards(); });
+    document.getElementById('candSortSelect').addEventListener('change', () => { window.__candPage = 1; renderStudentCards(); });
+    document.getElementById('candPageSize').addEventListener('change', () => { window.__candPage = 1; renderStudentCards(); });
+    document.querySelectorAll('[data-cand-pill]').forEach((btn) => { btn.addEventListener('click', () => setCandFilter(btn.getAttribute('data-cand-pill') || 'ALL')); });
+    document.getElementById('candPrevBtn').addEventListener('click', () => { window.__candPage = Math.max(1, (window.__candPage || 1) - 1); renderStudentCards(); });
+    document.getElementById('candNextBtn').addEventListener('click', () => { window.__candPage = (window.__candPage || 1) + 1; renderStudentCards(); });
+    document.getElementById('candViewCompact').addEventListener('click', () => setCandViewMode('table'));
+    document.getElementById('candViewCards').addEventListener('click', () => setCandViewMode('cards'));
+    document.getElementById('candBulkClear').addEventListener('click', clearCandSelection);
+    document.getElementById('candBulkRunNaukri').addEventListener('click', runNaukriForSelected);
+    document.getElementById('candTabCandidates').addEventListener('click', () => setCandTab('candidates'));
+    document.getElementById('candTabLogs').addEventListener('click', () => setCandTab('logs'));
 
     window.__logPage = window.__logPage || 1;
 
@@ -1347,6 +1588,152 @@
       document.getElementById('instExtBox').style.display = 'none';
     });
 
+
+    // --- Candidate Logs Drawer ---
+    window.__candLogs = { candidateId: null, tab: 'apps', appsPage: 1, appsPageSize: 25, appsTotal: 0 };
+
+    function setCandLogsError(msg) {
+      const el = document.getElementById('candLogsError');
+      if (!el) return;
+      if (!msg) { el.style.display = 'none'; el.textContent = ''; return; }
+      el.style.display = 'block';
+      el.textContent = msg;
+    }
+
+    function setCandLogsTab(tab) {
+      window.__candLogs.tab = tab;
+      const appsPane = document.getElementById('candLogsAppsPane');
+      const runsPane = document.getElementById('candLogsRunsPane');
+      const aBtn = document.getElementById('candLogsTabApps');
+      const rBtn = document.getElementById('candLogsTabRuns');
+      if (appsPane) appsPane.style.display = tab === 'apps' ? '' : 'none';
+      if (runsPane) runsPane.style.display = tab === 'runs' ? '' : 'none';
+      if (aBtn) aBtn.className = `btn btn-sm ${tab === 'apps' ? 'btn-accent' : ''}`;
+      if (rBtn) rBtn.className = `btn btn-sm ${tab === 'runs' ? 'btn-accent' : ''}`;
+    }
+
+    async function loadCandidateAppliedLogs() {
+      const candidateId = window.__candLogs.candidateId;
+      if (!candidateId) return;
+      const body = document.getElementById('candLogsAppsBody');
+      const summary = document.getElementById('candLogsAppsSummary');
+      const pageInfo = document.getElementById('candLogsAppsPageInfo');
+      try {
+        setCandLogsError('');
+        if (summary) summary.textContent = 'Loading application logs...';
+        const page = window.__candLogs.appsPage || 1;
+        const pageSize = window.__candLogs.appsPageSize || 25;
+        const res = await AS.api(`/api/institute/candidates/${encodeURIComponent(candidateId)}/applied-jobs?page=${page}&pageSize=${pageSize}`);
+        const items = res.items || [];
+        const total = Number(res.total || 0);
+        const totalPages = Math.max(1, Number(res.totalPages || 1));
+        window.__candLogs.appsTotal = total;
+        if (summary) summary.textContent = `${total} application log${total === 1 ? '' : 's'} (newest first)`;
+        if (!items.length) {
+          body.innerHTML = '<tr><td colspan="6" class="muted">No application logs for this candidate yet.</td></tr>';
+        } else {
+          body.innerHTML = items.map((a) => `
+            <tr>
+              <td class="muted" style="white-space:nowrap;">${a.applied_at ? new Date(a.applied_at).toLocaleString() : '-'}</td>
+              <td><span class="badge badge-blue">${AS.escapeHtml(a.module || '-')}</span></td>
+              <td>
+                <a href="${AS.escapeHtml(a.url || '#')}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:none;font-weight:600;">${AS.escapeHtml(a.title || '-')}</a>
+                <div class="muted">${AS.escapeHtml(a.company || '-')}${a.location ? ` · ${AS.escapeHtml(a.location)}` : ''}</div>
+              </td>
+              <td>${a.fit_score != null ? `${a.fit_score}%` : '-'}</td>
+              <td><span class="badge ${a.status === 'APPLIED' ? 'badge-green' : a.status === 'FAILED' ? 'badge-rose' : 'badge-amber'}">${AS.escapeHtml(a.status || '-')}</span></td>
+              <td class="muted" style="font-size:11px;">${AS.escapeHtml(String(a.run_ref || '-')).slice(-12)}</td>
+            </tr>`).join('');
+        }
+        const from = total ? ((page - 1) * pageSize + 1) : 0;
+        const to = total ? Math.min(page * pageSize, total) : 0;
+        if (pageInfo) pageInfo.textContent = `Showing ${from}–${to} of ${total} (Page ${page} / ${totalPages})`;
+        document.getElementById('candLogsAppsPrev').disabled = page <= 1;
+        document.getElementById('candLogsAppsNext').disabled = page >= totalPages;
+      } catch (err) {
+        if (body) body.innerHTML = '<tr><td colspan="6" class="muted">Failed to load application logs.</td></tr>';
+        if (summary) summary.textContent = 'Could not load application logs.';
+        setCandLogsError(`Application logs failed to load: ${err.message || err}. Use Retry.`);
+      }
+    }
+
+    function renderRunSteps(steps) {
+      const items = Array.isArray(steps) ? steps.slice(-120) : [];
+      if (!items.length) return '<div class="muted" style="font-size:12px;">No step trace recorded for this run.</div>';
+      return items.map((s) => {
+        const at = s.at ? new Date(s.at).toLocaleTimeString() : '';
+        const detail = s.detail ? ` <span class="muted" style="font-size:11px;">${AS.escapeHtml(JSON.stringify(s.detail)).slice(0,220)}</span>` : '';
+        return `<div style="font-size:12px;padding:4px 0;border-top:1px dashed rgba(0,0,0,0.06);"><span class="muted">${AS.escapeHtml(at)}</span> <strong>${AS.escapeHtml(s.step || s.status || '-')}</strong>${detail}</div>`;
+      }).join('');
+    }
+
+    async function loadCandidateRunLogs() {
+      const candidateId = window.__candLogs.candidateId;
+      if (!candidateId) return;
+      const box = document.getElementById('candLogsRunsBody');
+      try {
+        setCandLogsError('');
+        box.innerHTML = '<div class="muted">Loading run history...</div>';
+        const res = await AS.api(`/api/institute/candidates/${encodeURIComponent(candidateId)}/run-logs?limit=30`);
+        const items = res.items || [];
+        if (!items.length) {
+          box.innerHTML = '<div class="muted">No run history recorded yet for this candidate.</div>';
+          return;
+        }
+        box.innerHTML = items.map((r) => {
+          const status = String(r.status || 'UNKNOWN').toUpperCase();
+          const badge = status === 'COMPLETED' ? 'badge-green' : status === 'FAILED' ? 'badge-rose' : status === 'RUNNING' ? 'badge-blue' : 'badge-amber';
+          const scout = r.scout_stats && typeof r.scout_stats === 'object' ? JSON.stringify(r.scout_stats) : '{}';
+          const err = r.error_message ? `<div style="margin-top:6px;color:#b91c1c;font-size:12px;white-space:pre-wrap;">${AS.escapeHtml(String(r.error_message))}</div>` : '';
+          const stack = r.error_stack ? `<details style="margin-top:6px;"><summary class="muted" style="cursor:pointer;font-size:12px;">Error stack</summary><pre style="white-space:pre-wrap;font-size:11px;margin-top:6px;">${AS.escapeHtml(String(r.error_stack))}</pre></details>` : '';
+          return `
+            <div style="border:1px solid var(--glass-border);border-radius:12px;padding:12px;background:rgba(255,255,255,0.5);">
+              <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start;">
+                <div>
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <strong>Ref: ${AS.escapeHtml(String(r.run_ref || '-'))}</strong>
+                    <span class="badge ${badge}">${AS.escapeHtml(status)}</span>
+                    <span class="badge badge-blue">${AS.escapeHtml(String(r.module || '-'))}</span>
+                  </div>
+                  <div class="muted" style="font-size:12px;margin-top:4px;">Started: ${r.started_at ? AS.escapeHtml(new Date(r.started_at).toLocaleString()) : '-'} · Finished: ${r.finished_at ? AS.escapeHtml(new Date(r.finished_at).toLocaleString()) : '-'}</div>
+                  <div class="muted" style="font-size:12px;margin-top:4px;">Last step: ${AS.escapeHtml(String(r.current_step || '-'))}</div>
+                </div>
+                <div class="muted" style="font-size:11px;max-width:340px;">Scout stats: ${AS.escapeHtml(scout)}</div>
+              </div>
+              ${err}${stack}
+              <details style="margin-top:8px;">
+                <summary class="muted" style="cursor:pointer;font-size:12px;">Step-by-step trace</summary>
+                <div style="margin-top:6px;">${renderRunSteps(r.steps || [])}</div>
+              </details>
+            </div>`;
+        }).join('');
+      } catch (err) {
+        box.innerHTML = '<div class="muted">Failed to load run history.</div>';
+        setCandLogsError(`Run history failed to load: ${err.message || err}. Use Retry.`);
+      }
+    }
+
+    async function openCandidateLogsDrawer(candidateId) {
+      const c = (window.__students || []).find((s) => String(s.id) === String(candidateId));
+      window.__candLogs.candidateId = candidateId;
+      window.__candLogs.appsPage = 1;
+      setCandLogsTab('apps');
+      document.getElementById('candLogsMeta').textContent = c ? `${c.locked_full_name || 'Candidate'}${c.email ? ` · ${c.email}` : ''}` : candidateId;
+      document.getElementById('candLogsDrawer').style.display = 'flex';
+      await Promise.all([loadCandidateAppliedLogs(), loadCandidateRunLogs()]);
+    }
+
+    function closeCandidateLogsDrawer() {
+      document.getElementById('candLogsDrawer').style.display = 'none';
+    }
+
+    document.getElementById('candLogsCloseBtn').addEventListener('click', closeCandidateLogsDrawer);
+    document.getElementById('candLogsDrawer').addEventListener('click', (e) => { if (e.target && e.target.id === 'candLogsDrawer') closeCandidateLogsDrawer(); });
+    document.getElementById('candLogsTabApps').addEventListener('click', () => setCandLogsTab('apps'));
+    document.getElementById('candLogsTabRuns').addEventListener('click', () => { setCandLogsTab('runs'); loadCandidateRunLogs(); });
+    document.getElementById('candLogsRetryBtn').addEventListener('click', async () => { await Promise.all([loadCandidateAppliedLogs(), loadCandidateRunLogs()]); });
+    document.getElementById('candLogsAppsPrev').addEventListener('click', async () => { window.__candLogs.appsPage = Math.max(1, (window.__candLogs.appsPage || 1) - 1); await loadCandidateAppliedLogs(); });
+    document.getElementById('candLogsAppsNext').addEventListener('click', async () => { window.__candLogs.appsPage = (window.__candLogs.appsPage || 1) + 1; await loadCandidateAppliedLogs(); });
     // --- AI Keywords modal ---
     window.__aiKwCandidateId = null;
     window.__aiKwDraft = [];

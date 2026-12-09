@@ -10,6 +10,7 @@ exports.buildCandidateCvLogBlock = buildCandidateCvLogBlock;
 exports.syncNaukriProfileToCandidate = syncNaukriProfileToCandidate;
 const fs_1 = __importDefault(require("fs"));
 const path_1 = __importDefault(require("path"));
+const resilientGoto_1 = require("./resilientGoto");
 function normalizeWs(s) {
     return String(s || '').replace(/\s+/g, ' ').trim();
 }
@@ -578,7 +579,7 @@ async function safeGotoProfile(page) {
             await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => { });
         }
         else {
-            await page.goto('https://www.naukri.com/mnjuser/profile', { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => { });
+            await (0, resilientGoto_1.resilientGoto)(page, 'https://www.naukri.com/mnjuser/profile', { waitUntil: 'domcontentloaded', timeout: 60000, label: 'naukriProfile:safeGotoProfile' }).catch(() => { });
         }
         // Ensure v2/users/self?expand_level=4 is captured before scraping (if it fires).
         const usersSelfResp = await usersSelfWait;

@@ -53,7 +53,7 @@ services:
     command: ["node", "services/worker-naukri/dist/index.js"]
     init: true
     ipc: host
-    shm_size: '1gb'
+    shm_size: '2gb'
     restart: unless-stopped
     env_file: .env
     environment:

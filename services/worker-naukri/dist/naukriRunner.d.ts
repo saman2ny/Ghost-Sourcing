@@ -7,35 +7,26 @@ type RunProgressJob = {
     updateProgress: (data: any) => Promise<any>;
 };
 export declare function runNaukriCandidateLane(env: AppEnv, supabase: SupabaseClient, context: BrowserContext, candidate: CandidateRow, runJob?: RunProgressJob): Promise<{
-    halted: string | undefined;
-    runRef: string | null;
-    processed: number;
-    total: number;
-    scouted?: undefined;
-    applied?: undefined;
-    externalLogged?: undefined;
-    targetApplies?: undefined;
-    stoppedByDeadline?: undefined;
-} | {
-    halted: string;
-    runRef: string | null;
-    processed: number;
-    total: number;
-    scouted: number;
-    applied?: undefined;
-    externalLogged?: undefined;
-    targetApplies?: undefined;
-    stoppedByDeadline?: undefined;
-} | {
     scouted: number;
     applied: number;
     externalLogged: number;
     processed: number;
     total: number;
-    runRef: string | null;
+    runRef: string;
     targetApplies: number;
     stoppedByDeadline: boolean;
-    halted?: undefined;
+} | {
+    halted: string | undefined;
+    runRef: string;
+    processed: number;
+    total: number;
+    scouted?: undefined;
+} | {
+    halted: string;
+    runRef: string;
+    processed: number;
+    total: number;
+    scouted: number;
 }>;
 export declare function decryptCandidateState(supabase: SupabaseClient, candidate: CandidateRow, secret: string): Promise<string | null>;
 export {};

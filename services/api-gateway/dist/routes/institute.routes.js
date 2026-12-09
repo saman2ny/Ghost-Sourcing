@@ -387,6 +387,17 @@ function createInstituteRoutes(env, supabase, queues, redis) {
             });
         }
         const targetQueue = mod === 'naukri' ? queues.naukri : queues.indeed;
+        const runRef = `manual_${candidate.id}_${mod}_${Date.now()}`;
+        await upsertRunLog(candidate.id, mod, runRef, {
+            status: 'QUEUED',
+            started_at: new Date().toISOString(),
+            current_step: 'Queued by institute dashboard.',
+            error_message: null,
+            error_stack: null,
+            scout_stats: {},
+            steps: [{ at: new Date().toISOString(), status: 'QUEUED', step: 'Queued by institute dashboard.' }],
+            meta: { source: 'institute_dashboard', candidateName: candidate.locked_full_name },
+        });
         const job = await targetQueue.add('apply-run', {
             candidateId: candidate.id,
             candidateName: candidate.locked_full_name,
@@ -394,12 +405,13 @@ function createInstituteRoutes(env, supabase, queues, redis) {
             instituteId,
             instituteName: inst.name,
             module: mod,
+            runRef,
         }, {
-            jobId: `manual_${candidate.id}_${mod}_${Date.now()}`,
+            jobId: runRef,
             removeOnComplete: { count: 200 },
             removeOnFail: { count: 200 },
         });
-        return res.json({ ok: true, jobId: job.id, module: mod, state: 'QUEUED' });
+        return res.json({ ok: true, jobId: job.id, runRef, module: mod, state: 'QUEUED' });
     });
     router.post('/students/:id/seed-session', async (req, res) => {
         const instituteId = req.user?.institute_id;
@@ -504,6 +516,56 @@ function createInstituteRoutes(env, supabase, queues, redis) {
             failReason: job.failedReason || null,
         };
     }
+    async function upsertRunLog(candidateId, module, runRef, patch) {
+        const row = {
+            candidate_id: candidateId,
+            module,
+            run_ref: runRef,
+            ...patch,
+        };
+        const { error } = await supabase
+            .from('candidate_run_logs')
+            .upsert(row, { onConflict: 'candidate_id,module,run_ref' });
+        if (error) {
+            // Table may not exist yet in older envs; don't break run endpoints.
+            console.warn('[run-logs] upsert failed:', error.message);
+        }
+    }
+    async function persistRunSnapshot(candidateId, module, runRef) {
+        const snap = await loadRunSnapshot(runRef, candidateId, module);
+        if (snap.status === 'FORBIDDEN')
+            return snap;
+        const patch = {
+            status: snap.status,
+            current_step: snap.currentStep,
+            error_message: snap.failReason || null,
+            updated_at: new Date().toISOString(),
+        };
+        if (snap.status === 'COMPLETED' || snap.status === 'FAILED')
+            patch.finished_at = snap.finishedAt || new Date().toISOString();
+        // Merge step snapshot into steps/meta via lightweight fetch+update pattern.
+        const { data: existing } = await supabase
+            .from('candidate_run_logs')
+            .select('steps,started_at')
+            .eq('candidate_id', candidateId)
+            .eq('module', module)
+            .eq('run_ref', runRef)
+            .maybeSingle();
+        const steps = Array.isArray(existing?.steps) ? existing.steps : [];
+        const last = steps[steps.length - 1];
+        const stepEntry = { at: new Date().toISOString(), status: snap.status, step: snap.currentStep, processed: snap.processed, total: snap.total };
+        if (!last || last.status !== snap.status || last.step !== snap.currentStep || last.processed !== snap.processed || last.total !== snap.total) {
+            steps.push(stepEntry);
+            if (steps.length > 200)
+                steps.splice(0, steps.length - 200);
+        }
+        patch.steps = steps;
+        if (!existing?.started_at)
+            patch.started_at = new Date().toISOString();
+        patch.meta = { lastSnapshot: snap };
+        await upsertRunLog(candidateId, module, runRef, patch);
+        return snap;
+    }
     async function assertCandidateOwned(instituteId, candidateId) {
         const { data } = await supabase.from('candidates').select('id').eq('id', candidateId).eq('institute_id', instituteId).single();
         return Boolean(data?.id);
@@ -521,7 +583,7 @@ function createInstituteRoutes(env, supabase, queues, redis) {
             return res.status(400).json({ error: 'Invalid module' });
         if (!(await assertCandidateOwned(instituteId, candidateId)))
             return res.status(404).json({ error: 'Candidate not found' });
-        const snap = await loadRunSnapshot(ref, candidateId, module);
+        const snap = await persistRunSnapshot(candidateId, module, ref);
         if (snap.status === 'FORBIDDEN')
             return res.status(403).json({ error: 'Forbidden' });
         return res.json(snap);
@@ -548,7 +610,7 @@ function createInstituteRoutes(env, supabase, queues, redis) {
         const send = async () => {
             if (closed)
                 return;
-            const snap = await loadRunSnapshot(ref, candidateId, module);
+            const snap = await persistRunSnapshot(candidateId, module, ref);
             if (snap.status === 'FORBIDDEN') {
                 res.write(`event: error\ndata: ${JSON.stringify({ error: 'Forbidden' })}\n\n`);
                 res.end();
@@ -877,6 +939,88 @@ function createInstituteRoutes(env, supabase, queues, redis) {
             target_roles: updated?.target_roles || [],
             approved_keywords: updated?.approved_keywords || [],
         });
+    });
+    router.get('/candidates/:id/applied-jobs', async (req, res) => {
+        const instituteId = req.user?.institute_id;
+        if (!instituteId)
+            return res.status(400).json({ error: 'No institute linked to user' });
+        const candidateId = String(req.params.id || '');
+        if (!(await assertCandidateOwned(instituteId, candidateId)))
+            return res.status(404).json({ error: 'Candidate not found' });
+        const page = Math.max(1, Number(req.query.page || 1) || 1);
+        const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize || 25) || 25));
+        const from = (page - 1) * pageSize;
+        const to = from + pageSize - 1;
+        const { data, error, count } = await supabase
+            .from('applied_jobs')
+            .select('id,candidate_id,module,title,company,url,status,fit_score,applied_at,run_ref,location', { count: 'exact' })
+            .eq('candidate_id', candidateId)
+            .order('applied_at', { ascending: false })
+            .range(from, to);
+        if (error)
+            return res.status(500).json({ error: error.message });
+        return res.json({
+            items: data || [],
+            page,
+            pageSize,
+            total: count || 0,
+            totalPages: Math.max(1, Math.ceil((count || 0) / pageSize)),
+        });
+    });
+    router.get('/candidates/:id/run-logs', async (req, res) => {
+        const instituteId = req.user?.institute_id;
+        if (!instituteId)
+            return res.status(400).json({ error: 'No institute linked to user' });
+        const candidateId = String(req.params.id || '');
+        if (!(await assertCandidateOwned(instituteId, candidateId)))
+            return res.status(404).json({ error: 'Candidate not found' });
+        const limit = Math.min(100, Math.max(1, Number(req.query.limit || 30) || 30));
+        const { data, error } = await supabase
+            .from('candidate_run_logs')
+            .select('id,candidate_id,module,run_ref,status,started_at,finished_at,current_step,error_message,error_stack,scout_stats,steps,meta,created_at,updated_at')
+            .eq('candidate_id', candidateId)
+            .order('created_at', { ascending: false })
+            .limit(limit);
+        // Backward-compatible fallback: synthesize run history from applied_jobs + queue snapshots when table is missing.
+        if (error) {
+            const msg = error.message || '';
+            const missing = /relation .*candidate_run_logs.* does not exist|Could not find the table/i.test(msg);
+            if (!missing)
+                return res.status(500).json({ error: msg });
+            const { data: jobs } = await supabase
+                .from('applied_jobs')
+                .select('run_ref,module,status,applied_at,fit_score,title,company')
+                .eq('candidate_id', candidateId)
+                .order('applied_at', { ascending: false })
+                .limit(500);
+            const byRef = new Map();
+            for (const j of (jobs || [])) {
+                const ref = String(j.run_ref || '').trim();
+                if (!ref)
+                    continue;
+                const key = `${j.module}:${ref}`;
+                const cur = byRef.get(key) || { candidate_id: candidateId, module: j.module, run_ref: ref, status: 'UNKNOWN', started_at: j.applied_at, finished_at: j.applied_at, current_step: null, error_message: null, error_stack: null, scout_stats: {}, steps: [], meta: { synthesized: true, counts: { APPLIED: 0, EXTERNAL_REDIRECT: 0, FAILED: 0 } } };
+                cur.meta.counts[j.status] = (cur.meta.counts[j.status] || 0) + 1;
+                if (!cur.started_at || new Date(j.applied_at) < new Date(cur.started_at))
+                    cur.started_at = j.applied_at;
+                if (!cur.finished_at || new Date(j.applied_at) > new Date(cur.finished_at))
+                    cur.finished_at = j.applied_at;
+                byRef.set(key, cur);
+            }
+            return res.json({ items: Array.from(byRef.values()).slice(0, limit), synthesized: true });
+        }
+        // Best-effort enrich running rows with live snapshot
+        const items = await Promise.all((data || []).map(async (row) => {
+            if (row.status === 'RUNNING' || row.status === 'QUEUED') {
+                try {
+                    const snap = await persistRunSnapshot(candidateId, row.module, row.run_ref);
+                    return { ...row, status: snap.status || row.status, current_step: snap.currentStep || row.current_step, error_message: snap.failReason || row.error_message };
+                }
+                catch { }
+            }
+            return row;
+        }));
+        return res.json({ items });
     });
     return router;
 }

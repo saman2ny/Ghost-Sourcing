@@ -3,6 +3,7 @@ import path from 'path';
 import { Page } from 'playwright';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { CandidateRow } from '@autoshortlist/shared-core';
+import { resilientGoto } from './resilientGoto';
 
 export type NaukriCvSource = 'db_base_cv_html' | 'naukri_downloaded_pdf' | 'naukri_profile_dom' | 'missing';
 
@@ -542,7 +543,7 @@ async function safeGotoProfile(page: Page): Promise<{ redirectedToLogin: boolean
     if (alreadyOnProfile) {
       await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => {});
     } else {
-      await page.goto('https://www.naukri.com/mnjuser/profile', { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => {});
+      await resilientGoto(page, 'https://www.naukri.com/mnjuser/profile', { waitUntil: 'domcontentloaded', timeout: 60000, label: 'naukriProfile:safeGotoProfile' }).catch(() => {});
     }
 
     // Ensure v2/users/self?expand_level=4 is captured before scraping (if it fires).

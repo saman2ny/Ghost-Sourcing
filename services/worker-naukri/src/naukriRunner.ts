@@ -9,6 +9,8 @@ import {
 } from '@autoshortlist/shared-core';
 import { ensureNaukriSession } from './sessionSeeding';
 import { buildCandidateCvLogBlock, fetchNaukriProfileAndCv, isInvalidOrNavbarCv, syncNaukriProfileToCandidate } from './naukriProfile';
+import { resilientGoto } from './resilientGoto';
+import { resetLaneBrowser } from './lanePool';
 
 interface ScoutedJob {
   externalJobId: string;
@@ -28,6 +30,68 @@ type RunProgressJob = {
   data?: Record<string, unknown>;
   updateProgress: (data: any) => Promise<any>;
 };
+
+type RunLogStep = { at: string; step: string; status?: string; detail?: Record<string, unknown> };
+
+function nowIso() { return new Date().toISOString(); }
+
+function makeRunLogger(supabase: SupabaseClient, candidateId: string, module: 'naukri' | 'indeed', runRef: string) {
+  const steps: RunLogStep[] = [];
+  let scoutStats: Record<string, unknown> = {};
+  let status = 'RUNNING';
+  let currentStep = 'Starting...';
+  let errorMessage: string | null = null;
+  let errorStack: string | null = null;
+  const startedAt = nowIso();
+
+  const persist = async (patch: Record<string, unknown> = {}) => {
+    const row: Record<string, unknown> = {
+      candidate_id: candidateId,
+      module,
+      run_ref: runRef,
+      status,
+      started_at: startedAt,
+      current_step: currentStep,
+      error_message: errorMessage,
+      error_stack: errorStack,
+      scout_stats: scoutStats,
+      steps: steps.slice(-200),
+      updated_at: nowIso(),
+      ...patch,
+    };
+    const { error } = await supabase.from('candidate_run_logs').upsert(row, { onConflict: 'candidate_id,module,run_ref' });
+    if (error) console.warn('[run-logs] persist failed:', error.message);
+  };
+
+  return {
+    steps,
+    async log(step: string, detail: Record<string, unknown> = {}, nextStatus?: string) {
+      currentStep = step;
+      if (nextStatus) status = nextStatus;
+      steps.push({ at: nowIso(), step, status, detail });
+      console.log(`[run-log] ref=${runRef} ${step}`, JSON.stringify(detail));
+      await persist().catch(() => {});
+    },
+    async setScoutStats(stats: Record<string, unknown>) {
+      scoutStats = { ...scoutStats, ...stats };
+      await persist().catch(() => {});
+    },
+    async fail(err: unknown, step = 'failed') {
+      status = 'FAILED';
+      currentStep = step;
+      errorMessage = err instanceof Error ? err.message : String(err);
+      errorStack = err instanceof Error ? (err.stack || null) : null;
+      steps.push({ at: nowIso(), step, status: 'FAILED', detail: { error: errorMessage } });
+      await persist({ finished_at: nowIso() }).catch(() => {});
+    },
+    async complete(detail: Record<string, unknown> = {}) {
+      status = 'COMPLETED';
+      currentStep = 'Completed.';
+      steps.push({ at: nowIso(), step: 'complete', status: 'COMPLETED', detail });
+      await persist({ finished_at: nowIso() }).catch(() => {});
+    },
+  };
+}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -411,82 +475,34 @@ async function safeGoto(
   url: string,
   timeout = 30000
 ): Promise<Page> {
-  const isAbortLike = (err: unknown) => {
-    const msg = err instanceof Error ? err.message : String(err);
-    return /NS_BINDING_ABORTED|frame was detached|Target page, context or browser has been closed|ERR_ABORTED/i.test(msg);
-  };
-  const targetHostPath = (() => {
-    try {
-      const u = new URL(url);
-      return `${u.hostname}${u.pathname}`;
-    } catch {
-      return url;
-    }
-  })();
-
-  const ensureLoaded = async (p: Page) => {
-    await p.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {});
-    // Naukri SPA can leave title/body empty after a commit redirect; give it a moment to hydrate.
-    const deadline = Date.now() + 10000;
-    while (Date.now() < deadline) {
-      const state = await p.evaluate(() => ({
-        title: document.title || '',
-        bodyLen: (document.body?.innerText || '').trim().length,
-        ready: document.readyState,
-      })).catch(() => ({ title: '', bodyLen: 0, ready: '' }));
-      if (state.title.trim() || state.bodyLen > 20) return true;
-      await p.waitForTimeout(500).catch(() => {});
-    }
-    const finalState = await p.evaluate(() => ({
-      title: document.title || '',
-      bodyLen: (document.body?.innerText || '').trim().length,
-    })).catch(() => ({ title: '', bodyLen: 0 }));
-    return Boolean(finalState.title.trim() || finalState.bodyLen > 20);
-  };
-
-  const looksLanded = (p: Page) => {
-    const currentUrl = p.isClosed() ? '' : p.url();
-    return currentUrl.includes('naukri.com') && currentUrl.includes(targetHostPath.replace(/^www\./, ''));
+  const recreatePage = async () => {
+    try { if (!pageRef.current.isClosed()) await pageRef.current.close().catch(() => {}); } catch {}
+    pageRef.current = await context.newPage();
+    return pageRef.current;
   };
 
   try {
-    await pageRef.current.goto(url, { waitUntil: 'domcontentloaded', timeout });
-    const ok = await ensureLoaded(pageRef.current);
-    if (ok) return pageRef.current;
+    pageRef.current = await resilientGoto(pageRef.current, url, {
+      waitUntil: 'domcontentloaded',
+      timeout,
+      label: 'naukriRunner.safeGoto',
+      resetLaneBrowser: async () => { await resetLaneBrowser('naukriRunner.nav_crash'); },
+      recreatePage,
+    });
+    return pageRef.current;
   } catch (err) {
-    if (!isAbortLike(err)) throw err;
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-
-    if (pageRef.current.isClosed()) {
-      pageRef.current = await context.newPage();
-    } else if (looksLanded(pageRef.current)) {
-      const ok = await ensureLoaded(pageRef.current);
-      if (ok) return pageRef.current;
-    }
-
+    // Last-resort: if navigation threw but browser landed on a valid naukri page, keep going.
     try {
-      await pageRef.current.goto(url, { waitUntil: 'commit', timeout });
-      const ok = await ensureLoaded(pageRef.current);
-      if (ok) return pageRef.current;
-    } catch (retryErr) {
-      // Last check: redirect may still have landed on a valid naukri page.
       if (!pageRef.current.isClosed()) {
         const currentUrl = pageRef.current.url();
         if (currentUrl.includes('naukri.com') && !/\/nlogin\//i.test(currentUrl)) {
-          const ok = await ensureLoaded(pageRef.current);
-          if (ok) return pageRef.current;
+          const bodyOk = await pageRef.current.evaluate(() => ((document.body?.innerText || '').trim().length > 20)).catch(() => false);
+          if (bodyOk) return pageRef.current;
         }
       }
-      if (!isAbortLike(retryErr)) throw retryErr;
-    }
+    } catch {}
+    throw err;
   }
-
-  // Blank/empty shell after commit/redirect: open a fresh page and retry once.
-  if (!pageRef.current.isClosed()) await pageRef.current.close().catch(() => {});
-  pageRef.current = await context.newPage();
-  await pageRef.current.goto(url, { waitUntil: 'domcontentloaded', timeout });
-  await ensureLoaded(pageRef.current);
-  return pageRef.current;
 }
 
 async function scoreFitFast(env: AppEnv, candidate: CandidateRow, job: ScoutedJob): Promise<number> {
@@ -633,7 +649,8 @@ export async function runNaukriCandidateLane(
   runJob?: RunProgressJob
 ) {
   const page = await context.newPage();
-  const runRef = runJob?.id != null ? String(runJob.id) : null;
+  const runRef = String((runJob?.data as any)?.runRef || (runJob?.id != null ? String(runJob.id) : `adhoc_${candidate.id}_${Date.now()}`));
+  const rlog = makeRunLogger(supabase, candidate.id, 'naukri', runRef);
   const recentJobs: Array<Record<string, unknown>> = [];
   let processed = 0;
   let total = 0;
@@ -699,11 +716,15 @@ export async function runNaukriCandidateLane(
 
   let detachExternalListener: (() => void) | null = null;
   try {
+    await rlog.log('run_start', { candidateId: candidate.id, runRef });
     console.log('[candidate-cv] run start', JSON.stringify(buildCandidateCvLogBlock(candidate, {})));
     await emitProgress('Authenticating Naukri session');
+    await rlog.log('session_check_start', { url: page.url() }).catch(() => {});
     const auth = await ensureNaukriSession(page, candidate, supabase, env.DB_ENCRYPTION_SECRET);
+    await rlog.log('session_check_result', { ok: auth.ok, reason: auth.reason || null, url: page.url() }).catch(() => {});
     if (!auth.ok) {
       await supabase.from('candidates').update({ status: auth.reason === 'OTP_REQUIRED' ? 'OTP_REQUIRED' : 'VERIFICATION_REQUIRED' }).eq('id', candidate.id);
+      await rlog.fail(new Error(`Session halted: ${auth.reason || 'unknown'}`), 'session_check_failed').catch(() => {});
       return { halted: auth.reason, runRef, processed, total };
     }
     // Let post-login SPA settle (but do not force a blind reload race).
@@ -718,6 +739,7 @@ export async function runNaukriCandidateLane(
     const needsProfileSync = dbCvPoisoned || missingExp;
     if (needsProfileSync) {
       if (dbCvPoisoned) console.warn('[candidate-cv] detected poisoned/navbar base_cv_html; refetching Naukri profile', JSON.stringify({ candidateId: candidate.id }));
+      await rlog.log('profile_sync_start', { dbCvPoisoned, missingExp, url: page.url() }).catch(() => {});
       try {
         // If ensureNaukriSession already landed on /mnjuser/profile, wait for hydrated DOM before any navigation.
         if (/\/mnjuser\/profile/i.test(page.url())) {
@@ -729,14 +751,17 @@ export async function runNaukriCandidateLane(
         const snap = await fetchNaukriProfileAndCv(page, candidate, { allowDownload: true });
         workingCandidate = await syncNaukriProfileToCandidate(supabase, candidate, snap);
         console.log('[candidate-cv] run profile snapshot', JSON.stringify(buildCandidateCvLogBlock(workingCandidate, snap)));
+        await rlog.log('profile_sync_done', { totalExperienceYears: (workingCandidate as any).total_experience_years ?? null, cvSource: (snap as any).cvSource || null }).catch(() => {});
       } catch (err) {
         console.warn('[candidate-cv] run profile fetch failed:', err instanceof Error ? err.message : String(err));
+        await rlog.log('profile_sync_failed', { error: err instanceof Error ? err.message : String(err) }).catch(() => {});
       }
     } else {
       console.log('[candidate-cv] run profile snapshot', JSON.stringify(buildCandidateCvLogBlock(candidate, {
         cvSource: candidate.base_cv_html ? 'db_base_cv_html' : 'missing',
         cvText: '',
       })));
+      await rlog.log('profile_sync_skipped', { reason: 'not_needed' }).catch(() => {});
     }
 
     const { data: existingRows } = await supabase
@@ -1010,6 +1035,8 @@ export async function runNaukriCandidateLane(
     }
     const reasonPart = scouted.length === 0 ? ` reason=${scoutReason || 'unknown'}` : (scoutReason ? ` reason=${scoutReason}` : '');
     console.log(`[naukri-scout] url=${scoutLastUrl} title=${JSON.stringify(scoutLastTitle)} rawCards=${scoutRawCards} droppedIrrelevant=${scoutDroppedIrrelevant} droppedExp=${scoutDroppedExp} droppedLoc=${scoutDroppedLoc} kept=${scoutAfterFilter} native=${nativeCount} external=${externalCount}${reasonPart}`);
+    await rlog.setScoutStats({ url: scoutLastUrl, title: scoutLastTitle, rawCards: scoutRawCards, droppedIrrelevant: scoutDroppedIrrelevant, droppedExp: scoutDroppedExp, droppedLoc: scoutDroppedLoc, kept: scoutAfterFilter, native: nativeCount, external: externalCount, reason: scoutReason || null });
+    await rlog.log('scout_counts', { rawCards: scoutRawCards, kept: scoutAfterFilter, native: nativeCount, external: externalCount, droppedIrrelevant: scoutDroppedIrrelevant, droppedExp: scoutDroppedExp, droppedLoc: scoutDroppedLoc, reason: scoutReason || null }).catch(() => {});
 
     total = scouted.length;
     await emitProgress(total ? `Found ${total} relevant jobs (${nativeCount} native, ${externalCount} external). Targeting ${targetApplies} applies (fit>=${minFitScore(env)})...` : 'No new relevant jobs found for target roles.');
@@ -1065,6 +1092,7 @@ export async function runNaukriCandidateLane(
             const logged = await recordJob(jd, 'EXTERNAL_REDIRECT', quickFit);
             externalLogged += 1;
             processed += 1;
+            await rlog.log('apply_attempt', { outcome: 'EXTERNAL_REDIRECT', title: jd.title, company: jd.company, fitScore: quickFit, url: jd.url }).catch(() => {});
             await emitProgress(`External (${externalLogged}/${maxExternalPerRun}, ${quickFit}%): ${jd.title} @ ${jd.company}`, {
               ...logged, title: jd.title, company: jd.company, status: 'EXTERNAL_REDIRECT', location: jd.location || candidate.current_location || '',
             });
@@ -1113,6 +1141,7 @@ export async function runNaukriCandidateLane(
         const logged = await recordJob(jd, 'APPLIED', fitScore);
         directApplied += 1;
         processed += 1;
+        await rlog.log('apply_attempt', { outcome: 'APPLIED', title: jd.title, company: jd.company, fitScore, url: jd.url }).catch(() => {});
         await emitProgress(`Applied (${directApplied}/${targetApplies}, ${fitScore}%): ${jd.title} @ ${jd.company}`, {
           ...logged, title: jd.title, company: jd.company, status: 'APPLIED', location: jd.location || candidate.current_location || '',
         });
@@ -1134,13 +1163,19 @@ export async function runNaukriCandidateLane(
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         console.warn(`[worker-naukri] JD skipped (no FAILED row): ${jd.externalJobId} ${jd.title} - ${msg}`);
+        await rlog.log('apply_attempt', { outcome: 'SKIPPED_ERROR', title: jd.title, company: jd.company, url: jd.url, error: msg }).catch(() => {});
         if (i < scouted.length - 1 && directApplied < targetApplies && Date.now() < deadlineAt) await sleep(randomBrowseDelay());
       }
     }
 
     const stoppedByDeadline = Date.now() >= deadlineAt && directApplied < targetApplies;
     await emitProgress(directApplied ? `Completed. Verified ${directApplied}/${targetApplies} direct applies.${externalLogged ? ` External logged: ${externalLogged}.` : ''}${stoppedByDeadline ? ' (19-min cap)' : ''}` : `Completed run.${externalLogged ? ` External logged: ${externalLogged}.` : ''}`);
-    return { scouted: scouted.length, applied: directApplied, externalLogged, processed, total, runRef, targetApplies, stoppedByDeadline };
+    const result = { scouted: scouted.length, applied: directApplied, externalLogged, processed, total, runRef, targetApplies, stoppedByDeadline };
+    await rlog.complete(result);
+    return result;
+  } catch (err) {
+    await rlog.fail(err, 'run_failed').catch(() => {});
+    throw err;
   } finally {
     try { detachExternalListener?.(); } catch { /* ignore */ }
     try {
@@ -1156,7 +1191,9 @@ export async function runNaukriCandidateLane(
     } catch (stateErr) {
       console.warn('[worker-naukri] failed to persist storageState:', stateErr instanceof Error ? stateErr.message : String(stateErr));
     }
-    await context.close().catch(() => {});
+    try { if (!page.isClosed()) await page.close().catch(() => {}); } catch {}
+    // context is owned by caller (lanePool) or by browser context; close here only if safe
+    try { await context.close().catch(() => {}); } catch {}
   }
 }
 

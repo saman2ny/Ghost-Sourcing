@@ -10,6 +10,8 @@ const path_1 = __importDefault(require("path"));
 const playwright_1 = require("playwright");
 const shared_core_1 = require("@autoshortlist/shared-core");
 const naukriProfile_1 = require("./naukriProfile");
+const resilientGoto_1 = require("./resilientGoto");
+const lanePool_1 = require("./lanePool");
 async function renderMasterPdfToTmp(baseCvHtml, candidate) {
     const html = baseCvHtml ||
         `<html><body style="font-family:Arial,sans-serif;padding:24px;"><h1>${candidate.locked_full_name}</h1><p>${(candidate.target_roles || []).join(', ')}</p><p>Skills: ${(candidate.approved_keywords || []).join(', ')}</p></body></html>`;
@@ -28,19 +30,12 @@ async function renderMasterPdfToTmp(baseCvHtml, candidate) {
     }
 }
 async function gotoWithRetry(page, url, options = {}) {
-    for (let attempt = 1; attempt <= 2; attempt += 1) {
-        try {
-            await page.goto(url, { waitUntil: options.waitUntil || 'domcontentloaded', timeout: options.timeout || 30000 });
-            return;
-        }
-        catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            const isTransient = /ERR_HTTP2_PROTOCOL_ERROR|ERR_CONNECTION_RESET/i.test(msg);
-            if (!isTransient || attempt === 2)
-                throw err;
-            await page.waitForTimeout(2000);
-        }
-    }
+    return (0, resilientGoto_1.resilientGoto)(page, url, {
+        waitUntil: options.waitUntil || 'domcontentloaded',
+        timeout: options.timeout || 30000,
+        label: 'naukriSetupRunner.gotoWithRetry',
+        resetLaneBrowser: async () => { await (0, lanePool_1.resetLaneBrowser)('naukriSetupRunner.nav_crash'); },
+    });
 }
 async function getDomMaxLength(page, selector) {
     try {
@@ -70,7 +65,7 @@ async function reliableFill(locator, value) {
     }
 }
 async function syncNaukriProfile(page, candidate, masterPdfPath, careerPrefs) {
-    await page.goto('https://www.naukri.com/mnjuser/profile', { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await (0, resilientGoto_1.resilientGoto)(page, 'https://www.naukri.com/mnjuser/profile', { waitUntil: 'domcontentloaded', timeout: 45000, label: 'naukriSetupRunner:profile' });
     await page.waitForTimeout(1500);
     const [domHeadlineMax, domSummaryMax, domProjectMax] = await Promise.all([
         getDomMaxLength(page, 'textarea[id*="headline" i], input[id*="headline" i]'),
@@ -361,9 +356,10 @@ async function runNaukriSetup(env, supabase, redis, context, candidate, job) {
             }
         }
         else {
-            await page.goto('https://www.naukri.com/nlogin/login', {
+            await (0, resilientGoto_1.resilientGoto)(page, 'https://www.naukri.com/nlogin/login', {
                 waitUntil: 'domcontentloaded',
                 timeout: 60000,
+                label: 'naukriSetupRunner:login',
             });
             await page.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => { });
             await page.waitForTimeout(1200);
@@ -511,9 +507,10 @@ async function runNaukriSetup(env, supabase, redis, context, candidate, job) {
                 console.log(`[naukri-setup] post-otp state session=${job.sessionId} url=${page.url()} title=${await page.title().catch(() => '')} error=${postOtpError.trim().slice(0, 200)}`);
             }
             // Final verification before profile sync or marking ACTIVE
-            await page.goto('https://www.naukri.com/mnjuser/profile', {
+            await (0, resilientGoto_1.resilientGoto)(page, 'https://www.naukri.com/mnjuser/profile', {
                 waitUntil: 'commit',
                 timeout: 60000,
+                label: 'naukriSetupRunner:finalVerifyProfile',
             });
             await page.waitForTimeout(1500);
             const profileTitle = (await page.title().catch(() => '')).toLowerCase();

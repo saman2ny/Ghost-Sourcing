@@ -5,6 +5,7 @@ import { CandidateRow, createRedisClient, createSupabaseAdmin, launchStealthCont
 import { runSessionSeeding } from './sessionSeeding';
 import { decryptCandidateState, runNaukriCandidateLane } from './naukriRunner';
 import { NaukriSetupJob, runNaukriSetup, syncNaukriProfile } from './naukriSetupRunner';
+import { closeSharedBrowser, getSharedBrowser, openIsolatedLaneContext, resetLaneBrowser } from './lanePool';
 
 function pickCandidateProxy(env: ReturnType<typeof loadEnv>, candidateId: string): string | undefined {
   if (env.PROXY_IN_URL) return env.PROXY_IN_URL;
@@ -38,11 +39,15 @@ async function start() {
         try {
           return await runNaukriSetup(env, supabase, redis, stealth.context, candidate, job.data as NaukriSetupJob);
         } finally {
-          await stealth.close();
+          await stealth.close().catch(() => {});
         }
       }
 
       const stateJson = await decryptCandidateState(supabase, candidate, env.DB_ENCRYPTION_SECRET).catch(() => null);
+
+      // Fresh context per job (never reused). Browser is recycled by lanePool policy.
+      const browser = await getSharedBrowser();
+      if (!browser.isConnected()) await resetLaneBrowser('disconnected_before_job');
       const stealth = await launchStealthContext(firefox, {
         region: 'IN',
         proxyUrl,
@@ -56,7 +61,7 @@ async function start() {
           await syncNaukriProfile(page, candidate, '');
           return { ok: true, synced: 'naukri' };
         } finally {
-          await stealth.close();
+          await stealth.close().catch(() => {});
         }
       }
 
@@ -65,22 +70,23 @@ async function start() {
           const page = await stealth.context.newPage();
           return await runSessionSeeding(page, candidate, supabase, env.DB_ENCRYPTION_SECRET);
         } finally {
-          await stealth.close();
+          await stealth.close().catch(() => {});
         }
       }
 
       try {
         return await runNaukriCandidateLane(env, supabase, stealth.context, candidate, job);
       } finally {
-        await stealth.close();
+        await stealth.close().catch(() => {});
       }
     },
     { connection: redis, concurrency: 4, lockDuration: 5400000 }
   );
 
   const shutdown = async () => {
-    await worker.close();
-    await redis.quit();
+    await worker.close().catch(() => {});
+    await closeSharedBrowser().catch(() => {});
+    await redis.quit().catch(() => {});
     process.exit(0);
   };
 
