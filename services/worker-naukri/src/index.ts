@@ -3,10 +3,11 @@ import { Queue, Worker } from 'bullmq';
 import { firefox } from 'playwright';
 import { CandidateRow, createRedisClient, createSupabaseAdmin, launchStealthContext, loadEnv } from '@autoshortlist/shared-core';
 import { runSessionSeeding } from './sessionSeeding';
-import { decryptCandidateState, runNaukriCandidateLane } from './naukriRunner';
+import { decryptCandidateState, fetchNaukriProfileFromLive, runNaukriCandidateLane, runNaukriScoutCounts, runProfileFreshnessBoost } from './naukriRunner';
 import { NaukriSetupJob, runNaukriSetup, syncNaukriProfile } from './naukriSetupRunner';
 import { closeSharedBrowser, getSharedBrowser, openIsolatedLaneContext, resetLaneBrowser } from './lanePool';
 import { processExternalApplyJob } from './externalApplyWorker';
+import { registerNaukriSchedulers, jitterDelayMs } from './scheduler';
 
 function pickCandidateProxy(env: ReturnType<typeof loadEnv>, candidateId: string): string | undefined {
   if (env.PROXY_IN_URL) return env.PROXY_IN_URL;
@@ -20,10 +21,77 @@ async function start() {
   const supabase = createSupabaseAdmin(env);
   const redis = createRedisClient(env.REDIS_URL);
   const externalApplyQueue = new Queue('external-apply', { connection: redis });
+  const naukriQueue = new Queue('worker-naukri', { connection: redis });
+
+  try {
+    await registerNaukriSchedulers({ naukri: naukriQueue });
+    console.log('[worker-naukri] schedulers registered (Asia/Kolkata)');
+  } catch (err) {
+    console.warn('[worker-naukri] scheduler registration failed:', err instanceof Error ? err.message : String(err));
+  }
 
   const worker = new Worker(
     'worker-naukri',
     async (job) => {
+      // Scheduled fan-out: profile freshness boost across active connected candidates.
+      if (job.name === 'naukri-profile-boost') {
+        const { data: candidates } = await supabase
+          .from('candidates')
+          .select('*')
+          .eq('naukri_status', 'ACTIVE')
+          .eq('auto_apply_paused', false)
+          .limit(500);
+        const list = (candidates || []) as CandidateRow[];
+        let boosted = 0;
+        let skipped = 0;
+        for (const candidate of list) {
+          const proxyUrl = pickCandidateProxy(env, candidate.id);
+          const stealth = await launchStealthContext(firefox, { region: 'IN', proxyUrl, headless: env.HEADLESS_BROWSER });
+          try {
+            const res = await runProfileFreshnessBoost(env, supabase, stealth.context, candidate);
+            if (res.boosted) boosted += 1; else skipped += 1;
+          } catch {
+            skipped += 1;
+          } finally {
+            await stealth.close().catch(() => {});
+          }
+        }
+        return { ok: true, boosted, skipped, total: list.length };
+      }
+
+      // Scheduled fan-out: paced apply windows (jittered per-candidate jobs).
+      if (job.name === 'naukri-apply-window') {
+        const windowQuota = Math.max(1, Math.floor(Number((job.data as any)?.windowQuota ?? 15) || 15));
+        const windowName = String((job.data as any)?.window || 'window');
+        const { data: candidates } = await supabase
+          .from('candidates')
+          .select('id, locked_full_name, institute_id')
+          .eq('naukri_status', 'ACTIVE')
+          .eq('auto_apply_paused', false)
+          .limit(500);
+        const list = (candidates || []) as Array<{ id: string; locked_full_name?: string; institute_id?: string | null }>;
+        let enqueued = 0;
+        for (const c of list) {
+          const delay = jitterDelayMs(90_000);
+          await naukriQueue.add('apply-run', {
+            candidateId: c.id,
+            candidateName: c.locked_full_name || null,
+            tenantType: c.institute_id ? 'INSTITUTE' : 'INDIVIDUAL',
+            instituteId: c.institute_id || null,
+            module: 'naukri',
+            source: 'scheduler',
+            window: windowName,
+            windowQuota,
+          }, {
+            delay,
+            removeOnComplete: { count: 200 },
+            removeOnFail: { count: 200 },
+          });
+          enqueued += 1;
+        }
+        return { ok: true, enqueued, window: windowName, windowQuota };
+      }
+
       const { candidateId } = job.data as { candidateId: string };
       const { data, error } = await supabase.from('candidates').select('*').eq('id', candidateId).single();
       if (error || !data) return { skipped: true };
@@ -57,6 +125,26 @@ async function start() {
         headless: env.HEADLESS_BROWSER,
       });
 
+      if (job.name === 'scout-counts') {
+        try {
+          const dataObj = (job.data || {}) as { keywords?: string[]; location?: string };
+          const kws = Array.isArray(dataObj.keywords) && dataObj.keywords.length
+            ? dataObj.keywords
+            : [...(candidate.target_roles || []), ...(candidate.approved_keywords || [])].slice(0, 20);
+          return await runNaukriScoutCounts(redis, stealth.context, candidate, kws, dataObj.location || candidate.current_location || 'India');
+        } finally {
+          await stealth.close().catch(() => {});
+        }
+      }
+
+      if (job.name === 'fetch-profile') {
+        try {
+          return await fetchNaukriProfileFromLive(redis, supabase, stealth.context, candidate);
+        } finally {
+          await stealth.close().catch(() => {});
+        }
+      }
+
       if (job.name === 'profile-sync') {
         try {
           const page = await stealth.context.newPage();
@@ -77,12 +165,12 @@ async function start() {
       }
 
       try {
-        return await runNaukriCandidateLane(env, supabase, stealth.context, candidate, job, externalApplyQueue);
+        return await runNaukriCandidateLane(env, supabase, stealth.context, candidate, job, externalApplyQueue, naukriQueue, redis);
       } finally {
         await stealth.close().catch(() => {});
       }
     },
-    { connection: redis, concurrency: 4, lockDuration: 5400000 }
+    { connection: redis, concurrency: 4, lockDuration: 60000, lockRenewTime: 20000, stalledInterval: 30000, maxStalledCount: 5 }
   );
 
   const externalWorker = new Worker(

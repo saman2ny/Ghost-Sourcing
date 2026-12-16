@@ -4,6 +4,7 @@ import path from 'path';
 import { chromium } from 'playwright';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { AppEnv, CandidateRow } from '@autoshortlist/shared-core';
+import { buildTailoredCvPayload, classifyExternalPortal } from './externalPacket';
 
 type ExternalApplyJobPayload = {
   appliedJobId: string;
@@ -62,13 +63,13 @@ function dedupeStrings(items: unknown[], max = 20): string[] {
   return out;
 }
 
-async function callGroqJson(env: AppEnv, system: string, user: string, maxTokens = 1200): Promise<any> {
+async function callGroqText(env: AppEnv, system: string, user: string, maxTokens = 700): Promise<string> {
   const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.GROQ_API_KEY}` },
     body: JSON.stringify({
       model: env.GROQ_MODEL,
-      temperature: 0.2,
+      temperature: 0.3,
       max_tokens: maxTokens,
       messages: [
         { role: 'system', content: system },
@@ -82,37 +83,57 @@ async function callGroqJson(env: AppEnv, system: string, user: string, maxTokens
     throw new Error(`Groq ${res.status}: ${body.slice(0, 300)}`);
   }
   const data = await res.json() as any;
-  const content = String(data?.choices?.[0]?.message?.content || '').trim();
-  const m = content.match(/\{[\s\S]*\}/);
-  if (!m) throw new Error('Groq returned non-JSON');
-  return JSON.parse(m[0]);
+  return String(data?.choices?.[0]?.message?.content || '').trim();
 }
 
-function buildTailoredCvFallback(candidate: CandidateRow, emphasized: string[], jdText: string): string {
+function buildCoverLetterFallback(candidate: CandidateRow, payload: ExternalApplyJobPayload, matchedKeywords: string[]): string {
+  const name = cleanText((candidate as any).locked_full_name || 'Candidate');
+  const skills = matchedKeywords.length ? matchedKeywords.slice(0, 8).join(', ') : dedupeStrings((candidate as any).approved_keywords || [], 8).join(', ');
+  return `Dear Hiring Team at ${payload.company},\n\nI am writing to apply for the ${payload.title} role${payload.location ? ` (${payload.location})` : ''}. My verified experience aligns well with this opportunity, especially across ${skills || 'the core skills required for the role'}.\n\nI bring practical, role-relevant experience and can contribute quickly while maintaining high quality in delivery. I would welcome the opportunity to discuss how my background can support ${payload.company}.\n\nSincerely,\n${name}`;
+}
+
+function renderTailoredCvHtml(candidate: CandidateRow, tailored: { summary: string; skills: string[]; matchedJdKeywords: string[] }, payload: ExternalApplyJobPayload): string {
   const name = cleanText((candidate as any).locked_full_name || 'Candidate');
   const email = cleanText((candidate as any).email || '');
   const phone = cleanText((candidate as any).phone || '');
-  const location = cleanText((candidate as any).current_location || '');
+  const location = cleanText((candidate as any).current_location || (candidate as any).location || '');
   const roles = Array.isArray((candidate as any).target_roles) ? (candidate as any).target_roles : [];
-  const summaryBase = cleanText(stripHtmlToText(String((candidate as any).base_cv_html || ''))).slice(0, 800);
   const roleLine = roles.slice(0, 3).join(' | ');
-  const jdHint = cleanText(jdText).slice(0, 180);
+  const exp = Array.isArray((candidate as any).work_experience_json) ? (candidate as any).work_experience_json : [];
+  const edu = Array.isArray((candidate as any).education_json) ? (candidate as any).education_json : [];
+  const baseCvText = stripHtmlToText(String((candidate as any).base_cv_html || '')).slice(0, 1500);
+
+  const expHtml = exp.length
+    ? `<ul>${exp.map((e: any) => `<li><strong>${escapeHtml(cleanText(e?.title))}</strong> — ${escapeHtml(cleanText(e?.company))} <span class="muted">(${escapeHtml(cleanText(e?.startDate))} - ${escapeHtml(cleanText(e?.endDate || 'Present'))})</span></li>`).join('')}</ul>`
+    : `<p class="muted">Experience details preserved from verified master CV/profile.</p>`;
+  const eduHtml = edu.length
+    ? `<ul>${edu.map((e: any) => `<li>${escapeHtml(cleanText(e?.degree || e?.title || e?.qualification || 'Education'))}${e?.institution ? ` — ${escapeHtml(cleanText(e.institution))}` : ''}${(e?.startDate || e?.endDate) ? ` <span class="muted">(${escapeHtml(cleanText(e?.startDate || ''))}${e?.endDate ? ` - ${escapeHtml(cleanText(e?.endDate))}` : ''})</span>` : ''}</li>`).join('')}</ul>`
+    : `<p class="muted">Education details preserved from verified master CV/profile.</p>`;
+
   return `<!doctype html><html><head><meta charset="utf-8" />
   <style>
     body{font-family:Arial,sans-serif;color:#111;line-height:1.45;padding:28px;font-size:12px;}
-    h1{margin:0 0 4px;font-size:24px;} .muted{color:#555;} h2{font-size:13px;margin:18px 0 6px;border-bottom:1px solid #ddd;padding-bottom:4px;}
-    ul{margin:6px 0 0 18px;padding:0;} li{margin:3px 0;}
+    h1{margin:0 0 4px;font-size:24px;} .muted{color:#555;} h2{font-size:13px;margin:18px 0 6px;border-bottom:1px solid #ddd;padding-bottom:4px;text-transform:uppercase;letter-spacing:.3px;}
+    ul{margin:6px 0 0 18px;padding:0;} li{margin:4px 0;} p{margin:6px 0;}
+    .chips span{display:inline-block;border:1px solid #ddd;border-radius:999px;padding:2px 8px;margin:2px 6px 2px 0;font-size:11px;}
   </style></head><body>
   <h1>${escapeHtml(name)}</h1>
   <div class="muted">${escapeHtml([roleLine, location, email, phone].filter(Boolean).join(' • '))}</div>
+
   <h2>Professional Summary</h2>
-  <p>${escapeHtml(summaryBase || `Professional focused on ${roleLine || 'target role'} with verified experience and role-aligned strengths.`)}</p>
-  <h2>Role-Aligned Keywords (Verified)</h2>
-  <p>${escapeHtml(emphasized.join(', ') || 'Role-aligned skills from verified profile')}</p>
-  <h2>Role Alignment Note</h2>
-  <p>${escapeHtml(jdHint ? `Tailored emphasis for role context: ${jdHint}` : 'Tailored emphasis based on the job description using verified profile data only.')}</p>
-  <h2>Experience / Education / History</h2>
-  <p>Original titles, companies, dates, education, and total experience remain unchanged from the verified master CV.</p>
+  <p>${escapeHtml(tailored.summary || baseCvText || `Professional aligned to ${payload.title}.`)}</p>
+
+  <h2>Role-Aligned Skills (Verified)</h2>
+  <div class="chips">${(tailored.skills || []).slice(0, 24).map((s) => `<span>${escapeHtml(cleanText(s))}</span>`).join('') || '<span class="muted">No skills listed</span>'}</div>
+
+  <h2>Experience</h2>
+  ${expHtml}
+
+  <h2>Education</h2>
+  ${eduHtml}
+
+  <h2>Tailoring Note</h2>
+  <p class="muted">Tailored for ${escapeHtml(payload.title)} at ${escapeHtml(payload.company)} by emphasizing verified JD-matched skills only. Job titles, company names, dates, education, and total experience remain unchanged.</p>
   </body></html>`;
 }
 
@@ -121,49 +142,55 @@ async function generateTailoredPacket(env: AppEnv, candidate: CandidateRow, payl
   coverLetterText: string;
   emphasizedKeywords: string[];
 }> {
-  const approved = Array.isArray((candidate as any).approved_keywords) ? (candidate as any).approved_keywords : [];
-  const baseCvHtml = String((candidate as any).base_cv_html || '').slice(0, 18000);
-  const baseCvText = stripHtmlToText(baseCvHtml).slice(0, 8000);
-  const prompt = [
-    `CANDIDATE_NAME: ${cleanText((candidate as any).locked_full_name)}`,
-    `TARGET_ROLES: ${JSON.stringify((candidate as any).target_roles || [])}`,
-    `APPROVED_KEYWORDS: ${JSON.stringify(approved)}`,
-    `CURRENT_LOCATION: ${cleanText((candidate as any).current_location)}`,
-    `TOTAL_EXPERIENCE_YEARS: ${String((candidate as any).total_experience_years ?? '')}`,
-    `JOB_TITLE: ${payload.title}`,
-    `COMPANY: ${payload.company}`,
-    `JOB_LOCATION: ${payload.location || ''}`,
-    `JOB_DESCRIPTION: ${cleanText(payload.jdText).slice(0, 5000)}`,
-    `BASE_CV_TEXT: ${baseCvText}`,
-  ].join('\n');
+  const approvedKeywords = Array.isArray((candidate as any).approved_keywords) ? (candidate as any).approved_keywords : [];
+  const candidateProfile = {
+    fullName: (candidate as any).locked_full_name || '',
+    email: (candidate as any).email || '',
+    phone: (candidate as any).phone || '',
+    location: (candidate as any).current_location || '',
+    summary: stripHtmlToText(String((candidate as any).base_cv_html || '')).slice(0, 800),
+    skills: approvedKeywords,
+    experience: Array.isArray((candidate as any).work_experience_json) ? (candidate as any).work_experience_json : [],
+    education: Array.isArray((candidate as any).education_json) ? (candidate as any).education_json : [],
+  };
 
-  const system = [
-    'You generate truthful job-application materials.',
-    'Return ONLY JSON with keys: tailoredCvHtml, coverLetterText, emphasizedKeywords.',
-    'STRICT GUARDRAILS: never alter past or current job titles, company names, employment dates, education, or total experience.',
-    'Never invent skills, certifications, employers, projects, or metrics not present in BASE_CV_TEXT/APPROVED_KEYWORDS.',
-    'Only reorder/emphasize verified matching keywords and align summary wording to the JD truthfully.',
-    'tailoredCvHtml must be a complete simple HTML document.',
-  ].join(' ');
+  const tailored = buildTailoredCvPayload({
+    candidateProfile,
+    approvedKeywords,
+    jdText: payload.jdText || '',
+  });
 
+  let coverLetterText = '';
   try {
-    const out = await callGroqJson(env, system, prompt, 1800);
-    const emphasized = dedupeStrings(out?.emphasizedKeywords || [], 12).filter((k) => approved.some((a: any) => cleanText(a).toLowerCase() === k.toLowerCase()) || approved.length === 0);
-    const tailoredCvHtml = String(out?.tailoredCvHtml || '').includes('<html') ? String(out.tailoredCvHtml) : buildTailoredCvFallback(candidate, emphasized.length ? emphasized : dedupeStrings(approved, 10), payload.jdText);
-    const coverLetterText = cleanText(out?.coverLetterText || '') || `Dear Hiring Team at ${payload.company},\n\nI am applying for the ${payload.title} role. My verified experience and skills align with the requirements, including ${ (emphasized.length ? emphasized : dedupeStrings(approved, 8)).slice(0, 8).join(', ') }.\n\nI would value the opportunity to contribute to ${payload.company}.\n\nSincerely,\n${cleanText((candidate as any).locked_full_name || 'Candidate')}`;
-    return {
-      tailoredCvHtml,
-      coverLetterText,
-      emphasizedKeywords: emphasized.length ? emphasized : dedupeStrings(approved, 10),
-    };
+    coverLetterText = await callGroqText(
+      env,
+      'Write a concise, truthful, role-specific cover letter (180-260 words). Do not invent employers, titles, dates, certifications, or metrics. Use only the provided verified profile facts and JD context. Return plain text only.',
+      [
+        `Candidate: ${cleanText((candidate as any).locked_full_name)}`,
+        `Target role: ${payload.title}`,
+        `Company: ${payload.company}`,
+        `Location: ${payload.location || ''}`,
+        `Verified skills: ${(tailored.skills || []).slice(0, 12).join(', ')}`,
+        `Matched JD keywords: ${(tailored.matchedJdKeywords || []).join(', ')}`,
+        `Profile summary: ${cleanText(tailored.summary).slice(0, 800)}`,
+        `JD: ${cleanText(payload.jdText).slice(0, 3500)}`,
+      ].join('\n'),
+      700
+    );
   } catch {
-    const emphasizedKeywords = dedupeStrings(approved, 10);
-    return {
-      tailoredCvHtml: buildTailoredCvFallback(candidate, emphasizedKeywords, payload.jdText),
-      coverLetterText: `Dear Hiring Team at ${payload.company},\n\nI am applying for the ${payload.title} role. My verified background aligns with this opportunity.\n\nSincerely,\n${cleanText((candidate as any).locked_full_name || 'Candidate')}`,
-      emphasizedKeywords,
-    };
+    coverLetterText = '';
   }
+
+  if (!coverLetterText) {
+    coverLetterText = buildCoverLetterFallback(candidate, payload, tailored.matchedJdKeywords || []);
+  }
+
+  const tailoredCvHtml = renderTailoredCvHtml(candidate, tailored, payload);
+  return {
+    tailoredCvHtml,
+    coverLetterText,
+    emphasizedKeywords: tailored.matchedJdKeywords || [],
+  };
 }
 
 async function renderPdfFromHtml(html: string, outPath: string): Promise<void> {
@@ -222,295 +249,261 @@ async function collectFormFields(page: any): Promise<Array<{ id: string; label: 
         const wrapLabel = el.closest('label');
         if (wrapLabel) label = (wrapLabel.textContent || '').trim();
       }
-      if (!label) label = el.getAttribute('aria-label') || '';
-      const name = el.getAttribute('name') || '';
-      const placeholder = el.getAttribute('placeholder') || '';
+      if (!label) {
+        const prev = el.previousElementSibling;
+        if (prev && /label|span|div|p/i.test(prev.tagName)) label = (prev.textContent || '').trim();
+      }
       const options = el.tagName.toLowerCase() === 'select'
         ? Array.from(el.querySelectorAll('option')).map((o: any) => String(o.textContent || '').trim()).filter(Boolean).slice(0, 30)
         : undefined;
-      out.push({ id, label: norm(label).slice(0, 120), type, name, placeholder: String(placeholder || '').slice(0, 120), options });
-      if (out.length >= 40) break;
+      out.push({
+        id,
+        label: norm(label).slice(0, 120),
+        type,
+        name: String(el.getAttribute('name') || ''),
+        placeholder: String(el.getAttribute('placeholder') || ''),
+        options,
+      });
+      if (out.length >= 80) break;
     }
     return out;
-  }).catch(() => []);
+  });
 }
 
-async function mapFieldsWithGroq(env: AppEnv, candidate: CandidateRow, fields: any[], coverLetterText: string): Promise<Record<string, string>> {
-  if (!fields.length) return {};
-  const profile = {
-    fullName: cleanText((candidate as any).locked_full_name),
-    email: cleanText((candidate as any).email),
-    phone: cleanText((candidate as any).phone),
-    currentLocation: cleanText((candidate as any).current_location),
-    totalExperienceYears: (candidate as any).total_experience_years ?? null,
-    currentCtc: cleanText((candidate as any).current_ctc),
-    expectedCtc: cleanText((candidate as any).expected_ctc),
-    noticePeriod: cleanText((candidate as any).notice_period),
-    workStatus: cleanText((candidate as any).work_status),
-    targetRoles: ((candidate as any).target_roles || []).slice(0, 5),
-    approvedKeywords: ((candidate as any).approved_keywords || []).slice(0, 20),
-    coverLetterText: cleanText(coverLetterText).slice(0, 1200),
-  };
-  const system = 'Return ONLY JSON object {"answers": { "<fieldId>": "value" } }. Use only truthful values from candidate profile. For unknown required free-text questions, answer briefly and truthfully ("N/A" or a factual short answer). Do not invent experience, employers, dates, or skills.';
-  const user = `CANDIDATE_PROFILE=${JSON.stringify(profile)}\nFORM_FIELDS=${JSON.stringify(fields)}`;
-  try {
-    const out = await callGroqJson(env, system, user, 900);
-    const answers = (out && typeof out.answers === 'object' && out.answers) ? out.answers : {};
-    const mapped: Record<string, string> = {};
-    for (const [k, v] of Object.entries(answers)) {
-      const key = String(k || '').trim();
-      const val = cleanText(v);
-      if (key && val) mapped[key] = val.slice(0, 500);
-    }
-    return mapped;
-  } catch {
-    return {};
-  }
-}
-
-function fallbackValueForField(field: any, candidate: CandidateRow, coverLetterText: string): string {
-  const label = normalizeLabel(`${field.label || ''} ${field.name || ''} ${field.placeholder || ''}`);
-  const fullName = cleanText((candidate as any).locked_full_name);
-  const [firstName, ...rest] = fullName.split(/\s+/);
-  const lastName = rest.join(' ');
-  if (/first name/.test(label)) return firstName || fullName;
-  if (/last name/.test(label)) return lastName || 'NA';
-  if (/full name|^name$|\bname\b/.test(label)) return fullName;
-  if (/email/.test(label)) return cleanText((candidate as any).email);
-  if (/phone|mobile|contact/.test(label)) return cleanText((candidate as any).phone);
-  if (/location|city/.test(label)) return cleanText((candidate as any).current_location);
-  if (/experience|years/.test(label)) return String((candidate as any).total_experience_years ?? '').trim();
-  if (/notice/.test(label)) return cleanText((candidate as any).notice_period) || 'Immediate';
-  if (/current ctc|current salary/.test(label)) return cleanText((candidate as any).current_ctc);
-  if (/expected ctc|expected salary/.test(label)) return cleanText((candidate as any).expected_ctc);
-  if (/linkedin/.test(label)) return '';
-  if (/cover letter|why.*(role|join|company)|about you/.test(label)) return cleanText(coverLetterText).slice(0, 1500);
-  return '';
-}
-
-async function fillFormAndMaybeSubmit(
-  page: any,
-  candidate: CandidateRow,
-  tailoredCvPath: string,
-  coverLetterText: string,
-  env: AppEnv,
-  preSubmitPath: string
-): Promise<{ submitted: boolean; needsLogin: boolean; submittedAnswers: Record<string, string>; atsPlatform: string | null; confirmationRef: string | null; finalUrl: string; }>{
-  const submittedAnswers: Record<string, string> = {};
-  const url = page.url();
-  const atsPlatform = /greenhouse/i.test(url) ? 'greenhouse'
-    : /lever/i.test(url) ? 'lever'
-    : /ashby/i.test(url) ? 'ashby'
-    : /workday/i.test(url) ? 'workday'
-    : /smartrecruiters/i.test(url) ? 'smartrecruiters'
-    : null;
-
-  // Basic login/account wall detection.
-  const bodyText = cleanText(await page.locator('body').innerText({ timeout: 2000 }).catch(() => '')).toLowerCase();
-  const needsLogin = /sign in|log in|create an account|verify your email|otp|captcha|recaptcha/.test(bodyText)
-    && !(await page.locator('input[type="file"]').first().isVisible({ timeout: 800 }).catch(() => false));
-
+async function fillKnownFields(page: any, candidate: CandidateRow, coverLetterText: string): Promise<{ filled: string[]; uploadedFile: boolean; pastedCoverLetter: boolean }> {
+  const fullName = cleanText((candidate as any).locked_full_name || '');
+  const email = cleanText((candidate as any).email || '');
+  const phone = cleanText((candidate as any).phone || '');
+  const location = cleanText((candidate as any).current_location || '');
+  const expYears = (candidate as any).total_experience_years;
   const fields = await collectFormFields(page);
-  const aiMapped = await mapFieldsWithGroq(env, candidate, fields, coverLetterText);
+  const filled: string[] = [];
+  let pastedCoverLetter = false;
 
-  for (const field of fields) {
-    const key = field.id || field.name || field.label;
-    if (!key) continue;
-    const value = aiMapped[key] || fallbackValueForField(field, candidate, coverLetterText);
-    if (!value) continue;
+  const findSelector = (f: any) => f.id ? `#${CSS.escape(f.id)}` : (f.name ? `[name="${f.name.replace(/"/g, '\\"')}"]` : null);
 
-    const safeId = field.id ? String(field.id).replace(/[^a-zA-Z0-9_\-:.]/g, '') : '';
-    const locator = safeId
-      ? page.locator(`#${safeId}`)
-      : (field.name ? page.locator(`[name="${String(field.name).replace(/"/g, '\\"')}"]`) : null);
-    const target = locator ? locator.first() : null;
-    if (!target) continue;
-    const visible = await target.isVisible({ timeout: 300 }).catch(() => false);
+  for (const f of fields) {
+    const label = normalizeLabel(`${f.label} ${f.name} ${f.placeholder}`);
+    const sel = findSelector(f);
+    if (!sel) continue;
+    const locator = page.locator(sel).first();
+    const visible = await locator.isVisible({ timeout: 300 }).catch(() => false);
     if (!visible) continue;
 
-    if (field.type === 'select') {
-      await target.selectOption({ label: value }).catch(async () => { await target.selectOption({ value }).catch(() => {}); });
-    } else if (field.type === 'checkbox' || field.type === 'radio') {
-      // Skip ambiguous checks/radios unless clearly mapped to yes/true.
-      if (/^(yes|true|1)$/i.test(value)) await target.check({ timeout: 500 }).catch(() => {});
-    } else {
-      await target.fill(value, { timeout: 1000 }).catch(() => {});
-    }
-    submittedAnswers[field.label || field.name || field.id] = value;
-  }
+    const setVal = async (val: string, key: string) => {
+      if (!val) return;
+      try {
+        if (f.type === 'select') {
+          await locator.selectOption({ label: val }).catch(async () => { await locator.selectOption({ value: val }).catch(() => {}); });
+        } else {
+          await locator.fill(String(val), { timeout: 1500 });
+        }
+        filled.push(key);
+      } catch { /* ignore */ }
+    };
 
-  // Upload CV file when present.
-  const fileInput = page.locator('input[type="file"]').first();
-  if (await fileInput.isVisible({ timeout: 1000 }).catch(() => false)) {
-    await fileInput.setInputFiles(tailoredCvPath).catch(() => {});
-    submittedAnswers['CV Upload'] = path.basename(tailoredCvPath);
-  }
-
-  // Cover letter field (if any)
-  const coverInput = page.locator('textarea[name*="cover" i], textarea[id*="cover" i], textarea[aria-label*="cover" i]').first();
-  if (await coverInput.isVisible({ timeout: 600 }).catch(() => false)) {
-    await coverInput.fill(coverLetterText.slice(0, 4000)).catch(() => {});
-    submittedAnswers['Cover Letter'] = coverLetterText.slice(0, 500);
-  }
-
-  // Capture pre-submit state before any submit click.
-  await page.screenshot({ path: preSubmitPath, type: 'jpeg', quality: 70, fullPage: true }).catch(() => {});
-
-  let submitted = false;
-  let confirmationRef: string | null = null;
-  if (!needsLogin) {
-    const submitBtn = page.locator('button[type="submit"], input[type="submit"], button:has-text("Submit application"), button:has-text("Submit"), button:has-text("Apply")').last();
-    if (await submitBtn.isVisible({ timeout: 1200 }).catch(() => false)) {
-      await submitBtn.click({ timeout: 3000 }).catch(() => {});
-      await page.waitForTimeout(2500).catch(() => {});
-      const postText = cleanText(await page.locator('body').innerText({ timeout: 2000 }).catch(() => '')).toLowerCase();
-      submitted = /thank you|application submitted|application received|successfully submitted|we received your application/.test(postText);
-      const refMatch = postText.match(/(confirmation|reference|application)\s*(id|number|#)?\s*[:#]?\s*([a-z0-9-]{6,})/i);
-      confirmationRef = refMatch?.[3] || null;
+    if (/\b(first name|full name|name)\b/.test(label) && !/\b(company|last name)\b/.test(label)) {
+      await setVal(fullName, 'name');
+    } else if (/\bemail\b/.test(label)) {
+      await setVal(email, 'email');
+    } else if (/\b(phone|mobile|contact number)\b/.test(label)) {
+      await setVal(phone, 'phone');
+    } else if (/\b(location|city|current location)\b/.test(label)) {
+      await setVal(location, 'location');
+    } else if (/\b(total experience|experience years|years of experience)\b/.test(label) && expYears !== null && expYears !== undefined) {
+      await setVal(String(expYears), 'experience');
+    } else if (/\b(cover letter|why do you want|additional information|message to hiring|note)\b/.test(label)) {
+      try {
+        await locator.fill(coverLetterText.slice(0, 4000), { timeout: 1500 });
+        pastedCoverLetter = true;
+        filled.push('cover_letter');
+      } catch { /* ignore */ }
     }
   }
 
-  return { submitted, needsLogin: needsLogin && !submitted, submittedAnswers, atsPlatform, confirmationRef, finalUrl: page.url() };
+  return { filled: Array.from(new Set(filled)), uploadedFile: false, pastedCoverLetter };
 }
 
-export async function processExternalApplyJob(env: AppEnv, supabase: SupabaseClient, payload: ExternalApplyJobPayload): Promise<any> {
-  const appliedJobId = cleanText(payload.appliedJobId);
-  const candidateId = cleanText(payload.candidateId);
-  if (!appliedJobId || !candidateId || !cleanText(payload.targetUrl)) {
-    return { skipped: true, reason: 'invalid_payload' };
+async function uploadCvIfPresent(page: any, pdfPath: string): Promise<boolean> {
+  const input = page.locator('input[type="file"]').first();
+  const exists = await input.count().catch(() => 0);
+  if (!exists) return false;
+  try {
+    await input.setInputFiles(pdfPath, { timeout: 5000 });
+    await page.waitForTimeout(1000);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function clickSubmitIfSafe(page: any): Promise<boolean> {
+  const btn = page.locator('button[type="submit"], input[type="submit"], button:has-text("Submit application"), button:has-text("Submit"), button:has-text("Apply")').first();
+  const visible = await btn.isVisible({ timeout: 1500 }).catch(() => false);
+  if (!visible) return false;
+  await btn.click({ timeout: 3000 }).catch(() => {});
+  await page.waitForTimeout(2500);
+  return true;
+}
+
+async function detectPortalSignals(page: any): Promise<{ loginWall: boolean; captcha: boolean; confirmation: boolean; pageText: string }> {
+  const pageText = cleanText(await page.locator('body').innerText({ timeout: 2000 }).catch(() => '')).toLowerCase();
+  const hasPassword = await page.locator('input[type="password"]').first().isVisible({ timeout: 500 }).catch(() => false);
+  const hasLoginText = /\b(sign in|log in|login|create account|register to apply)\b/.test(pageText);
+  const captcha = /\b(captcha|recaptcha|hcaptcha|verify you are human|unusual traffic)\b/.test(pageText) || await page.locator('iframe[src*="recaptcha"], iframe[src*="hcaptcha"]').first().isVisible({ timeout: 300 }).catch(() => false);
+  const confirmation = /\b(application submitted|thank you for applying|your application has been submitted|application received)\b/.test(pageText);
+  return { loginWall: hasPassword || hasLoginText, captcha, confirmation, pageText };
+}
+
+export async function processExternalApplyJob(env: AppEnv, supabase: SupabaseClient, payload: ExternalApplyJobPayload) {
+  const appliedJobId = cleanText(payload?.appliedJobId);
+  const candidateId = cleanText(payload?.candidateId);
+  const targetUrl = cleanText(payload?.targetUrl);
+  if (!appliedJobId || !candidateId || !targetUrl) {
+    return { ok: false, reason: 'invalid_payload' };
   }
 
-  const { data: candidate, error: cErr } = await supabase.from('candidates').select('*').eq('id', candidateId).single();
-  if (cErr || !candidate) return { skipped: true, reason: 'candidate_not_found' };
+  const { data: candidate, error: cErr } = await supabase
+    .from('candidates')
+    .select('*')
+    .eq('id', candidateId)
+    .single();
+  if (cErr || !candidate) {
+    await updateAppliedJob(supabase, appliedJobId, { status: 'FAILED', pipeline_stage: 'FAILED', updated_at: new Date().toISOString() });
+    return { ok: false, reason: 'candidate_not_found' };
+  }
 
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'autoshortlist-ext-'));
-  const preShot = path.join(tmpDir, 'pre_submit.jpg');
-  const confirmShot = path.join(tmpDir, 'confirmation.jpg');
-  const tailoredPdf = path.join(tmpDir, 'tailored-cv.pdf');
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'as-ext-'));
+  const cvPdfPath = path.join(workDir, 'tailored_cv.pdf');
+  const preSubmitPath = path.join(workDir, 'pre_submit.png');
+  const confirmPath = path.join(workDir, 'confirmation.png');
+
   let browser: any = null;
   let context: any = null;
   let page: any = null;
-  let artifactStatus: ArtifactStatus = 'FAILED';
-  let errorMessage: string | null = null;
+  let status: ArtifactStatus = 'FAILED';
+  let failureReason = '';
+  let submittedAt: string | null = null;
   let confirmationRef: string | null = null;
-  let submittedAnswers: Record<string, string> = {};
-  let atsPlatform: string | null = null;
-  let finalUrl = payload.targetUrl;
-
-  const steps: Array<{ at: string; step: string; detail?: any; message?: string }> = [];
-  const logStep = (step: string, message: string, detail?: any) => {
-    steps.push({ at: new Date().toISOString(), step, message, detail });
-    console.log(`[external-apply] ${step} ${message}`);
-  };
+  let uploadedCv = false;
+  let pastedCoverLetter = false;
+  let filledFields: string[] = [];
+  let coverLetterText = '';
+  let emphasizedKeywords: string[] = [];
+  let tailoredCvHtml = '';
+  let atsName = classifyExternalPortal(targetUrl).atsName;
+  let atsClassification = classifyExternalPortal(targetUrl).portalType;
 
   try {
-    logStep('start', `Preparing external packet for ${payload.title} @ ${payload.company}`, { appliedJobId, candidateId });
+    const packet = await generateTailoredPacket(env, candidate as CandidateRow, payload);
+    tailoredCvHtml = packet.tailoredCvHtml;
+    coverLetterText = packet.coverLetterText;
+    emphasizedKeywords = packet.emphasizedKeywords;
 
-    const tailored = await generateTailoredPacket(env, candidate as CandidateRow, payload);
-    logStep('tailored_generated', 'Generated tailored CV and cover letter (truth-preserving).', { emphasizedKeywords: tailored.emphasizedKeywords });
-
-    await renderPdfFromHtml(tailored.tailoredCvHtml, tailoredPdf);
-    logStep('cv_rendered', 'Rendered tailored CV PDF.');
+    await renderPdfFromHtml(tailoredCvHtml, cvPdfPath);
 
     browser = await chromium.launch({ headless: true });
     context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
     page = await context.newPage();
-    await page.goto(payload.targetUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
-    await page.waitForTimeout(1500).catch(() => {});
-    finalUrl = page.url();
-    logStep('opened_target', `Opened external apply page.`, { finalUrl });
+    await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await page.waitForTimeout(1500);
 
-    const fillResult = await fillFormAndMaybeSubmit(page, candidate as CandidateRow, tailoredPdf, tailored.coverLetterText, env, preShot);
-    submittedAnswers = fillResult.submittedAnswers || {};
-    atsPlatform = fillResult.atsPlatform;
-    confirmationRef = fillResult.confirmationRef;
-    finalUrl = fillResult.finalUrl || finalUrl;
+    const signals = await detectPortalSignals(page);
+    const classified = classifyExternalPortal(targetUrl);
+    atsName = classified.atsName;
+    atsClassification = classified.portalType;
+    const domLoginWall = signals.loginWall || signals.captcha;
+    const isLoginWall = classified.portalType === 'LOGIN_WALL' || domLoginWall;
 
-    if (fillResult.submitted) {
-      artifactStatus = 'APPLIED';
-      await page.screenshot({ path: confirmShot, type: 'jpeg', quality: 70, fullPage: true }).catch(() => {});
-      logStep('submitted', 'External application submitted and confirmation detected.', { confirmationRef });
-    } else if (fillResult.needsLogin) {
-      artifactStatus = 'NEEDS_LOGIN';
-      logStep('needs_login', 'External site requires login/CAPTCHA/verification; packet prepared for manual completion.');
+    if (isLoginWall) {
+      status = 'NEEDS_LOGIN';
+      failureReason = signals.captcha ? 'CAPTCHA_BLOCK' : 'LOGIN_WALL';
+      await page.screenshot({ path: preSubmitPath, fullPage: true }).catch(() => {});
     } else {
-      artifactStatus = 'NEEDS_LOGIN';
-      logStep('not_submitted', 'Could not confirm submission; packet saved for manual review/submission.');
+      // OPEN_ATS flow: fill, upload, paste cover letter, screenshot before submit, submit.
+      const fillResult = await fillKnownFields(page, candidate as CandidateRow, coverLetterText);
+      filledFields = fillResult.filled;
+      pastedCoverLetter = fillResult.pastedCoverLetter;
+      uploadedCv = await uploadCvIfPresent(page, cvPdfPath);
+
+      await page.screenshot({ path: preSubmitPath, fullPage: true }).catch(() => {});
+      const submitted = await clickSubmitIfSafe(page);
+      const post = await detectPortalSignals(page);
+      if (submitted && post.confirmation) {
+        status = 'APPLIED';
+        submittedAt = new Date().toISOString();
+        confirmationRef = `external-${Date.now()}`;
+        await page.screenshot({ path: confirmPath, fullPage: true }).catch(() => {});
+      } else if (post.loginWall || post.captcha) {
+        status = 'NEEDS_LOGIN';
+        failureReason = post.captcha ? 'CAPTCHA_BLOCK' : 'LOGIN_WALL';
+      } else {
+        // We prepared packet + pre-submit evidence but couldn't confirm submission.
+        status = 'NEEDS_LOGIN';
+        failureReason = 'MANUAL_SUBMIT_REQUIRED';
+      }
     }
 
-    const basePrefix = `${candidateId}/${appliedJobId}`;
-    const tailoredCvPath = `${basePrefix}/tailored-cv.pdf`;
-    const preSubmitScreenshotPath = `${basePrefix}/pre_submit.jpg`;
-    const confirmationScreenshotPath = fs.existsSync(confirmShot) ? `${basePrefix}/confirmation.jpg` : null;
+    const basePrefix = `candidates/${candidateId}/applications/${appliedJobId}`;
+    const cvStoragePath = `${basePrefix}/tailored_cv.pdf`;
+    const preSubmitStoragePath = fs.existsSync(preSubmitPath) ? `${basePrefix}/pre_submit.png` : null;
+    const confirmStoragePath = fs.existsSync(confirmPath) ? `${basePrefix}/confirmation.png` : null;
 
-    await uploadArtifact(supabase, tailoredPdf, tailoredCvPath, 'application/pdf');
-    if (fs.existsSync(preShot)) await uploadArtifact(supabase, preShot, preSubmitScreenshotPath, 'image/jpeg');
-    if (confirmationScreenshotPath && fs.existsSync(confirmShot)) await uploadArtifact(supabase, confirmShot, confirmationScreenshotPath, 'image/jpeg');
+    await uploadArtifact(supabase, cvPdfPath, cvStoragePath, 'application/pdf');
+    if (preSubmitStoragePath) await uploadArtifact(supabase, preSubmitPath, preSubmitStoragePath, 'image/png');
+    if (confirmStoragePath) await uploadArtifact(supabase, confirmPath, confirmStoragePath, 'image/png');
 
-    const artifactRow = {
+    await upsertArtifactRow(supabase, {
       applied_job_id: appliedJobId,
       candidate_id: candidateId,
-      institute_id: (candidate as any).institute_id || payload.instituteId || null,
-      ats_platform: atsPlatform,
-      source_url: payload.targetUrl,
-      tailored_cv_html: tailored.tailoredCvHtml,
-      tailored_cv_path: tailoredCvPath,
-      cover_letter_text: tailored.coverLetterText,
-      pre_submit_screenshot_path: preSubmitScreenshotPath,
-      confirmation_screenshot_path: confirmationScreenshotPath,
-      jd_snapshot: cleanText(payload.jdText).slice(0, 12000),
-      submitted_answers: submittedAnswers,
-      emphasized_keywords: tailored.emphasizedKeywords,
-      step_trace: steps,
+      tailored_cv_path: cvStoragePath,
+      tailored_cv_storage_path: cvStoragePath,
+      pre_submit_screenshot_path: preSubmitStoragePath,
+      screenshot_storage_path: preSubmitStoragePath,
+      confirmation_screenshot_path: confirmStoragePath,
+      cover_letter_text: coverLetterText,
+      ats_type: atsName,
+      ats_name: atsName,
+      portal_type: atsClassification,
+      submission_status: status,
+      failure_reason: failureReason || null,
+      submitted_at: submittedAt,
       confirmation_ref: confirmationRef,
-      status: artifactStatus,
-      error_message: errorMessage,
+      metadata: {
+        targetUrl,
+        filledFields,
+        uploadedCv,
+        pastedCoverLetter,
+        emphasizedKeywords,
+      },
       updated_at: new Date().toISOString(),
-    };
+    });
 
-    await upsertArtifactRow(supabase, artifactRow);
-
-    const jobPatch: Record<string, unknown> = {
-      status: artifactStatus,
-      ats_platform: atsPlatform,
+    await updateAppliedJob(supabase, appliedJobId, {
+      status,
+      pipeline_stage: status === 'APPLIED' ? 'APPLIED' : (status === 'NEEDS_LOGIN' ? 'NEEDS_LOGIN' : 'FAILED'),
+      ats_platform: atsName,
       confirmation_ref: confirmationRef,
-      pipeline_stage: artifactStatus === 'APPLIED' ? 'APPLIED' : 'NEEDS_LOGIN',
       updated_at: new Date().toISOString(),
-    };
-    await updateAppliedJob(supabase, appliedJobId, jobPatch);
+      last_error: failureReason || null,
+    });
 
-    return { ok: true, appliedJobId, status: artifactStatus, confirmationRef, atsPlatform };
+    return { ok: true, status, appliedJobId, atsName, failureReason: failureReason || null };
   } catch (err) {
-    errorMessage = err instanceof Error ? err.message : String(err);
-    logStep('failed', 'External apply worker failed.', { error: errorMessage });
+    const message = err instanceof Error ? err.message : String(err);
     try {
-      const basePrefix = `${candidateId}/${appliedJobId}`;
-      const tailoredCvPath = fs.existsSync(tailoredPdf) ? `${basePrefix}/tailored-cv.pdf` : null;
-      const preSubmitScreenshotPath = fs.existsSync(preShot) ? `${basePrefix}/pre_submit.jpg` : null;
-      if (tailoredCvPath) await uploadArtifact(supabase, tailoredPdf, tailoredCvPath, 'application/pdf');
-      if (preSubmitScreenshotPath) await uploadArtifact(supabase, preShot, preSubmitScreenshotPath, 'image/jpeg');
-      await upsertArtifactRow(supabase, {
-        applied_job_id: appliedJobId,
-        candidate_id: candidateId,
-        institute_id: (candidate as any)?.institute_id || payload.instituteId || null,
-        ats_platform: atsPlatform,
-        source_url: payload.targetUrl,
-        tailored_cv_path: tailoredCvPath,
-        pre_submit_screenshot_path: preSubmitScreenshotPath,
-        jd_snapshot: cleanText(payload.jdText).slice(0, 12000),
-        submitted_answers: submittedAnswers,
-        step_trace: steps,
+      await updateAppliedJob(supabase, appliedJobId, {
         status: 'FAILED',
-        error_message: errorMessage,
+        pipeline_stage: 'FAILED',
+        last_error: message.slice(0, 500),
         updated_at: new Date().toISOString(),
       });
-      await updateAppliedJob(supabase, appliedJobId, { status: 'FAILED', pipeline_stage: 'FAILED', updated_at: new Date().toISOString() });
-    } catch {}
-    return { ok: false, appliedJobId, error: errorMessage };
+    } catch { /* ignore */ }
+    return { ok: false, status: 'FAILED', reason: message };
   } finally {
     try { if (page) await page.close().catch(() => {}); } catch {}
     try { if (context) await context.close().catch(() => {}); } catch {}
     try { if (browser) await browser.close().catch(() => {}); } catch {}
-    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+    try { fs.rmSync(workDir, { recursive: true, force: true }); } catch {}
   }
 }

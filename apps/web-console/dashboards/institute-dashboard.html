@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AutoShortlist — Institute Console</title>
   <link rel="stylesheet" href="/assets/glass.css" />
+  <style>
+    .main-content, .view-panel, .panel { min-width: 0; max-width: 100%; box-sizing: border-box; }
+    .btn:disabled, button:disabled { opacity: 0.55 !important; cursor: not-allowed !important; pointer-events: none; }
+  </style>
 </head>
 <body>
   <div class="app-layout">
@@ -18,10 +22,18 @@
       </div>
 
       <nav class="nav-list" id="instNav">
-        <button type="button" class="nav-item active" data-view="students">1. Candidates &amp; Sessions</button>
-        <button type="button" class="nav-item" data-view="cvstudio">2. AI CV Studio</button>
-        <button type="button" class="nav-item" data-view="naukri-setup">3. Naukri Setup</button>
-        <button type="button" class="nav-item" data-view="indeed-setup">4. Indeed Setup</button>
+        <button type="button" class="nav-item active" data-view="students" style="display:flex;justify-content:space-between;align-items:center;">
+          <span>1. Candidates</span>
+          <span class="badge badge-blue" id="candTabCount" style="font-size:11px;padding:2px 7px;">0</span>
+        </button>
+        <button type="button" class="nav-item" data-view="naukri-setup">2. Naukri Module</button>
+        <button type="button" class="nav-item" data-view="indeed-setup">3. Indeed Module</button>
+        <button type="button" class="nav-item" data-view="cvstudio">4. AI CV Studio</button>
+        <button type="button" class="nav-item" data-view="logs" style="display:flex;justify-content:space-between;align-items:center;">
+          <span>5. All Logs</span>
+          <span class="badge badge-blue" id="logTabCount" style="font-size:11px;padding:2px 7px;">0</span>
+        </button>
+        <button type="button" class="nav-item" data-view="invites-companion">6. Invites &amp; Companion</button>
       </nav>
 
       <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--glass-border);">
@@ -52,54 +64,22 @@
         </div>
       </section>
 
-      <!-- View 1: Students -->
+      <!-- View 1: Candidates -->
       <div data-panel="students" class="view-panel" style="display:flex;flex-direction:column;gap:16px;">
         <section class="glass panel">
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
             <div>
               <h2 style="margin:0;">Enrolled Candidates &amp; Batch Progress</h2>
               <span class="muted" id="studentsCountLabel" style="font-size:12.5px;"></span>
             </div>
-            <div class="actions">
-              <button type="button" class="btn btn-sm" id="instExtKeyBtn">Chrome Companion</button>
-              <button type="button" class="btn btn-sm btn-accent" id="instInviteBtn">+ Invite Candidate Link</button>
+            <div class="actions" style="gap:8px;">
+              <button type="button" class="btn btn-sm" onclick="switchInstituteView('invites-companion')">Chrome Companion</button>
+              <button type="button" class="btn btn-sm btn-accent" onclick="switchInstituteView('invites-companion')">+ Invite Candidate</button>
             </div>
-          </div>
-
-          <div id="instExtBox" class="glass" style="display:none;padding:12px 14px;margin-bottom:14px;">
-            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
-              <div>
-                <strong style="font-size:13.5px;">Chrome Companion Extension (Real-Browser Naukri &amp; Indeed Apply)</strong>
-                <div class="muted" style="font-size:12px;">Load <code>apps/chrome-extension</code> in <code>chrome://extensions</code> (Developer Mode → Load unpacked), then paste this Companion Key.</div>
-              </div>
-              <div style="display:flex;gap:8px;align-items:center;flex:1;min-width:260px;">
-                <input id="instExtKeyVal" type="text" readonly style="flex:1;font-size:12.5px;" />
-                <button type="button" class="btn btn-sm btn-accent" id="instCopyExtKeyBtn">Copy Key</button>
-                <button type="button" class="btn btn-sm" id="instCloseExtBoxBtn">Hide</button>
-              </div>
-            </div>
-          </div>
-          <div id="instInviteBox" class="glass" style="display:none;padding:12px 14px;margin-bottom:14px;">
-            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
-              <div>
-                <strong style="font-size:13.5px;">Self-Serve Candidate Invite Link (valid 7 days · 1 seat)</strong>
-                <div class="muted" style="font-size:12px;">Share this link with an external candidate so they can enter their roles/skills and connect their existing Naukri / Indeed account directly.</div>
-              </div>
-              <div style="display:flex;gap:8px;align-items:center;flex:1;min-width:260px;">
-                <input id="instInviteUrl" type="text" readonly style="flex:1;font-size:12.5px;" />
-                <button type="button" class="btn btn-sm btn-accent" id="instCopyInviteBtn">Copy Link</button>
-                <button type="button" class="btn btn-sm" id="instCloseInviteBtn">Hide</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="actions" style="gap:8px;margin-bottom:12px;border-bottom:1px solid var(--glass-border);padding-bottom:10px;">
-            <button type="button" class="btn btn-sm btn-accent" id="candTabCandidates">Candidates (<span id="candTabCount">0</span>)</button>
-            <button type="button" class="btn btn-sm" id="candTabLogs">Application Logs (<span id="logTabCount">0</span>)</button>
           </div>
 
           <div id="candidatesTabPane">
-            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
+            <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--glass-border);">
               <div class="actions" id="candStatusPills" style="gap:8px;flex-wrap:wrap;">
                 <button type="button" class="btn btn-sm btn-accent" data-cand-pill="ALL">All <span class="muted" data-cand-pill-count="ALL" style="margin-left:4px;color:inherit;opacity:.8;">0</span></button>
                 <button type="button" class="btn btn-sm" data-cand-pill="RUNNING">Running Now <span class="muted" data-cand-pill-count="RUNNING" style="margin-left:4px;">0</span></button>
@@ -107,22 +87,24 @@
                 <button type="button" class="btn btn-sm" data-cand-pill="FAILED">Setup Failed <span class="muted" data-cand-pill-count="FAILED" style="margin-left:4px;">0</span></button>
                 <button type="button" class="btn btn-sm" data-cand-pill="SETUP_NEEDED">Setup Needed <span class="muted" data-cand-pill-count="SETUP_NEEDED" style="margin-left:4px;">0</span></button>
               </div>
-              <div class="actions" style="gap:8px;flex-wrap:wrap;align-items:center;">
-                <input id="candSearchInput" type="search" placeholder="Search name, email, role..." style="width:220px;" />
-                <select id="candSortSelect" style="width:150px;">
-                  <option value="RUNNING_FIRST" selected>Running First</option>
-                  <option value="LAST_ACTIVITY">Last Activity</option>
-                  <option value="MOST_APPLIED">Most Applied</option>
-                  <option value="NAME_ASC">Name A–Z</option>
-                </select>
-                <select id="candPageSize" style="width:96px;">
-                  <option value="10">10 / page</option>
-                  <option value="20" selected>20 / page</option>
-                  <option value="50">50 / page</option>
-                </select>
-                <div style="display:inline-flex;border:1px solid var(--glass-border);border-radius:10px;overflow:hidden;">
-                  <button type="button" class="btn btn-sm btn-accent" id="candViewCompact" style="border:none;border-radius:0;">Compact Table</button>
-                  <button type="button" class="btn btn-sm" id="candViewCards" style="border:none;border-radius:0;">Cards</button>
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+                <input id="candSearchInput" type="search" placeholder="Search name, email, role..." style="flex:1;min-width:220px;max-width:340px;" />
+                <div class="actions" style="gap:8px;flex-wrap:wrap;align-items:center;">
+                  <select id="candSortSelect" style="width:158px;">
+                    <option value="RUNNING_FIRST" selected>Running First</option>
+                    <option value="LAST_ACTIVITY">Last Activity</option>
+                    <option value="MOST_APPLIED">Most Applied</option>
+                    <option value="NAME_ASC">Name A–Z</option>
+                  </select>
+                  <select id="candPageSize" style="width:118px;">
+                    <option value="10">10 / page</option>
+                    <option value="20" selected>20 / page</option>
+                    <option value="50">50 / page</option>
+                  </select>
+                  <div style="display:inline-flex;border:1px solid var(--glass-border);border-radius:10px;overflow:hidden;">
+                    <button type="button" class="btn btn-sm btn-accent" id="candViewCompact" style="border:none;border-radius:0;">Table</button>
+                    <button type="button" class="btn btn-sm" id="candViewCards" style="border:none;border-radius:0;">Cards</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -147,23 +129,28 @@
               </div>
             </div>
           </div>
+        </section>
+      </div>
 
-          <div id="logsTabPane" style="display:none;">
-            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px;">
+      <!-- View 2: Application Logs (Dedicated View) -->
+      <div data-panel="logs" class="view-panel" style="display:none;flex-direction:column;gap:16px;">
+        <section class="glass panel">
+          <div id="logsTabPane">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px;">
               <div>
-                <h3 style="margin:0;font-size:16px;">Candidate Application Logs</h3>
-                <div class="muted" id="logMatchCount" style="margin-top:4px;font-size:12px;">0 matching logs</div>
+                <h2 style="margin:0;">Candidate Application Logs</h2>
+                <div class="muted" id="logMatchCount" style="margin-top:4px;font-size:12.5px;">0 matching logs</div>
               </div>
-              <div class="actions" style="align-items:center;flex-wrap:wrap;">
+              <div class="actions" style="align-items:center;flex-wrap:wrap;gap:8px;">
                 <input id="logSearchInput" type="text" placeholder="Search role or company..." style="width:220px;" />
                 <select id="logStudentFilter" style="width:200px;"><option value="ALL">All Candidates</option></select>
-                <select id="logStatusFilter" style="width:160px;">
+                <select id="logStatusFilter" style="width:165px;">
                   <option value="ALL">All Statuses</option>
                   <option value="APPLIED">Success (Applied)</option>
                   <option value="EXTERNAL_REDIRECT">External</option>
                   <option value="FAILED">Failed</option>
                 </select>
-                <select id="logPageSize" style="width:96px;">
+                <select id="logPageSize" style="width:118px;">
                   <option value="10">10 / page</option>
                   <option value="15" selected>15 / page</option>
                   <option value="25">25 / page</option>
@@ -171,8 +158,8 @@
                 </select>
               </div>
             </div>
-            <div id="logQuickCounts" class="muted" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px;font-size:12px;"></div>
-            <div style="max-height:460px;overflow-y:auto;overflow-x:auto;width:100%;border:1px solid var(--glass-border);border-radius:12px;">
+            <div id="logQuickCounts" class="muted" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px;font-size:12px;"></div>
+            <div style="max-height:540px;overflow-y:auto;overflow-x:auto;width:100%;border:1px solid var(--glass-border);border-radius:12px;">
               <table style="width:100%;border-collapse:separate;border-spacing:0;">
                 <thead>
                   <tr>
@@ -180,11 +167,10 @@
                     <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Candidate</th>
                     <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Portal</th>
                     <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Role &amp; Company</th>
-                    <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Fit</th>
                     <th style="position:sticky;top:0;z-index:10;background:var(--glass-bg-strong);box-shadow:0 1px 0 var(--glass-border);">Status</th>
                   </tr>
                 </thead>
-                <tbody id="studentLogsBody"><tr><td colspan="6" class="muted">No application activity yet</td></tr></tbody>
+                <tbody id="studentLogsBody"><tr><td colspan="5" class="muted">No application activity yet</td></tr></tbody>
               </table>
             </div>
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;">
@@ -277,30 +263,100 @@
         </section>
       </div>
 
-      <!-- View 3: Naukri Setup (Dedicated Module) -->
+      <!-- View 2: Naukri Module (Dedicated Screen with Filters, Keywords, Scouting & Logs) -->
       <div data-panel="naukri-setup" class="view-panel" style="display:none;flex-direction:column;gap:16px;">
         <section class="glass panel">
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px;">
-            <h2 style="margin:0;">Naukri.com Account Signup &amp; Profile Sync</h2>
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
+            <div>
+              <h2 style="margin:0;">Naukri Module — Auto-Apply, Keywords &amp; Setup</h2>
+              <div class="muted" style="font-size:12.5px;margin-top:4px;">Manage Naukri connections, scout experience-matched job counts per keyword, and run Naukri auto-apply.</div>
+            </div>
             <button type="button" class="btn btn-accent btn-sm" onclick="openNewPortalStudent('naukri')">+ Register New Candidate on Naukri</button>
           </div>
-          <p class="muted" style="margin-bottom:14px;">Dedicated Naukri registration flow: enrolls the student directly, captures Mobile SMS OTP, Work Status, Notice Period, CTC, and uploads <code>#attachCV</code>.</p>
-          <div id="instNaukriRows" style="display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--glass-border);">
+            <div class="actions" id="nkStatusPills" style="gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm btn-accent" data-nk-pill="ALL">All</button>
+              <button type="button" class="btn btn-sm" data-nk-pill="RUNNING">Running Now</button>
+              <button type="button" class="btn btn-sm" data-nk-pill="CONNECTED">Connected</button>
+              <button type="button" class="btn btn-sm" data-nk-pill="FAILED">Setup Failed</button>
+              <button type="button" class="btn btn-sm" data-nk-pill="SETUP_NEEDED">Setup Needed</button>
+            </div>
+            <input id="nkSearchInput" type="search" placeholder="Search Naukri candidate, role, skill..." style="width:260px;" />
+          </div>
+          <div id="instNaukriRows" style="display:flex;flex-direction:column;gap:14px;">
             <div class="muted">Loading students...</div>
           </div>
         </section>
       </div>
 
-      <!-- View 4: Indeed Setup (Dedicated Module) -->
+      <!-- View 3: Indeed Module (Dedicated Screen with Filters) -->
       <div data-panel="indeed-setup" class="view-panel" style="display:none;flex-direction:column;gap:16px;">
         <section class="glass panel">
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px;">
-            <h2 style="margin:0;">Indeed Account Signup &amp; Profile Sync</h2>
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
+            <div>
+              <h2 style="margin:0;">Indeed Module — Auto-Apply &amp; Setup</h2>
+              <div class="muted" style="font-size:12.5px;margin-top:4px;">Manage Indeed connections, sync <code>profile.indeed.com</code>, and run Indeed auto-apply.</div>
+            </div>
             <button type="button" class="btn btn-accent btn-sm" onclick="openNewPortalStudent('indeed')">+ Register New Candidate on Indeed</button>
           </div>
-          <p class="muted" style="margin-bottom:14px;">Dedicated Indeed auth flow: enrolls the student directly, verifies email passcode, and syncs <code>profile.indeed.com</code> resume &amp; Ready-to-Work.</p>
-          <div id="instIndeedRows" style="display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--glass-border);">
+            <div class="actions" id="inStatusPills" style="gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm btn-accent" data-in-pill="ALL">All</button>
+              <button type="button" class="btn btn-sm" data-in-pill="RUNNING">Running Now</button>
+              <button type="button" class="btn btn-sm" data-in-pill="CONNECTED">Connected</button>
+              <button type="button" class="btn btn-sm" data-in-pill="FAILED">Setup Failed</button>
+              <button type="button" class="btn btn-sm" data-in-pill="SETUP_NEEDED">Setup Needed</button>
+            </div>
+            <input id="inSearchInput" type="search" placeholder="Search Indeed candidate, role..." style="width:260px;" />
+          </div>
+          <div id="instIndeedRows" style="display:flex;flex-direction:column;gap:14px;">
             <div class="muted">Loading students...</div>
+          </div>
+        </section>
+      </div>
+
+      <!-- View 6: Invites & Chrome Companion -->
+      <div data-panel="invites-companion" class="view-panel" style="display:none;flex-direction:column;gap:16px;">
+        <section class="grid-2">
+          <div class="glass panel" style="display:flex;flex-direction:column;gap:12px;">
+            <div>
+              <h2 style="margin:0 0 6px;">Self-Serve Candidate Invite Link</h2>
+              <p class="muted" style="margin:0;font-size:13px;">Generate a 7-day, 1-seat link so an external candidate can enter their roles/skills and connect their existing Naukri or Indeed account directly.</p>
+            </div>
+            <div class="actions">
+              <button type="button" class="btn btn-accent" id="instInviteBtn">+ Generate Invite Link</button>
+            </div>
+            <div id="instInviteBox" style="display:none;padding:12px;border-radius:12px;border:1px solid var(--glass-border);background:rgba(255,255,255,0.55);">
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:6px;">Shareable Invite URL</label>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <input id="instInviteUrl" type="text" readonly style="flex:1;min-width:200px;font-size:12.5px;" />
+                <button type="button" class="btn btn-sm btn-accent" id="instCopyInviteBtn">Copy Link</button>
+                <button type="button" class="btn btn-sm" id="instCloseInviteBtn">Hide</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="glass panel" style="display:flex;flex-direction:column;gap:12px;">
+            <div>
+              <h2 style="margin:0 0 6px;">Chrome Companion Extension</h2>
+              <p class="muted" style="margin:0;font-size:13px;">Run Naukri &amp; Indeed auto-apply inside your real Chrome browser and stream every applied job straight back to this dashboard.</p>
+            </div>
+            <div class="actions">
+              <button type="button" class="btn btn-accent" id="instExtKeyBtn">Generate Companion Key</button>
+            </div>
+            <div id="instExtBox" style="display:none;padding:12px;border-radius:12px;border:1px solid var(--glass-border);background:rgba(255,255,255,0.55);">
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:6px;">30-Day Companion Key</label>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <input id="instExtKeyVal" type="text" readonly style="flex:1;min-width:200px;font-size:12.5px;" />
+                <button type="button" class="btn btn-sm btn-accent" id="instCopyExtKeyBtn">Copy Key</button>
+                <button type="button" class="btn btn-sm" id="instCloseExtBoxBtn">Hide</button>
+              </div>
+            </div>
+            <ol class="muted" style="margin:4px 0 0 18px;font-size:12.5px;line-height:1.6;">
+              <li>Open <code>chrome://extensions</code> and enable <strong>Developer mode</strong>.</li>
+              <li>Click <strong>Load unpacked</strong> and select <code>apps/chrome-extension</code>.</li>
+              <li>Paste your Companion Key in the extension popup and click <strong>Connect</strong>.</li>
+            </ol>
           </div>
         </section>
       </div>
@@ -336,11 +392,10 @@
               <th style="position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;">Date &amp; Time</th>
               <th style="position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;">Portal</th>
               <th style="position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;">Role &amp; Company</th>
-              <th style="position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;">Fit</th>
               <th style="position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;">Status</th>
               <th style="position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;">Run Ref</th>
             </tr></thead>
-            <tbody id="candLogsAppsBody"><tr><td colspan="6" class="muted">Loading...</td></tr></tbody>
+            <tbody id="candLogsAppsBody"><tr><td colspan="5" class="muted">Loading...</td></tr></tbody>
           </table>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap;">
@@ -421,15 +476,22 @@
     </div>
   </div>
   <script>
-    document.getElementById('instNav').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-view]');
-      if (!btn) return;
-      document.querySelectorAll('#instNav .nav-item').forEach((n) => n.classList.remove('active'));
-      btn.classList.add('active');
-      const target = btn.dataset.view;
+    function switchInstituteView(target) {
+      document.querySelectorAll('#instNav .nav-item').forEach((n) => {
+        n.classList.toggle('active', n.dataset.view === target);
+      });
       document.querySelectorAll('.view-panel').forEach((p) => {
         p.style.display = p.dataset.panel === target ? 'flex' : 'none';
       });
+      if (target === 'logs') renderStudentLogs();
+      if (target === 'naukri-setup') { renderNaukriModule(); renderPortalLogs('naukri'); }
+      if (target === 'indeed-setup') { renderIndeedModule(); renderPortalLogs('indeed'); }
+    }
+
+    document.getElementById('instNav').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-view]');
+      if (!btn) return;
+      switchInstituteView(btn.dataset.view);
     });
 
     async function load() {
@@ -482,11 +544,23 @@
       syncSelectedStudentCv();
 
       let hasLiveJob = false;
+      window.__runBusy = window.__runBusy || {};
+      window.__scoutBusy = window.__scoutBusy || {};
       for (const s of window.__students) {
         const runs = s.portalRuns || {};
-        if (['RUNNING', 'QUEUED'].includes(runs.naukri?.state) || ['RUNNING', 'QUEUED'].includes(runs.indeed?.state)) {
+        if (['RUNNING', 'QUEUED', 'IN_PROGRESS'].includes(runs.naukri?.state) || ['RUNNING', 'QUEUED', 'IN_PROGRESS'].includes(runs.indeed?.state)) {
           hasLiveJob = true;
-          break;
+        }
+        if (!['RUNNING', 'QUEUED', 'IN_PROGRESS'].includes(runs.naukri?.state)) delete window.__runBusy[`${s.id}:naukri`];
+        if (!['RUNNING', 'QUEUED', 'IN_PROGRESS'].includes(runs.indeed?.state)) delete window.__runBusy[`${s.id}:indeed`];
+        if (s.scoutCounts?.status === 'RUNNING') {
+          window.__scoutBusy[s.id] = true;
+          if (!window.__scoutCountTimers?.[s.id]) {
+            window.__scoutCountTimers = window.__scoutCountTimers || {};
+            window.__scoutCountTimers[s.id] = setTimeout(() => pollScoutCounts(s.id), 2000);
+          }
+        } else {
+          delete window.__scoutBusy[s.id];
         }
       }
 
@@ -494,73 +568,19 @@
       renderStudentCards();
       renderStudentLogs();
 
-      const naukriRowsEl = document.getElementById('instNaukriRows');
-      if (naukriRowsEl) {
-        const nkStudents = data.students.filter((s) => (s.granted_modules || []).includes('naukri') || grantedMods.has('naukri'));
-        naukriRowsEl.innerHTML = nkStudents.length
-          ? nkStudents.map((s) => {
-              const conn = portalConnBadge(s.naukri_status);
-              const run = (s.portalRuns && s.portalRuns.naukri) || { state: 'IDLE', applied: 0, external: 0, failed: 0, lastRunAt: null };
-              const rBadge = autoApplyBadge(run, s.naukri_status, s.auto_apply_paused);
-              const busy = ['RUNNING', 'QUEUED'].includes(run.state);
-              const lastStr = run.lastRunAt ? new Date(run.lastRunAt).toLocaleString() : 'Never run yet';
-              return `
-              <div class="glass" style="padding:14px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
-                <div>
-                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                    <strong>${AS.escapeHtml(s.locked_full_name)}</strong>
-                    <span class="badge ${conn.cls}">${AS.escapeHtml(conn.label)}</span>
-                    <span class="badge ${rBadge.cls}">${AS.escapeHtml(rBadge.label)}</span>
-                  </div>
-                  <div class="muted" style="margin-top:4px;">${AS.escapeHtml(s.email || '-')} &middot; Mobile: ${AS.escapeHtml(s.phone || 'Not set')}</div>
-                  <div class="muted" style="margin-top:4px;font-size:12px;">
-                    Applied: <strong>${run.applied || 0}</strong> &middot; External: <strong>${run.external || 0}</strong> &middot; Failed: <strong>${run.failed || 0}</strong> &middot; Last Run: ${AS.escapeHtml(lastStr)}
-                    ${run.failReason ? `<span style="color:var(--rose);"> &middot; ${AS.escapeHtml(run.failReason)}</span>` : ''}
-                  </div>
-                </div>
-                <div class="actions">
-                  ${s.naukri_status === 'ACTIVE' ? `<button type="button" class="btn btn-sm btn-accent" ${busy ? 'disabled' : ''} onclick="runAutoApply('${AS.escapeHtml(s.id)}','naukri')">${run.state === 'RUNNING' ? 'Running…' : run.state === 'QUEUED' ? 'Queued…' : 'Run Auto-Apply'}</button>` : ''}
-                  ${s.naukri_status === 'ACTIVE' ? `<button type="button" class="btn btn-sm" onclick="openNaukriProfile('${AS.escapeHtml(s.id)}')">Naukri Profile (Stage 2)</button>` : ''}
-                  <button type="button" class="btn btn-sm ${s.naukri_status === 'ACTIVE' ? '' : 'btn-accent'}" onclick="openSetup('${AS.escapeHtml(s.id)}','naukri')">${s.naukri_status === 'ACTIVE' ? 'Re-Sync / OTP' : 'Setup Naukri (Stage 1)'}</button>
-                </div>
-              </div>`;
-            }).join('')
-          : '<div class="muted">No students with Naukri module granted yet.</div>';
+      for (const selId of ['nkLogStudentFilter', 'inLogStudentFilter']) {
+        const el = document.getElementById(selId);
+        if (!el) continue;
+        const prev = el.value;
+        el.innerHTML = '<option value="ALL">All Candidates</option>' +
+          window.__students.map((s) => `<option value="${AS.escapeHtml(s.id)}">${AS.escapeHtml(s.locked_full_name)}</option>`).join('');
+        if (prev) el.value = prev;
       }
 
-      const indeedRowsEl = document.getElementById('instIndeedRows');
-      if (indeedRowsEl) {
-        const inStudents = data.students.filter((s) => (s.granted_modules || []).includes('indeed') || grantedMods.has('indeed'));
-        indeedRowsEl.innerHTML = inStudents.length
-          ? inStudents.map((s) => {
-              const conn = portalConnBadge(s.indeed_status);
-              const run = (s.portalRuns && s.portalRuns.indeed) || { state: 'IDLE', applied: 0, external: 0, failed: 0, lastRunAt: null };
-              const rBadge = autoApplyBadge(run, s.indeed_status, s.auto_apply_paused);
-              const busy = ['RUNNING', 'QUEUED'].includes(run.state);
-              const lastStr = run.lastRunAt ? new Date(run.lastRunAt).toLocaleString() : 'Never run yet';
-              return `
-              <div class="glass" style="padding:14px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
-                <div>
-                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                    <strong>${AS.escapeHtml(s.locked_full_name)}</strong>
-                    <span class="badge ${conn.cls}">${AS.escapeHtml(conn.label)}</span>
-                    <span class="badge ${rBadge.cls}">${AS.escapeHtml(rBadge.label)}</span>
-                  </div>
-                  <div class="muted" style="margin-top:4px;">${AS.escapeHtml(s.email || '-')} &middot; ${(s.target_roles || []).map((r) => AS.escapeHtml(r)).join(', ') || 'No target roles set'}</div>
-                  <div class="muted" style="margin-top:4px;font-size:12px;">
-                    Applied: <strong>${run.applied || 0}</strong> &middot; External: <strong>${run.external || 0}</strong> &middot; Failed: <strong>${run.failed || 0}</strong> &middot; Last Run: ${AS.escapeHtml(lastStr)}
-                    ${run.failReason ? `<span style="color:var(--rose);"> &middot; ${AS.escapeHtml(run.failReason)}</span>` : ''}
-                  </div>
-                </div>
-                <div class="actions">
-                  ${s.indeed_status === 'ACTIVE' ? `<button type="button" class="btn btn-sm btn-accent" ${busy ? 'disabled' : ''} onclick="runAutoApply('${AS.escapeHtml(s.id)}','indeed')">${run.state === 'RUNNING' ? 'Running…' : run.state === 'QUEUED' ? 'Queued…' : 'Run Auto-Apply'}</button>` : ''}
-                  ${s.indeed_status === 'ACTIVE' ? `<button type="button" class="btn btn-sm" onclick="openIndeedProfile('${AS.escapeHtml(s.id)}')">Indeed Profile (Stage 2)</button>` : ''}
-                  <button type="button" class="btn btn-sm ${s.indeed_status === 'ACTIVE' ? '' : 'btn-accent'}" onclick="openSetup('${AS.escapeHtml(s.id)}','indeed')">${s.indeed_status === 'ACTIVE' ? 'Re-Sync / OTP' : 'Setup Indeed (Stage 1)'}</button>
-                </div>
-              </div>`;
-            }).join('')
-          : '<div class="muted">No students with Indeed module granted yet.</div>';
-      }
+      renderNaukriModule();
+      renderIndeedModule();
+      renderPortalLogs('naukri');
+      renderPortalLogs('indeed');
 
       clearTimeout(window.__instPollTimer);
       syncRunStreams();
@@ -574,6 +594,13 @@
     }
 
     async function runAutoApply(studentId, mod) {
+      const lockKey = `${studentId}:${mod}`;
+      window.__runBusy = window.__runBusy || {};
+      if (window.__runBusy[lockKey]) return;
+      window.__runBusy[lockKey] = true;
+      renderNaukriModule();
+      renderIndeedModule();
+      renderStudentCards();
       try {
         AS.showToast(`Queuing ${mod === 'naukri' ? 'Naukri' : 'Indeed'} auto-apply run...`);
         await AS.api(`/api/institute/students/${encodeURIComponent(studentId)}/auto-apply?module=${encodeURIComponent(mod)}`, {
@@ -584,7 +611,43 @@
         AS.showToast(`${mod === 'naukri' ? 'Naukri' : 'Indeed'} run queued.`);
         await load();
       } catch (err) {
+        delete window.__runBusy[lockKey];
+        renderNaukriModule();
+        renderIndeedModule();
+        renderStudentCards();
         AS.showToast(err.message || 'Failed to queue auto-apply');
+      }
+    }
+
+    async function stopAutoApply(studentId, mod) {
+      const lockKey = `${studentId}:${mod}`;
+      window.__stopBusy = window.__stopBusy || {};
+      if (window.__stopBusy[lockKey]) return;
+      window.__stopBusy[lockKey] = true;
+      renderNaukriModule();
+      try {
+        AS.showToast(`Stopping ${mod === 'naukri' ? 'Naukri' : 'Indeed'} run...`);
+        await AS.api(`/api/institute/students/${encodeURIComponent(studentId)}/auto-apply/stop?module=${encodeURIComponent(mod)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ module: mod }),
+        });
+        for (let attempt = 0; attempt < 15; attempt += 1) {
+          await new Promise((r) => setTimeout(r, 2000));
+          await load();
+          const st = (window.__students || []).find((x) => x.id === studentId);
+          const curState = st?.portalRuns?.[mod]?.state || 'IDLE';
+          if (!['RUNNING', 'QUEUED', 'IN_PROGRESS'].includes(curState)) {
+            AS.showToast(`${mod === 'naukri' ? 'Naukri' : 'Indeed'} stopped cleanly. Click Resume Naukri to continue.`);
+            break;
+          }
+        }
+      } catch (err) {
+        AS.showToast(err.message || 'Failed to stop auto-apply');
+      } finally {
+        delete window.__stopBusy[lockKey];
+        delete window.__runBusy?.[lockKey];
+        renderNaukriModule();
       }
     }
 
@@ -673,7 +736,7 @@
       if (st === 'ACTIVE') return { cls: 'badge-green', label: 'CONNECTED' };
       if (st === 'OTP_REQUIRED' || st === 'VERIFICATION_REQUIRED') return { cls: 'badge-rose', label: 'OTP REQUIRED' };
       if (st === 'SETUP_FAILED') return { cls: 'badge-rose', label: 'SETUP FAILED' };
-      return { cls: 'badge-amber', label: 'SETUP NEEDED' };
+      return { cls: 'badge-amber', label: 'NOT CONNECTED' };
     }
 
     function autoApplyBadge(run, connStatus, paused) {
@@ -717,17 +780,12 @@
       window.__candPage = 1; renderStudentCards();
     }
     function syncCandTabs() {
-      const tab = window.__candActiveTab || 'candidates';
-      const cPane = document.getElementById('candidatesTabPane');
-      const lPane = document.getElementById('logsTabPane');
-      const cBtn = document.getElementById('candTabCandidates');
-      const lBtn = document.getElementById('candTabLogs');
-      if (cPane) cPane.style.display = tab === 'candidates' ? '' : 'none';
-      if (lPane) lPane.style.display = tab === 'logs' ? '' : 'none';
-      if (cBtn) cBtn.className = `btn btn-sm ${tab === 'candidates' ? 'btn-accent' : ''}`;
-      if (lBtn) lBtn.className = `btn btn-sm ${tab === 'logs' ? 'btn-accent' : ''}`;
+      // Application Logs is now a dedicated top-level sidebar view
     }
-    function setCandTab(tab) { window.__candActiveTab = tab; syncCandTabs(); if (tab === 'logs') renderStudentLogs(); }
+    function setCandTab(tab) {
+      if (tab === 'logs') switchInstituteView('logs');
+      else switchInstituteView('students');
+    }
     function updateCandBulkBar() {
       const n = (window.__candSelected || new Set()).size;
       const bar = document.getElementById('candBulkBar');
@@ -838,16 +896,20 @@
 
       const renderPortalLane = (s, mod, label, connStatus, run) => {
         const conn = portalConnBadge(connStatus);
-        const rBadge = autoApplyBadge(run, connStatus, s.auto_apply_paused);
+        const rBadgeBase = autoApplyBadge(run, connStatus, s.auto_apply_paused);
         const isActive = connStatus === 'ACTIVE';
         const busy = ['RUNNING', 'QUEUED'].includes(run.state);
         const runBtnText = run.state === 'RUNNING' ? 'Running…' : run.state === 'QUEUED' ? 'Queued…' : `Run ${label}`;
         const progressId = `runprog-${s.id}-${mod}`;
+        const scanned = run.totalScannedSoFar ?? 0;
+        const totalAvailable = run.totalJobsAvailable ?? run.locationTotal ?? null;
+        const scanInProgress = mod === 'naukri' && run.totalJobsAvailable > 0 && (run.totalScannedSoFar ?? 0) < run.totalJobsAvailable;
+        const rBadge = scanInProgress ? { cls: 'badge-amber', label: 'IN PROGRESS' } : rBadgeBase;
         return `
           <div style="background:rgba(255,255,255,0.58);border:1px solid var(--glass-border);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
               <strong style="font-size:13.5px;">${label}</strong>
-              <div style="display:flex;flex-wrap:wrap;gap:6px;"><span class="badge ${conn.cls}">${AS.escapeHtml(conn.label)}</span><span class="badge ${rBadge.cls}">${AS.escapeHtml(rBadge.label)}</span></div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;"><span class="badge ${conn.cls}">${AS.escapeHtml(conn.label)}</span>${isActive || s.auto_apply_paused ? `<span class="badge ${rBadge.cls}">${AS.escapeHtml(rBadge.label)}</span>` : ''}</div>
             </div>
             <div class="muted" style="font-size:12px;display:flex;flex-wrap:wrap;gap:10px;">
               ${run.scouted != null ? `<span>Scouted: <strong>${run.scouted}</strong></span>` : ''}
@@ -856,15 +918,15 @@
               ${run.jobId ? `<span title="${AS.escapeHtml(run.jobId)}" style="opacity:0.75;">Ref: ${AS.escapeHtml(String(run.jobId).slice(-8))}</span>` : ''}
               ${run.failReason ? `<span style="color:var(--rose);">${AS.escapeHtml(run.failReason)}</span>` : ''}
             </div>
-            ${mod === 'naukri' && run.locationTotal != null ? `<div class="muted" style="font-size:12px;opacity:0.85;">${AS.escapeHtml(s.current_location || 'Location')} (${AS.escapeHtml((s.target_roles || [])[0] || 'Role')}): ${run.locationTotal} total jobs &middot; ${run.nativeReady ?? 0} native ready</div>` : ''}
+              ${mod === 'naukri' ? `<div class="muted" style="font-size:12px;opacity:0.85;">${AS.escapeHtml(s.current_location || 'Location')} (${AS.escapeHtml((s.target_roles || [])[0] || 'Role')}): Scanned: ${scanned} / ${totalAvailable ?? '?'} &middot; Applied: ${run.applied || 0}</div>` : ''}
             <div id="${progressId}" data-run-progress="1" data-candidate-id="${AS.escapeHtml(s.id)}" data-module="${mod}" data-job-id="${AS.escapeHtml(run.jobId || '')}" data-busy="${busy ? '1' : '0'}" style="${busy ? '' : 'display:none;'}border:1px solid var(--glass-border);border-radius:10px;padding:10px 12px;background:rgba(255,255,255,0.45);">
               <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12px;margin-bottom:6px;"><span class="run-step muted">Starting...</span><strong class="run-count">0 / 0</strong></div>
               <div style="height:7px;background:rgba(15,23,42,0.08);border-radius:999px;overflow:hidden;"><div class="run-bar" style="height:100%;width:0%;background:var(--accent);transition:width .25s ease;"></div></div>
               <details class="run-details" style="margin-top:8px;" ${busy ? 'open' : ''}><summary class="muted" style="cursor:pointer;font-size:12px;">Recent jobs (live)</summary><div class="run-jobs" style="margin-top:8px;display:flex;flex-direction:column;gap:6px;font-size:12px;"></div></details>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:8px;">
-              <button type="button" class="btn btn-sm ${isActive ? '' : 'btn-accent'}" onclick="openSetup('${AS.escapeHtml(s.id)}','${mod}')">${isActive ? 'Re-Sync / OTP' : `Setup ${label}`}</button>
-              ${isActive ? `<button type="button" class="btn btn-sm btn-accent" ${busy ? 'disabled' : ''} onclick="runAutoApply('${AS.escapeHtml(s.id)}','${mod}')">${runBtnText}</button>` : ''}
+              ${!isActive ? `<button type="button" class="btn btn-sm btn-accent" onclick="openSetup('${AS.escapeHtml(s.id)}','${mod}')">Setup ${label}</button>` : ''}
+              ${isActive ? `<button type="button" class="btn btn-sm btn-accent" ${busy || window.__runBusy?.[`${s.id}:${mod}`] ? 'disabled' : ''} onclick="runAutoApply('${AS.escapeHtml(s.id)}','${mod}')">${busy || window.__runBusy?.[`${s.id}:${mod}`] ? (run.state === 'RUNNING' ? 'Running…' : 'Queued…') : runBtnText}</button>` : ''}
             </div>
           </div>`;
       };
@@ -884,7 +946,6 @@
             ${isActive
               ? `<button type="button" class="btn btn-sm ${busy ? '' : 'btn-accent'}" style="padding:4px 8px;font-size:11px;" ${busy ? 'disabled' : ''} onclick="runAutoApply('${AS.escapeHtml(s.id)}','${mod}')">${runBtnText}</button>`
               : `<button type="button" class="btn btn-sm btn-accent" style="padding:4px 8px;font-size:11px;" onclick="openSetup('${AS.escapeHtml(s.id)}','${mod}')">Setup ${label}</button>`}
-            ${isActive && !busy ? `<button type="button" class="btn btn-sm" style="padding:4px 8px;font-size:11px;" onclick="openSetup('${AS.escapeHtml(s.id)}','${mod}')">Re-Sync</button>` : ''}
           </div>
           ${busy ? `<div style="display:flex;align-items:center;gap:6px;"><div style="height:5px;flex:1;min-width:64px;max-width:120px;background:rgba(15,23,42,0.08);border-radius:999px;overflow:hidden;"><div style="height:100%;width:${pct}%;background:var(--accent);"></div></div><span class="muted" style="font-size:10px;white-space:nowrap;">${processed}/${total || '?'}</span></div>` : ''}
         </div>`;
@@ -978,14 +1039,22 @@
           const lanes = [];
           if (hasNaukri) lanes.push(renderPortalLane(s, 'naukri', 'Naukri', s.naukri_status, nkRun));
           if (hasIndeed) lanes.push(renderPortalLane(s, 'indeed', 'Indeed', s.indeed_status, inRun));
+          const nkConn = portalConnBadge(s.naukri_status);
+          const inConn = portalConnBadge(s.indeed_status);
+          const expTxt = s.total_experience_years != null && String(s.total_experience_years) !== '' ? `${s.total_experience_years} yrs` : '';
           return `
-            <div style="background:var(--glass-bg-strong);border:1px solid var(--glass-border);border-radius:16px;padding:16px 18px;display:flex;flex-direction:column;gap:14px;">
+            <div style="background:var(--glass-bg-strong);border:1px solid var(--glass-border);border-radius:16px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;">
               <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
                 <div style="display:flex;align-items:center;gap:12px;min-width:220px;">
                   <input type="checkbox" data-cand-select="${AS.escapeHtml(s.id)}" ${selected ? 'checked' : ''} style="margin-top:2px;" />
                   <div style="width:40px;height:40px;border-radius:12px;background:rgba(194,65,12,0.12);color:var(--accent);font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${AS.escapeHtml(initialsFor(s.locked_full_name))}</div>
                   <div>
-                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><strong style="font-size:15px;">${AS.escapeHtml(s.locked_full_name)}</strong><span class="badge ${s.status === 'ACTIVE' ? 'badge-green' : 'badge-amber'}">${AS.escapeHtml(s.status)}</span>${s.master_cv_score != null ? `<span class="badge badge-blue">CV: ${s.master_cv_score} / 100</span>` : ''}</div>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <strong style="font-size:15px;">${AS.escapeHtml(s.locked_full_name)}</strong>
+                      <span class="badge ${s.status === 'ACTIVE' ? 'badge-green' : 'badge-amber'}">${AS.escapeHtml(s.status)}</span>
+                      ${s.master_cv_score != null ? `<span class="badge badge-blue">CV: ${s.master_cv_score} / 100</span>` : ''}
+                      ${expTxt ? `<span class="badge badge-blue">${AS.escapeHtml(expTxt)}</span>` : ''}
+                    </div>
                     <div class="muted" style="font-size:12.5px;margin-top:2px;">${AS.escapeHtml(s.email || '-')}${s.current_location ? ` &middot; ${AS.escapeHtml(s.current_location)}` : ''}</div>
                   </div>
                 </div>
@@ -993,19 +1062,32 @@
                   <span class="badge badge-green" title="Success">Success: ${st.applied}</span>
                   <span class="badge badge-amber" title="External Redirect">Ext: ${st.external}</span>
                   <span class="badge badge-rose" title="Failed">Failed: ${st.failed}</span>
-                  <button type="button" class="btn btn-sm" onclick="openAiKeywordsModal('${AS.escapeHtml(s.id)}')">✨ AI Keywords</button>
                   <button type="button" class="btn btn-sm" onclick="filterLogsForStudent('${AS.escapeHtml(s.id)}')">Logs</button>
                   ${s.master_cv_score != null ? `<a class="btn btn-sm" href="/api/cv/download/${AS.escapeHtml(s.id)}" style="text-decoration:none;">PDF</a>` : ''}
                 </div>
               </div>
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">${lanes.join('') || '<div class="muted">No portal modules assigned yet.</div>'}</div>
-              <div class="muted" style="font-size:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;border-top:1px solid var(--glass-border);padding-top:8px;">
-                <span>Last Activity: ${AS.escapeHtml(lastTime)}</span>
-                <span style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">${(s.target_roles || []).length ? `<span>Target Roles: ${AS.escapeHtml((s.target_roles || []).join(', '))}</span>` : '<span>Target Roles: -</span>'}<span class="badge badge-blue" id="kwcount-${AS.escapeHtml(s.id)}">Keywords: ${(s.approved_keywords || []).length}</span></span>
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding-top:10px;border-top:1px solid var(--glass-border);">
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                  ${hasNaukri ? `<button type="button" class="btn btn-sm" onclick="switchInstituteView('naukri-setup')" style="display:inline-flex;align-items:center;gap:6px;"><span>Naukri</span><span class="badge ${nkConn.cls}" style="font-size:10.5px;">${AS.escapeHtml(nkConn.label)}</span></button>` : ''}
+                  ${hasIndeed ? `<button type="button" class="btn btn-sm" onclick="switchInstituteView('indeed-setup')" style="display:inline-flex;align-items:center;gap:6px;"><span>Indeed</span><span class="badge ${inConn.cls}" style="font-size:10.5px;">${AS.escapeHtml(inConn.label)}</span></button>` : ''}
+                  <span class="badge badge-blue" id="kwcount-${AS.escapeHtml(s.id)}">${(s.approved_keywords || []).length} keywords</span>
+                </div>
+                <div class="muted" style="font-size:12px;">
+                  ${(s.target_roles || []).length ? `Roles: ${AS.escapeHtml((s.target_roles || []).join(', '))} &middot; ` : ''}Last Activity: ${AS.escapeHtml(lastTime)}
+                </div>
               </div>
             </div>`;
         }).join('');
       }
+
+      container.querySelectorAll('[data-inline-kw-input]').forEach((inp) => {
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            addInlineKeyword(inp.getAttribute('data-inline-kw-input'));
+          }
+        });
+      });
 
       container.querySelectorAll('[data-cand-select]').forEach((el) => { el.addEventListener('change', () => toggleCandSelection(el.getAttribute('data-cand-select'), el.checked)); });
       const selectAll = container.querySelector('#candSelectAll');
@@ -1052,10 +1134,284 @@
     document.getElementById('candViewCards').addEventListener('click', () => setCandViewMode('cards'));
     document.getElementById('candBulkClear').addEventListener('click', clearCandSelection);
     document.getElementById('candBulkRunNaukri').addEventListener('click', runNaukriForSelected);
-    document.getElementById('candTabCandidates').addEventListener('click', () => setCandTab('candidates'));
-    document.getElementById('candTabLogs').addEventListener('click', () => setCandTab('logs'));
+    document.getElementById('candTabCandidates')?.addEventListener('click', () => setCandTab('candidates'));
+    document.getElementById('candTabLogs')?.addEventListener('click', () => setCandTab('logs'));
 
     window.__logPage = window.__logPage || 1;
+
+    window.__nkFilter = 'ALL';
+    window.__inFilter = 'ALL';
+
+    function renderNaukriModule() {
+      const el = document.getElementById('instNaukriRows');
+      if (!el) return;
+      const grantedMods = window.__instGrantedMods || new Set();
+      const q = (document.getElementById('nkSearchInput')?.value || '').trim().toLowerCase();
+      const filt = window.__nkFilter || 'ALL';
+      const list = (window.__students || [])
+        .filter((s) => (s.granted_modules || []).includes('naukri') || grantedMods.has('naukri'))
+        .filter((s) => {
+          const r = s.portalRuns?.naukri || {};
+          if (filt === 'RUNNING') return ['RUNNING', 'QUEUED'].includes(r.state);
+          if (filt === 'CONNECTED') return s.naukri_status === 'ACTIVE';
+          if (filt === 'FAILED') return ['SETUP_FAILED', 'OTP_REQUIRED', 'VERIFICATION_REQUIRED'].includes(s.naukri_status);
+          if (filt === 'SETUP_NEEDED') return s.naukri_status !== 'ACTIVE';
+          return true;
+        })
+        .filter((s) => {
+          if (!q) return true;
+          return [s.locked_full_name, s.email, s.current_location, ...(s.target_roles || []), ...(s.approved_keywords || [])].join(' ').toLowerCase().includes(q);
+        });
+
+      el.innerHTML = list.length
+        ? list.map((s) => {
+            const conn = portalConnBadge(s.naukri_status);
+            const run = s.portalRuns?.naukri || { state: 'IDLE', applied: 0, external: 0, failed: 0, lastRunAt: null };
+            const isActive = s.naukri_status === 'ACTIVE';
+            const runLocked = ['RUNNING', 'QUEUED', 'IN_PROGRESS'].includes(run.state) || Boolean(window.__runBusy?.[`${s.id}:naukri`]);
+            const scoutLocked = s.scoutCounts?.status === 'RUNNING' || Boolean(window.__scoutBusy?.[s.id]);
+            const lastStr = run.lastRunAt ? new Date(run.lastRunAt).toLocaleString() : 'Never run yet';
+            const scanned = run.totalScannedSoFar ?? 0;
+            const totalAvailable = run.totalJobsAvailable ?? run.locationTotal ?? '?';
+            const scanInProgress = totalAvailable !== '?' && Number(scanned) < Number(totalAvailable);
+            const activeKwNorm = run.activeQueryKey ? String(run.activeQueryKey).split('__')[0].trim().toLowerCase() : '';
+            const cursorsObj = (run.queryCursors && typeof run.queryCursors === 'object') ? run.queryCursors : {};
+            const normKwKey = (kw) => String(kw || '').toLowerCase().replace(/[^a-z0-9.+#]+/g, ' ').replace(/\s+/g, ' ').trim();
+            const findCursorForKw = (kw) => {
+              const nk = normKwKey(kw);
+              if (!nk) return null;
+              for (const [k, v] of Object.entries(cursorsObj)) {
+                if (k.startsWith('__') || !v || typeof v !== 'object') continue;
+                if (k.split('__')[0].trim().toLowerCase() === nk) return v;
+              }
+              return null;
+            };
+            const rBadge = runLocked
+              ? { cls: 'badge-blue', label: run.state === 'RUNNING' ? 'RUNNING NOW' : run.state === 'IN_PROGRESS' ? 'IN PROGRESS' : 'QUEUED' }
+              : (scanInProgress ? { cls: 'badge-amber', label: 'IN PROGRESS' } : autoApplyBadge(run, s.naukri_status, s.auto_apply_paused));
+            const expLabel = s.total_experience_years != null && String(s.total_experience_years) !== '' ? `${s.total_experience_years} yrs` : 'Any exp';
+            const countMap = new Map(((s.scoutCounts && s.scoutCounts.counts) || []).map((c) => [String(c.keyword || '').toLowerCase(), c.count]));
+            const seenKw = new Set();
+            const uniqueKeywords = (s.approved_keywords || []).filter((kw) => {
+              const k = String(kw || '').trim().toLowerCase();
+              if (!k || seenKw.has(k)) return false;
+              seenKw.add(k);
+              return true;
+            });
+            let overallScanned = 0;
+            let completedKwCount = 0;
+            let activeKwIdx = -1;
+            let activeKwDisplay = '';
+            uniqueKeywords.forEach((kw, idx) => {
+              const cur = findCursorForKw(kw);
+              const isCurActive = Boolean(activeKwNorm && normKwKey(kw) === activeKwNorm);
+              if (isCurActive) {
+                activeKwIdx = idx + 1;
+                activeKwDisplay = kw;
+              }
+              const kwScanned = Number(cur?.totalScannedSoFar || (isCurActive ? scanned : 0) || 0);
+              overallScanned += kwScanned;
+              if (cur?.isComplete) completedKwCount += 1;
+            });
+            if (!overallScanned && scanned > 0) overallScanned = Number(scanned);
+            const overallScoutTotal = s.scoutCounts?.totalAcrossKeywords > 0 ? s.scoutCounts.totalAcrossKeywords : null;
+            const kwPct = totalAvailable !== '?' && Number(totalAvailable) > 0
+              ? Math.min(100, Math.round((Number(scanned) / Number(totalAvailable)) * 100))
+              : 0;
+            return `
+              <div style="background:var(--glass-bg-strong);border:1px solid var(--glass-border);border-radius:16px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0;max-width:100%;overflow:hidden;box-sizing:border-box;">
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;min-width:0;">
+                  <div style="flex:1 1 280px;min-width:0;">
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <strong style="font-size:15px;">${AS.escapeHtml(s.locked_full_name)}</strong>
+                      <span class="badge ${conn.cls}">${AS.escapeHtml(conn.label)}</span>
+                      ${isActive || s.auto_apply_paused ? `<span class="badge ${rBadge.cls}">${AS.escapeHtml(rBadge.label)}</span>` : ''}
+                      <span class="badge badge-blue">${AS.escapeHtml(expLabel)}</span>
+                    </div>
+                    <div class="muted" style="margin-top:4px;font-size:12.5px;overflow-wrap:anywhere;">${AS.escapeHtml(s.email || '-')} &middot; ${AS.escapeHtml(s.current_location || 'India')} &middot; Mobile: ${AS.escapeHtml(s.phone || 'Not set')} &middot; Last Run: ${AS.escapeHtml(lastStr)}</div>
+                    ${run.failReason ? `<div style="margin-top:4px;font-size:12px;color:var(--rose);">${AS.escapeHtml(run.failReason)}</div>` : ''}
+                  </div>
+                  <div class="actions" style="gap:8px;flex-wrap:wrap;justify-content:flex-end;flex:0 1 auto;min-width:0;">
+                    ${isActive ? `<button type="button" class="btn btn-sm btn-accent" ${runLocked ? 'disabled' : ''} onclick="runAutoApply('${AS.escapeHtml(s.id)}','naukri')">${runLocked ? (run.state === 'RUNNING' ? 'Running…' : run.state === 'IN_PROGRESS' ? 'Scanning…' : 'Queued…') : (overallScanned > 0 && completedKwCount < uniqueKeywords.length ? 'Resume Naukri' : 'Run Naukri')}</button>` : ''}
+                    ${isActive && runLocked ? `<button type="button" class="btn btn-sm" style="border-color:rgba(220,38,38,0.45);color:var(--rose,#dc2626);background:rgba(220,38,38,0.08);" ${window.__stopBusy?.[`${s.id}:naukri`] ? 'disabled' : ''} onclick="stopAutoApply('${AS.escapeHtml(s.id)}','naukri')">${window.__stopBusy?.[`${s.id}:naukri`] ? 'Stopping…' : 'Stop'}</button>` : ''}
+                    ${isActive ? `<button type="button" class="btn btn-sm" onclick="openNaukriProfile('${AS.escapeHtml(s.id)}')">Naukri Profile</button>` : ''}
+                    ${!isActive ? `<button type="button" class="btn btn-sm btn-accent" onclick="openSetup('${AS.escapeHtml(s.id)}','naukri')">Setup Naukri</button>` : ''}
+                    <button type="button" class="btn btn-sm" onclick="filterLogsForStudent('${AS.escapeHtml(s.id)}')">Logs</button>
+                  </div>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;min-width:0;">
+                  <div style="background:rgba(255,255,255,0.62);border:1px solid var(--glass-border);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;">
+                    <div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;">Active Keyword${activeKwDisplay ? ` (${activeKwIdx}/${uniqueKeywords.length})` : ''}</div>
+                    <div style="font-size:13.5px;font-weight:700;">${activeKwDisplay ? AS.escapeHtml(activeKwDisplay) : 'Not started'}</div>
+                    <div class="muted" style="font-size:12px;">Scanned: <strong>${Number(scanned).toLocaleString()}</strong> / <strong>${totalAvailable === '?' ? '?' : Number(totalAvailable).toLocaleString()}</strong>${totalAvailable !== '?' ? ` (${kwPct}%)` : ''}</div>
+                    <div style="height:5px;background:rgba(15,23,42,0.08);border-radius:999px;overflow:hidden;margin-top:2px;"><div style="height:100%;width:${kwPct}%;background:var(--accent);"></div></div>
+                  </div>
+                  <div style="background:rgba(255,255,255,0.62);border:1px solid var(--glass-border);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;">
+                    <div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;">Overall Scan Progress</div>
+                    <div style="font-size:13.5px;font-weight:700;">${overallScanned.toLocaleString()}${overallScoutTotal ? ` / ${overallScoutTotal.toLocaleString()}` : ''} jobs</div>
+                    <div class="muted" style="font-size:12px;">Keywords completed: <strong>${completedKwCount}</strong> / <strong>${uniqueKeywords.length}</strong></div>
+                  </div>
+                  <div style="background:rgba(255,255,255,0.62);border:1px solid var(--glass-border);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;">
+                    <div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;">Applications</div>
+                    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:2px;">
+                      <span style="font-size:13px;"><strong style="color:var(--mint,#16a34a);font-size:15px;">${run.applied || 0}</strong> Applied</span>
+                      <span style="font-size:12.5px;" class="muted"><strong>${run.external || 0}</strong> External</span>
+                      <span style="font-size:12.5px;${(run.failed || 0) > 0 ? 'color:var(--rose);' : ''}" class="${(run.failed || 0) > 0 ? '' : 'muted'}"><strong>${run.failed || 0}</strong> Failed</span>
+                    </div>
+                  </div>
+                </div>
+                <div style="background:rgba(255,255,255,0.52);border:1px solid var(--glass-border);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-width:0;max-width:100%;box-sizing:border-box;">
+                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;min-width:0;">
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;">
+                      <strong style="font-size:12.5px;">Naukri Scouting Keywords</strong>
+                      <span class="badge badge-blue">${uniqueKeywords.length} keywords</span>
+                      ${s.scoutCounts ? `<button type="button" onclick="openScoutCountsModal('${AS.escapeHtml(s.id)}', false)" class="badge ${scoutLocked ? 'badge-amber' : 'badge-green'}" style="border:none;cursor:pointer;" title="View keyword job counts table">${scoutLocked ? `Scouting ${s.scoutCounts.completedKeywords || 0}/${s.scoutCounts.totalKeywords || uniqueKeywords.length}…` : `Scouted: ${(s.scoutCounts.totalAcrossKeywords || 0).toLocaleString()} jobs ↗`}</button>` : ''}
+                    </div>
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;">
+                      <input type="text" data-inline-kw-input="${AS.escapeHtml(s.id)}" placeholder="Add keyword..." style="width:140px;min-width:110px;padding:4px 8px;font-size:12px;" />
+                      <button type="button" class="btn btn-sm" style="padding:4px 9px;font-size:11.5px;" onclick="addInlineKeyword('${AS.escapeHtml(s.id)}')">+ Add</button>
+                      <button type="button" class="btn btn-sm" style="padding:4px 9px;font-size:11.5px;" onclick="openAiKeywordsModal('${AS.escapeHtml(s.id)}')">Edit / AI</button>
+                      <button type="button" class="btn btn-sm btn-accent" style="padding:4px 10px;font-size:11.5px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;" ${scoutLocked ? 'disabled' : ''} onclick="openScoutCountsModal('${AS.escapeHtml(s.id)}', true)" title="Scout live Naukri job counts and view table">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                        ${scoutLocked ? 'Scouting…' : 'Scout Counts'}
+                      </button>
+                    </div>
+                  </div>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                    ${uniqueKeywords.length
+                      ? uniqueKeywords.map((kw) => {
+                          const cur = findCursorForKw(kw);
+                          const isCurActive = Boolean(activeKwNorm && normKwKey(kw) === activeKwNorm);
+                          const isDone = Boolean(cur?.isComplete);
+                          const kwScanned = Number(cur?.totalScannedSoFar || (isCurActive ? scanned : 0) || 0);
+                          const kwTotal = cur?.totalJobsAvailable || (isCurActive && totalAvailable !== '?' ? Number(totalAvailable) : null);
+                          const chipCls = isDone ? 'badge-green' : (isCurActive && runLocked ? 'badge-amber' : 'badge-blue');
+                          const prefix = isDone ? '✓ ' : (isCurActive && runLocked ? '● ' : '');
+                          const cntHtml = kwScanned > 0 && typeof kwTotal === 'number'
+                            ? `<span style="opacity:0.9;font-weight:700;">&middot; ${kwScanned.toLocaleString()} / ${kwTotal.toLocaleString()}</span>`
+                            : '';
+                          return `<span class="badge ${chipCls}" style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;font-size:11.5px;"><span>${prefix}${AS.escapeHtml(kw)}</span>${cntHtml}<button type="button" title="Remove ${AS.escapeHtml(kw)}" onclick="removeInlineKeyword('${AS.escapeHtml(s.id)}', ${JSON.stringify(String(kw)).replace(/"/g, '&quot;')})" style="border:none;background:transparent;color:inherit;cursor:pointer;font-weight:700;padding:0;line-height:1;font-size:13px;">&times;</button></span>`;
+                        }).join('')
+                      : '<span class="muted" style="font-size:12px;">No keywords set yet — add keywords above to scout Naukri jobs.</span>'}
+                  </div>
+                </div>
+              </div>`;
+          }).join('')
+        : '<div class="muted">No matching Naukri candidates.</div>';
+
+      el.querySelectorAll('[data-inline-kw-input]').forEach((inp) => {
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') { e.preventDefault(); addInlineKeyword(inp.getAttribute('data-inline-kw-input')); }
+        });
+      });
+    }
+
+    function renderIndeedModule() {
+      const el = document.getElementById('instIndeedRows');
+      if (!el) return;
+      const grantedMods = window.__instGrantedMods || new Set();
+      const q = (document.getElementById('inSearchInput')?.value || '').trim().toLowerCase();
+      const filt = window.__inFilter || 'ALL';
+      const list = (window.__students || [])
+        .filter((s) => (s.granted_modules || []).includes('indeed') || grantedMods.has('indeed'))
+        .filter((s) => {
+          const r = s.portalRuns?.indeed || {};
+          if (filt === 'RUNNING') return ['RUNNING', 'QUEUED'].includes(r.state);
+          if (filt === 'CONNECTED') return s.indeed_status === 'ACTIVE';
+          if (filt === 'FAILED') return ['SETUP_FAILED', 'OTP_REQUIRED', 'VERIFICATION_REQUIRED'].includes(s.indeed_status);
+          if (filt === 'SETUP_NEEDED') return s.indeed_status !== 'ACTIVE';
+          return true;
+        })
+        .filter((s) => {
+          if (!q) return true;
+          return [s.locked_full_name, s.email, s.current_location, ...(s.target_roles || [])].join(' ').toLowerCase().includes(q);
+        });
+
+      el.innerHTML = list.length
+        ? list.map((s) => {
+            const conn = portalConnBadge(s.indeed_status);
+            const run = s.portalRuns?.indeed || { state: 'IDLE', applied: 0, external: 0, failed: 0, lastRunAt: null };
+            const isActive = s.indeed_status === 'ACTIVE';
+            const rBadge = autoApplyBadge(run, s.indeed_status, s.auto_apply_paused);
+            const busy = ['RUNNING', 'QUEUED'].includes(run.state) || Boolean(window.__runBusy?.[`${s.id}:indeed`]);
+            const lastStr = run.lastRunAt ? new Date(run.lastRunAt).toLocaleString() : 'Never run yet';
+            return `
+              <div style="background:var(--glass-bg-strong);border:1px solid var(--glass-border);border-radius:16px;padding:16px 18px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+                <div>
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <strong style="font-size:15px;">${AS.escapeHtml(s.locked_full_name)}</strong>
+                    <span class="badge ${conn.cls}">${AS.escapeHtml(conn.label)}</span>
+                    ${isActive || s.auto_apply_paused ? `<span class="badge ${rBadge.cls}">${AS.escapeHtml(rBadge.label)}</span>` : ''}
+                  </div>
+                  <div class="muted" style="margin-top:4px;font-size:12.5px;">${AS.escapeHtml(s.email || '-')} &middot; ${(s.target_roles || []).map((r) => AS.escapeHtml(r)).join(', ') || 'No target roles set'}</div>
+                  <div class="muted" style="margin-top:4px;font-size:12px;">
+                    Applied: <strong>${run.applied || 0}</strong> &middot; External: <strong>${run.external || 0}</strong> &middot; Failed: <strong>${run.failed || 0}</strong> &middot; Last Run: ${AS.escapeHtml(lastStr)}
+                    ${run.failReason ? `<span style="color:var(--rose);"> &middot; ${AS.escapeHtml(run.failReason)}</span>` : ''}
+                  </div>
+                </div>
+                <div class="actions" style="gap:8px;flex-wrap:wrap;">
+                  ${isActive ? `<button type="button" class="btn btn-sm btn-accent" ${busy ? 'disabled' : ''} onclick="runAutoApply('${AS.escapeHtml(s.id)}','indeed')">${run.state === 'RUNNING' ? 'Running…' : run.state === 'QUEUED' ? 'Queued…' : 'Run Indeed'}</button>` : ''}
+                  ${isActive ? `<button type="button" class="btn btn-sm" onclick="openIndeedProfile('${AS.escapeHtml(s.id)}')">Indeed Profile (Stage 2)</button>` : ''}
+                  ${!isActive ? `<button type="button" class="btn btn-sm btn-accent" onclick="openSetup('${AS.escapeHtml(s.id)}','indeed')">Setup Indeed</button>` : ''}
+                  <button type="button" class="btn btn-sm" onclick="filterLogsForStudent('${AS.escapeHtml(s.id)}')">Logs</button>
+                </div>
+              </div>`;
+          }).join('')
+        : '<div class="muted">No matching Indeed candidates.</div>';
+    }
+
+    function renderPortalLogs(mod) {
+      const isNk = mod === 'naukri';
+      const bodyEl = document.getElementById(isNk ? 'nkLogsBody' : 'inLogsBody');
+      const countEl = document.getElementById(isNk ? 'nkLogCount' : 'inLogCount');
+      if (!bodyEl) return;
+      const q = (document.getElementById(isNk ? 'nkLogSearch' : 'inLogSearch')?.value || '').trim().toLowerCase();
+      const studId = document.getElementById(isNk ? 'nkLogStudentFilter' : 'inLogStudentFilter')?.value || 'ALL';
+      const status = document.getElementById(isNk ? 'nkLogStatusFilter' : 'inLogStatusFilter')?.value || 'ALL';
+
+      const list = (window.__applications || [])
+        .filter((a) => String(a.module || '').toLowerCase() === mod)
+        .filter((a) => studId === 'ALL' || a.candidate_id === studId)
+        .filter((a) => status === 'ALL' || a.status === status)
+        .filter((a) => !q || `${a.title || ''} ${a.company || ''} ${a.candidate_name || ''}`.toLowerCase().includes(q));
+
+      if (countEl) countEl.textContent = `${list.length} ${isNk ? 'Naukri' : 'Indeed'} log${list.length === 1 ? '' : 's'}`;
+      bodyEl.innerHTML = list.length
+        ? list.slice(0, 100).map((a) => {
+            const stCls = a.status === 'APPLIED' ? 'badge-green' : a.status === 'EXTERNAL_REDIRECT' ? 'badge-amber' : 'badge-rose';
+            return `<tr>
+              <td class="muted" style="white-space:nowrap;">${AS.escapeHtml(a.applied_at ? new Date(a.applied_at).toLocaleString() : '-')}</td>
+              <td><strong>${AS.escapeHtml(a.candidate_name || 'Candidate')}</strong></td>
+              <td><a href="${AS.escapeHtml(a.url || '#')}" target="_blank" rel="noopener noreferrer" style="color:var(--text-primary);font-weight:600;text-decoration:none;">${AS.escapeHtml(a.title || 'Role')}</a><div class="muted" style="font-size:12px;">${AS.escapeHtml(a.company || '-')}</div></td>
+              <td>${a.fit_score != null ? `${a.fit_score}%` : '-'}</td>
+              <td><span class="badge ${stCls}">${AS.escapeHtml(a.status || '-')}</span></td>
+            </tr>`;
+          }).join('')
+        : `<tr><td colspan="5" class="muted">No matching ${isNk ? 'Naukri' : 'Indeed'} logs yet</td></tr>`;
+    }
+
+    document.querySelectorAll('[data-nk-pill]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        window.__nkFilter = btn.getAttribute('data-nk-pill') || 'ALL';
+        document.querySelectorAll('[data-nk-pill]').forEach((b) => b.className = `btn btn-sm ${b.getAttribute('data-nk-pill') === window.__nkFilter ? 'btn-accent' : ''}`);
+        renderNaukriModule();
+      });
+    });
+    document.querySelectorAll('[data-in-pill]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        window.__inFilter = btn.getAttribute('data-in-pill') || 'ALL';
+        document.querySelectorAll('[data-in-pill]').forEach((b) => b.className = `btn btn-sm ${b.getAttribute('data-in-pill') === window.__inFilter ? 'btn-accent' : ''}`);
+        renderIndeedModule();
+      });
+    });
+    document.getElementById('nkSearchInput')?.addEventListener('input', renderNaukriModule);
+    document.getElementById('inSearchInput')?.addEventListener('input', renderIndeedModule);
+    ['nkLogSearch', 'nkLogStudentFilter', 'nkLogStatusFilter'].forEach((id) => {
+      document.getElementById(id)?.addEventListener(id.includes('Search') ? 'input' : 'change', () => renderPortalLogs('naukri'));
+    });
+    ['inLogSearch', 'inLogStudentFilter', 'inLogStatusFilter'].forEach((id) => {
+      document.getElementById(id)?.addEventListener(id.includes('Search') ? 'input' : 'change', () => renderPortalLogs('indeed'));
+    });
 
     function renderStudentLogs() {
       const studId = document.getElementById('logStudentFilter').value;
@@ -1092,7 +1448,10 @@
         : `No job applications recorded yet for ${AS.escapeHtml(selectedName)}${status !== 'ALL' ? ` with status ${AS.escapeHtml(status)}` : ''}${q ? ' matching this search' : ''}.`;
 
       document.getElementById('studentLogsBody').innerHTML = pageItems.length
-        ? pageItems.map((a) => `
+        ? pageItems.map((a) => {
+            const st = String(a.status || '').toUpperCase();
+            const canViewPacket = ['EXTERNAL_REDIRECT', 'NEEDS_LOGIN', 'APPLIED'].includes(st);
+            return `
             <tr>
               <td class="muted" style="white-space:nowrap;">${a.applied_at ? new Date(a.applied_at).toLocaleString() : '-'}</td>
               <td><strong>${AS.escapeHtml(a.candidate_name || 'Student')}</strong></td>
@@ -1101,11 +1460,16 @@
                 <a href="${AS.escapeHtml(a.url || '#')}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:none;font-weight:600;">${AS.escapeHtml(a.title || '-')}</a>
                 <div class="muted">${AS.escapeHtml(a.company || '-')}</div>
               </td>
-              <td>${a.fit_score != null ? `${a.fit_score}%` : '-'}</td>
-              <td><span class="badge ${a.status === 'APPLIED' ? 'badge-green' : a.status === 'FAILED' ? 'badge-rose' : 'badge-amber'}">${AS.escapeHtml(a.status || '-')}</span></td>
+              <td>
+                <div style="display:flex;flex-direction:column;align-items:flex-start;gap:6px;">
+                  <span class="badge ${a.status === 'APPLIED' ? 'badge-green' : a.status === 'FAILED' ? 'badge-rose' : 'badge-amber'}">${AS.escapeHtml(a.status || '-')}</span>
+                  ${canViewPacket ? `<button class="btn btn-sm" style="padding:4px 8px;font-size:11px;" onclick="openApplicationPacket('${AS.escapeHtml(String(a.id || ''))}')">View Packet</button>` : ''}
+                </div>
+              </td>
             </tr>
-          `).join('')
-        : `<tr><td colspan="6" class="muted">${emptyMsg}</td></tr>`;
+          `;
+          }).join('')
+        : `<tr><td colspan="5" class="muted">${emptyMsg}</td></tr>`;
 
       document.getElementById('logMatchCount').textContent = `${total} matching log${total === 1 ? '' : 's'}`;
       document.getElementById('logQuickCounts').innerHTML = `
@@ -1387,10 +1751,19 @@
       const localCand = (window.__students || []).find((x) => x.id === studentId);
       try {
         const res = await AS.api(`/api/portal-setup/naukri/profile/${encodeURIComponent(studentId)}`);
+        let savedProfile = res.naukriProfile || null;
+        const cand = res.candidate || localCand;
+        if (!savedProfile && cand?.naukri_status === 'ACTIVE') {
+          AS.showToast('Fetching live profile details from Naukri...');
+          try {
+            const fetched = await AS.api(`/api/portal-setup/naukri/profile/${encodeURIComponent(studentId)}/fetch`, { method: 'POST' });
+            if (fetched?.naukriProfile) savedProfile = fetched.naukriProfile;
+          } catch (_) { /* open editor with fallback */ }
+        }
         AS.openNaukriProfileEditor({
           candidateId: studentId,
-          candidate: res.candidate || localCand,
-          savedProfile: res.naukriProfile,
+          candidate: cand,
+          savedProfile,
           parsedCv: window.__naukriParsedCv || null,
           onDone: load,
         });
@@ -1649,7 +2022,7 @@
         window.__candLogs.appsTotal = total;
         if (summary) summary.textContent = `${total} application log${total === 1 ? '' : 's'} (newest first)`;
         if (!items.length) {
-          body.innerHTML = '<tr><td colspan="6" class="muted">No application logs for this candidate yet.</td></tr>';
+          body.innerHTML = '<tr><td colspan="5" class="muted">No application logs for this candidate yet.</td></tr>';
         } else {
           body.innerHTML = items.map((a) => `
             <tr>
@@ -1659,7 +2032,6 @@
                 <a href="${AS.escapeHtml(a.url || '#')}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:none;font-weight:600;">${AS.escapeHtml(a.title || '-')}</a>
                 <div class="muted">${AS.escapeHtml(a.company || '-')}${a.location ? ` · ${AS.escapeHtml(a.location)}` : ''}</div>
               </td>
-              <td>${a.fit_score != null ? `${a.fit_score}%` : '-'}</td>
               <td><span class="badge ${a.status === 'APPLIED' ? 'badge-green' : a.status === 'FAILED' ? 'badge-rose' : 'badge-amber'}">${AS.escapeHtml(a.status || '-')}</span></td>
               <td class="muted" style="font-size:11px;">
                 <div>${AS.escapeHtml(String(a.run_ref || '-')).slice(-12)}</div>
@@ -1879,103 +2251,107 @@
       if (drawer) drawer.style.display = 'flex';
       if (body) body.innerHTML = '<div class="muted">Loading packet...</div>';
       try {
-        const res = await AS.api(`/api/institute/applications/${encodeURIComponent(window.__appPacketJobId)}/packet`);
+        // Prefer /artifacts endpoint (Phase 3). Fallback to /packet for compatibility.
+        let res;
+        try {
+          res = await AS.api(`/api/institute/applied-jobs/${encodeURIComponent(window.__appPacketJobId)}/artifacts`);
+        } catch (_e) {
+          res = await AS.api(`/api/institute/applications/${encodeURIComponent(window.__appPacketJobId)}/packet`);
+        }
         const job = res.job || {};
         const art = res.artifact || {};
         const urls = res.signedUrls || {};
         if (meta) meta.textContent = `${job.title || 'Role'} @ ${job.company || 'Company'} · ${job.status || '-'}${job.pipeline_stage ? ` · ${job.pipeline_stage}` : ''}`;
 
         const fit = job.fit_score != null ? `${job.fit_score}%` : '-';
-        const ats = art.ats_platform || job.ats_platform || 'Unknown';
-        const keywords = Array.isArray(art.emphasized_keywords) ? art.emphasized_keywords : [];
+        const ats = art.ats_type || art.ats_name || art.ats_platform || job.ats_platform || 'Unknown';
+        const keywords = Array.isArray(art.emphasized_keywords) ? art.emphasized_keywords : (Array.isArray(art?.metadata?.emphasizedKeywords) ? art.metadata.emphasizedKeywords : []);
         const stage = String(job.pipeline_stage || (job.status === 'NEEDS_LOGIN' ? 'NEEDS_LOGIN' : (job.status === 'APPLIED' ? 'APPLIED' : '')) || 'APPLIED').toUpperCase();
         const stages = ['APPLIED','NEEDS_LOGIN','RECRUITER_SCREEN','INTERVIEW','OFFER','REJECTED'];
         const coverId = `packetCover_${String(job.id || '').replace(/[^a-zA-Z0-9_-]/g,'')}`;
 
+        const tailoredCvUrl = urls.tailoredCvUrl || null;
+        const screenshotUrl = urls.screenshotUrl || urls.preSubmitScreenshotUrl || null;
+        const confirmShot = urls.confirmationScreenshotUrl || null;
+        const coverLetter = art.cover_letter_text || '';
+        const targetUrl = job.url || (art?.metadata?.targetUrl) || '';
+
         body.innerHTML = `
-          <div style="display:flex;flex-direction:column;gap:14px;">
-            <div class="glass" style="padding:14px;border:1px solid var(--glass-border);border-radius:14px;">
-              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
-                <span class="badge badge-blue">Fit ${AS.escapeHtml(String(fit))}</span>
-                <span class="badge badge-amber">ATS: ${AS.escapeHtml(String(ats))}</span>
-                <span class="badge badge-green">Role Titles &amp; History: 100% Locked</span>
-                <span class="badge ${job.status === 'APPLIED' ? 'badge-green' : job.status === 'FAILED' ? 'badge-rose' : 'badge-amber'}">${AS.escapeHtml(String(job.status || '-'))}</span>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:14px;">
+            <div class="glass" style="padding:12px;"><div class="muted" style="font-size:11px;">Status</div><div style="margin-top:4px;font-weight:700;">${AS.escapeHtml(job.status || '-')}</div></div>
+            <div class="glass" style="padding:12px;"><div class="muted" style="font-size:11px;">ATS / Portal</div><div style="margin-top:4px;font-weight:700;">${AS.escapeHtml(String(ats))}</div></div>
+            <div class="glass" style="padding:12px;"><div class="muted" style="font-size:11px;">Fit Score</div><div style="margin-top:4px;font-weight:700;">${AS.escapeHtml(String(fit))}</div></div>
+            <div class="glass" style="padding:12px;"><div class="muted" style="font-size:11px;">Applied At</div><div style="margin-top:4px;font-weight:700;font-size:12px;">${job.applied_at ? new Date(job.applied_at).toLocaleString() : '-'}</div></div>
+          </div>
+
+          <div class="glass" style="padding:12px;margin-bottom:14px;">
+            <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;">
+              <div>
+                <strong style="font-size:13px;">Pipeline Stage</strong>
+                <div class="muted" style="font-size:12px;margin-top:4px;">Manual control for recruiter progress and packet closure.</div>
               </div>
-              <div class="muted" style="font-size:12px;margin-bottom:8px;">Emphasized JD keywords (verified):</div>
-              <div style="display:flex;flex-wrap:wrap;gap:6px;">${keywords.length ? keywords.map((k) => `<span class="badge" style="background:rgba(99,102,241,0.08);border:1px solid rgba(99,102,241,0.18);">${AS.escapeHtml(String(k))}</span>`).join('') : '<span class="muted" style="font-size:12px;">No keyword emphasis captured.</span>'}</div>
-            </div>
-
-            <div class="glass" style="padding:14px;border:1px solid var(--glass-border);border-radius:14px;">
-              <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
-                <strong>Tailored CV & Cover Letter</strong>
-                <div class="actions">
-                  ${urls.tailoredCvUrl ? `<a class="btn btn-sm" href="${AS.escapeHtml(urls.tailoredCvUrl)}" target="_blank" rel="noopener noreferrer">Open/Download CV PDF</a>` : '<span class="muted" style="font-size:12px;">CV PDF not available</span>'}
-                  <button type="button" class="btn btn-sm" id="${coverId}Btn">Copy Cover Letter</button>
-                </div>
-              </div>
-              <div class="muted" style="font-size:12px;margin-bottom:6px;">Tailored cover letter</div>
-              <pre id="${coverId}" style="white-space:pre-wrap;font-size:12px;line-height:1.55;margin:0;padding:12px;border:1px solid var(--glass-border);border-radius:10px;background:rgba(255,255,255,0.45);max-height:220px;overflow:auto;">${AS.escapeHtml(String(art.cover_letter_text || 'No cover letter captured.'))}</pre>
-            </div>
-
-            <div class="glass" style="padding:14px;border:1px solid var(--glass-border);border-radius:14px;">
-              <strong style="display:block;margin-bottom:10px;">Pre-Submit & Confirmation Screenshots</strong>
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
-                <div>
-                  <div class="muted" style="font-size:12px;margin-bottom:6px;">Pre-submit screenshot</div>
-                  ${urls.preSubmitScreenshotUrl ? `<a href="${AS.escapeHtml(urls.preSubmitScreenshotUrl)}" target="_blank" rel="noopener noreferrer"><img src="${AS.escapeHtml(urls.preSubmitScreenshotUrl)}" alt="Pre-submit screenshot" style="width:100%;border-radius:10px;border:1px solid var(--glass-border);" /></a>` : '<div class="muted" style="font-size:12px;">Not available.</div>'}
-                </div>
-                <div>
-                  <div class="muted" style="font-size:12px;margin-bottom:6px;">Confirmation screenshot</div>
-                  ${urls.confirmationScreenshotUrl ? `<a href="${AS.escapeHtml(urls.confirmationScreenshotUrl)}" target="_blank" rel="noopener noreferrer"><img src="${AS.escapeHtml(urls.confirmationScreenshotUrl)}" alt="Confirmation screenshot" style="width:100%;border-radius:10px;border:1px solid var(--glass-border);" /></a>` : '<div class="muted" style="font-size:12px;">Not available (or not submitted).</div>'}
-                </div>
-              </div>
-              ${art.confirmation_ref ? `<div class="muted" style="font-size:12px;margin-top:10px;">Confirmation ref: <strong>${AS.escapeHtml(String(art.confirmation_ref))}</strong></div>` : ''}
-            </div>
-
-            <div class="glass" style="padding:14px;border:1px solid var(--glass-border);border-radius:14px;">
-              <strong style="display:block;margin-bottom:10px;">Submitted Form Fields (Q&A)</strong>
-              ${renderSubmittedAnswersTable(art.submitted_answers)}
-            </div>
-
-            <div class="glass" style="padding:14px;border:1px solid var(--glass-border);border-radius:14px;">
-              <strong style="display:block;margin-bottom:10px;">Plain-English Step Trace</strong>
-              ${renderPacketStepTrace(art.step_trace)}
-            </div>
-
-            <div class="glass" style="padding:14px;border:1px solid var(--glass-border);border-radius:14px;">
-              <strong style="display:block;margin-bottom:10px;">Frozen JD Snapshot</strong>
-              <pre style="white-space:pre-wrap;font-size:12px;line-height:1.55;margin:0;max-height:220px;overflow:auto;">${AS.escapeHtml(String(art.jd_snapshot || 'No JD snapshot captured.'))}</pre>
-            </div>
-
-            <div class="glass" style="padding:14px;border:1px solid var(--glass-border);border-radius:14px;">
-              <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;">
-                <div>
-                  <strong style="display:block;margin-bottom:6px;">Pipeline Stage</strong>
-                  <div class="muted" style="font-size:12px;">Track this application through hiring stages.</div>
-                </div>
-                <div class="actions">
-                  <select id="appPacketStageSelect" class="btn btn-sm" style="min-width:180px;">
-                    ${stages.map((s) => `<option value="${s}" ${s === stage ? 'selected' : ''}>${s.replace(/_/g,' ')}</option>`).join('')}
-                  </select>
-                  <button type="button" class="btn btn-sm" id="appPacketStageSaveBtn">Save Stage</button>
-                  ${String(job.status || '').toUpperCase() === 'NEEDS_LOGIN' ? `<button type="button" class="btn btn-sm btn-accent" id="appPacketMarkSubmittedBtn">Mark as Submitted</button>` : ''}
-                </div>
+              <div class="actions" style="gap:8px;flex-wrap:wrap;">
+                ${stages.map((s) => `<button class="btn btn-sm ${s===stage?'btn-accent':''}" onclick="updatePacketStage('${AS.escapeHtml(String(job.id || ''))}','${s}')">${s.replace('_',' ')}</button>`).join('')}
+                ${String(job.status || '').toUpperCase() === 'NEEDS_LOGIN' ? `<button class="btn btn-sm btn-accent" onclick="markPacketSubmitted('${AS.escapeHtml(String(job.id || ''))}')">Mark as Submitted</button>` : ''}
               </div>
             </div>
-          </div>`;
+          </div>
 
-        const copyBtn = document.getElementById(`${coverId}Btn`);
-        if (copyBtn) copyBtn.addEventListener('click', () => copyPacketText(document.getElementById(coverId)?.textContent || '', `${coverId}Btn`));
-        const stageBtn = document.getElementById('appPacketStageSaveBtn');
-        if (stageBtn) stageBtn.addEventListener('click', () => {
-          const sel = document.getElementById('appPacketStageSelect');
-          updatePacketStage(window.__appPacketJobId, sel ? sel.value : stage);
-        });
-        const markBtn = document.getElementById('appPacketMarkSubmittedBtn');
-        if (markBtn) markBtn.addEventListener('click', () => markPacketSubmitted(window.__appPacketJobId));
-      } catch (e) {
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;">
+            <div class="glass" style="padding:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+                <strong style="font-size:13px;">Tailored CV PDF</strong>
+                ${tailoredCvUrl ? `<a class="btn btn-sm" href="${AS.escapeHtml(tailoredCvUrl)}" target="_blank" rel="noopener noreferrer">Download / Open</a>` : '<span class="muted" style="font-size:12px;">Not available</span>'}
+              </div>
+              ${tailoredCvUrl ? `<iframe src="${AS.escapeHtml(tailoredCvUrl)}" style="width:100%;height:420px;border:1px solid var(--glass-border);border-radius:10px;background:#fff;"></iframe>` : '<div class="muted" style="font-size:12px;">No tailored CV artifact uploaded for this application.</div>'}
+            </div>
+
+            <div class="glass" style="padding:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+                <strong style="font-size:13px;">Cover Letter</strong>
+                <div class="actions" style="gap:8px;">
+                  <button class="btn btn-sm" id="${coverId}_copy" onclick="copyPacketText(document.getElementById('${coverId}')?.innerText || '', '${coverId}_copy')">Copy</button>
+                </div>
+              </div>
+              <div id="${coverId}" style="white-space:pre-wrap;font-size:12px;line-height:1.55;max-height:320px;overflow:auto;border:1px solid var(--glass-border);border-radius:10px;padding:10px;background:rgba(255,255,255,0.5);">${coverLetter ? AS.escapeHtml(coverLetter) : '<span class="muted">No cover letter captured.</span>'}</div>
+              <div style="margin-top:10px;">
+                <div class="muted" style="font-size:11px;margin-bottom:6px;">Emphasized Keywords</div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;">${keywords.length ? keywords.map((k) => `<span class="badge badge-blue">${AS.escapeHtml(String(k))}</span>`).join('') : '<span class="muted" style="font-size:12px;">None captured</span>'}</div>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-top:14px;">
+            <div class="glass" style="padding:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+                <strong style="font-size:13px;">Pre-Submit Screenshot</strong>
+                ${targetUrl ? `<a class="btn btn-sm" href="${AS.escapeHtml(targetUrl)}" target="_blank" rel="noopener noreferrer">Open Portal</a>` : ''}
+              </div>
+              ${screenshotUrl ? `<a href="${AS.escapeHtml(screenshotUrl)}" target="_blank" rel="noopener noreferrer"><img src="${AS.escapeHtml(screenshotUrl)}" alt="Pre-submit screenshot" style="width:100%;max-height:420px;object-fit:contain;border:1px solid var(--glass-border);border-radius:10px;background:#fff;" /></a>` : '<div class="muted" style="font-size:12px;">No screenshot captured.</div>'}
+              ${confirmShot ? `<div style="margin-top:10px;"><div class="muted" style="font-size:11px;margin-bottom:6px;">Confirmation Screenshot</div><a href="${AS.escapeHtml(confirmShot)}" target="_blank" rel="noopener noreferrer"><img src="${AS.escapeHtml(confirmShot)}" alt="Confirmation screenshot" style="width:100%;max-height:260px;object-fit:contain;border:1px solid var(--glass-border);border-radius:10px;background:#fff;" /></a></div>` : ''}
+            </div>
+
+            <div class="glass" style="padding:12px;">
+              <strong style="font-size:13px;">Submission / Trace</strong>
+              <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;font-size:12px;">
+                <div><span class="muted">Job URL:</span> ${targetUrl ? `<a href="${AS.escapeHtml(targetUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);word-break:break-all;">${AS.escapeHtml(targetUrl)}</a>` : '-'}</div>
+                <div><span class="muted">Failure reason:</span> ${AS.escapeHtml(String(art.failure_reason || job.last_error || '-'))}</div>
+                <div><span class="muted">Confirmation ref:</span> ${AS.escapeHtml(String(job.confirmation_ref || art.confirmation_ref || '-'))}</div>
+              </div>
+              <div style="margin-top:10px;">
+                <div class="muted" style="font-size:11px;margin-bottom:6px;">Submitted Answers / Metadata</div>
+                ${renderSubmittedAnswersTable(art.submitted_answers || (art.metadata ? art.metadata : null))}
+              </div>
+              <div style="margin-top:10px;">
+                <div class="muted" style="font-size:11px;margin-bottom:6px;">Step Trace</div>
+                ${renderPacketStepTrace(art.step_trace || [])}
+              </div>
+            </div>
+          </div>
+        `;
+      } catch (err) {
         if (body) body.innerHTML = '<div class="muted">Failed to load application packet.</div>';
-        setAppPacketError(`Packet load failed: ${e.message || e}`);
+        setAppPacketError(`Packet load failed: ${err.message || err}`);
       }
     }
 
@@ -2094,7 +2470,220 @@
       if (badge) badge.textContent = `Keywords: ${(c.approved_keywords || []).length}`;
       // Update target roles text in card footer by re-rendering cards (cheap) while preserving modal state.
       renderStudentCards();
-      // Re-open visual state is already modal; no-op.
+      renderNaukriModule();
+    }
+
+    window.__scoutCountTimers = window.__scoutCountTimers || {};
+    window.__scoutBusy = window.__scoutBusy || {};
+    window.__scoutModalCandidateId = null;
+
+    function closeScoutCountsModal() {
+      const el = document.getElementById('scoutCountsModalBackdrop');
+      if (el) el.remove();
+      window.__scoutModalCandidateId = null;
+    }
+
+    function renderScoutCountsModal(candidateId) {
+      if (window.__scoutModalCandidateId !== candidateId) return;
+      const c = getCandidateById(candidateId);
+      if (!c) return;
+      let backdrop = document.getElementById('scoutCountsModalBackdrop');
+      if (!backdrop) {
+        backdrop = document.createElement('div');
+        backdrop.id = 'scoutCountsModalBackdrop';
+        backdrop.className = 'modal-backdrop';
+        backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeScoutCountsModal(); });
+        document.body.appendChild(backdrop);
+      }
+
+      const sc = c.scoutCounts || {};
+      const running = sc.status === 'RUNNING' || Boolean(window.__scoutBusy?.[candidateId]);
+      const seenKw = new Set();
+      const uniqueKeywords = (c.approved_keywords || []).filter((kw) => {
+        const k = String(kw || '').trim().toLowerCase();
+        if (!k || seenKw.has(k)) return false;
+        seenKw.add(k);
+        return true;
+      });
+      const countByKw = new Map(((sc.counts) || []).map((x) => [String(x.keyword || '').toLowerCase(), x]));
+      const completed = Number(sc.completedKeywords || countByKw.size || 0);
+      const totalKws = Number(sc.totalKeywords || uniqueKeywords.length || 0);
+      const pct = totalKws > 0 ? Math.min(100, Math.round((completed / totalKws) * 100)) : 0;
+      const totalJobs = Number(sc.totalAcrossKeywords || 0);
+      const loc = sc.location || c.current_location || 'India';
+      const exp = (sc.experienceYears ?? c.total_experience_years);
+      const expStr = exp != null && String(exp) !== '' ? `${exp} yrs` : 'Any exp';
+
+      const rowsHtml = uniqueKeywords.length
+        ? uniqueKeywords.map((kw, i) => {
+            const entry = countByKw.get(String(kw).toLowerCase());
+            const hasCount = entry && typeof entry.count === 'number';
+            const statusHtml = hasCount
+              ? '<span class="badge badge-green">Done</span>'
+              : (running ? '<span class="badge badge-amber">Scouting…</span>' : '<span class="badge">Pending</span>');
+            const verifyHtml = entry?.url
+              ? `<a href="${AS.escapeHtml(entry.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-weight:600;text-decoration:none;font-size:12px;">Open on Naukri ↗</a>`
+              : '<span class="muted" style="font-size:12px;">—</span>';
+            return `
+              <tr>
+                <td class="muted" style="width:36px;">${i + 1}</td>
+                <td><strong>${AS.escapeHtml(kw)}</strong></td>
+                <td style="text-align:right;font-weight:700;font-size:13.5px;">${hasCount ? entry.count.toLocaleString() : '—'}</td>
+                <td>${statusHtml}</td>
+                <td style="text-align:right;">${verifyHtml}</td>
+              </tr>`;
+          }).join('')
+        : '<tr><td colspan="5" class="muted" style="text-align:center;padding:18px;">No scouting keywords configured yet.</td></tr>';
+
+      backdrop.innerHTML = `
+        <div class="modal-card" style="max-width:740px;width:94vw;max-height:86vh;display:flex;flex-direction:column;gap:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+            <div>
+              <h2 style="margin:0;font-size:18px;font-weight:800;">Naukri Live Job Counts — ${AS.escapeHtml(c.locked_full_name || 'Candidate')}</h2>
+              <div class="muted" style="font-size:12.5px;margin-top:3px;">${AS.escapeHtml(loc)} &middot; ${AS.escapeHtml(expStr)} ${sc.updatedAt ? `&middot; Updated ${AS.escapeHtml(new Date(sc.updatedAt).toLocaleTimeString())}` : ''}</div>
+            </div>
+            <div class="actions" style="gap:8px;">
+              <button type="button" class="btn btn-sm btn-accent" ${running ? 'disabled' : ''} onclick="scoutKeywordCounts('${AS.escapeHtml(candidateId)}')">${running ? `Scouting ${completed}/${totalKws}…` : 'Re-Scout Live'}</button>
+              <button type="button" class="btn btn-sm" onclick="closeScoutCountsModal()">Close</button>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;">
+            <div style="background:rgba(255,255,255,0.65);border:1px solid var(--glass-border);border-radius:12px;padding:10px 12px;">
+              <div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;">Keywords</div>
+              <div style="font-size:18px;font-weight:800;margin-top:2px;">${uniqueKeywords.length}</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.65);border:1px solid var(--glass-border);border-radius:12px;padding:10px 12px;">
+              <div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;">Total Live Jobs</div>
+              <div style="font-size:18px;font-weight:800;color:var(--mint,#16a34a);margin-top:2px;">${totalJobs.toLocaleString()}</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.65);border:1px solid var(--glass-border);border-radius:12px;padding:10px 12px;">
+              <div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;">Status</div>
+              <div style="margin-top:4px;"><span class="badge ${running ? 'badge-amber' : 'badge-green'}">${running ? `Scouting ${completed}/${totalKws}` : 'Completed'}</span></div>
+            </div>
+          </div>
+
+          ${running ? `<div style="height:6px;background:rgba(15,23,42,0.08);border-radius:999px;overflow:hidden;"><div style="height:100%;width:${pct}%;background:var(--accent);transition:width .3s ease;"></div></div>` : ''}
+
+          <div style="overflow:auto;border:1px solid var(--glass-border);border-radius:12px;background:rgba(255,255,255,0.72);flex:1 1 auto;">
+            <table style="width:100%;border-collapse:separate;border-spacing:0;">
+              <thead>
+                <tr>
+                  <th style="position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;width:36px;">#</th>
+                  <th style="position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;text-align:left;">Keyword</th>
+                  <th style="position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;text-align:right;">Live Naukri Jobs</th>
+                  <th style="position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;text-align:left;">Status</th>
+                  <th style="position:sticky;top:0;background:var(--glass-bg-strong);z-index:2;text-align:right;">Verify</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function openScoutCountsModal(candidateId, triggerScout) {
+      window.__scoutModalCandidateId = candidateId;
+      renderScoutCountsModal(candidateId);
+      if (triggerScout) {
+        scoutKeywordCounts(candidateId);
+      }
+    }
+
+    async function pollScoutCounts(candidateId) {
+      try {
+        const res = await AS.api(`/api/institute/students/${encodeURIComponent(candidateId)}/scout-counts`);
+        const c = getCandidateById(candidateId);
+        if (c && res.scoutCounts) {
+          c.scoutCounts = res.scoutCounts;
+        }
+        if (res.scoutCounts?.status === 'RUNNING') {
+          window.__scoutBusy[candidateId] = true;
+          clearTimeout(window.__scoutCountTimers[candidateId]);
+          window.__scoutCountTimers[candidateId] = setTimeout(() => pollScoutCounts(candidateId), 2000);
+        } else {
+          delete window.__scoutBusy[candidateId];
+          clearTimeout(window.__scoutCountTimers[candidateId]);
+          delete window.__scoutCountTimers[candidateId];
+        }
+        renderStudentCards();
+        renderNaukriModule();
+        renderScoutCountsModal(candidateId);
+      } catch (_) {
+        delete window.__scoutBusy[candidateId];
+        renderNaukriModule();
+        renderScoutCountsModal(candidateId);
+      }
+    }
+
+    async function scoutKeywordCounts(candidateId) {
+      window.__scoutBusy = window.__scoutBusy || {};
+      if (window.__scoutBusy[candidateId]) return;
+      window.__scoutBusy[candidateId] = true;
+      renderNaukriModule();
+      renderScoutCountsModal(candidateId);
+      try {
+        const res = await AS.api(`/api/institute/students/${encodeURIComponent(candidateId)}/scout-counts`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+        const c = getCandidateById(candidateId);
+        if (c && res.scoutCounts) {
+          c.scoutCounts = res.scoutCounts;
+          renderStudentCards();
+          renderNaukriModule();
+          renderScoutCountsModal(candidateId);
+        }
+        AS.showToast('Scouting live Naukri job counts for each keyword...');
+        clearTimeout(window.__scoutCountTimers[candidateId]);
+        window.__scoutCountTimers[candidateId] = setTimeout(() => pollScoutCounts(candidateId), 2000);
+      } catch (err) {
+        delete window.__scoutBusy[candidateId];
+        renderNaukriModule();
+        renderScoutCountsModal(candidateId);
+        AS.showToast(err.message || 'Failed to start keyword count scout');
+      }
+    }
+
+    async function persistInlineKeywords(candidateId, nextKeywords) {
+      const c = getCandidateById(candidateId);
+      if (!c) return;
+      const keywords = normalizeKwList(nextKeywords);
+      try {
+        const res = await AS.api(`/api/candidates/${encodeURIComponent(candidateId)}/keywords`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ target_roles: c.target_roles || [], approved_keywords: keywords }),
+        });
+        applyCandidateKeywordUpdate(candidateId, {
+          target_roles: res.target_roles || c.target_roles || [],
+          approved_keywords: res.approved_keywords || keywords,
+        });
+        AS.showToast(`Updated keywords (${(res.approved_keywords || keywords).length})`);
+      } catch (err) {
+        AS.showToast(err.message || 'Failed to update keywords');
+      }
+    }
+
+    async function addInlineKeyword(candidateId) {
+      const inp = document.querySelector(`[data-inline-kw-input="${candidateId}"]`);
+      const raw = (inp?.value || '').trim();
+      if (!raw) return;
+      const c = getCandidateById(candidateId);
+      if (!c) return;
+      const added = raw.split(',').map((s) => s.trim()).filter(Boolean);
+      const next = [...(c.approved_keywords || []), ...added];
+      if (inp) inp.value = '';
+      await persistInlineKeywords(candidateId, next);
+    }
+
+    async function removeInlineKeyword(candidateId, keyword) {
+      const c = getCandidateById(candidateId);
+      if (!c) return;
+      const next = (c.approved_keywords || []).filter((k) => String(k).toLowerCase() !== String(keyword).toLowerCase());
+      await persistInlineKeywords(candidateId, next);
     }
 
     async function saveManualKeywords() {

@@ -139,11 +139,11 @@ export function createInstituteRoutes(
           const prev = liveQueueState.get(key);
           const ts = j.finishedOn || j.processedOn || j.timestamp || 0;
           const rv = (j.returnvalue || {}) as { scouted?: number; applied?: number; halted?: string };
-          // Pick the single most recent run across completed+failed (and active/waiting) by timestamp.
-          // Recency is primary so a newer completed run replaces an older failed run.
+          const isLive = mapped === 'RUNNING' || mapped === 'QUEUED';
+          const prevIsLive = prev?.state === 'RUNNING' || prev?.state === 'QUEUED';
           const isNewer = !prev
-            || ts > (prev.updatedAt || 0)
-            || (ts === (prev.updatedAt || 0) && (statePriority[mapped] || 0) > (statePriority[prev.state] || 0));
+            || (isLive && !prevIsLive)
+            || (isLive === prevIsLive && (ts > (prev.updatedAt || 0) || (ts === (prev.updatedAt || 0) && (statePriority[mapped] || 0) > (statePriority[prev.state] || 0))));
           if (isNewer) {
             liveQueueState.set(key, {
               state: mapped,
@@ -162,7 +162,15 @@ export function createInstituteRoutes(
       await Promise.all([inspectQueue('naukri', queues.naukri), inspectQueue('indeed', queues.indeed)]);
     }
 
-    const latestNaukriLogByCandidate = new Map<string, { locationTotal: number | null; nativeReady: number | null }>();
+    const latestNaukriLogByCandidate = new Map<string, {
+      locationTotal: number | null;
+      nativeReady: number | null;
+      totalJobsAvailable: number | null;
+      totalScannedSoFar: number | null;
+      nextPage: number | null;
+      activeQueryKey: string | null;
+      queryCursors: Record<string, { nextPage?: number; isComplete?: boolean; totalJobsAvailable?: number; totalScannedSoFar?: number }> | null;
+    }>();
     if (studentIds.length > 0) {
       const { data: latestLogs } = await supabase
         .from('candidate_run_logs')
@@ -172,13 +180,38 @@ export function createInstituteRoutes(
         .order('created_at', { ascending: false })
         .limit(500);
       for (const row of (latestLogs || []) as Array<{ candidate_id: string; scout_stats?: Record<string, unknown> | null }>) {
-        if (!row?.candidate_id || latestNaukriLogByCandidate.has(row.candidate_id)) continue;
+        if (!row?.candidate_id) continue;
         const scout = (row.scout_stats && typeof row.scout_stats === 'object') ? (row.scout_stats as Record<string, unknown>) : {};
         const locationTotalRaw = scout.locationTotal;
         const nativeReadyRaw = scout.nativeReady;
-        const locationTotal = typeof locationTotalRaw === 'number' && Number.isFinite(locationTotalRaw) ? locationTotalRaw : null;
+        const totalJobsAvailableRaw = scout.totalJobsAvailable;
+        const totalScannedSoFarRaw = scout.totalScannedSoFar;
+        const nextPageRaw = scout.nextPage;
+        const activeQueryKeyRaw = scout.activeQueryKey;
+        const queryCursorsRaw = scout.query_cursors;
+        const locationTotal = typeof locationTotalRaw === 'number' && Number.isFinite(locationTotalRaw) && locationTotalRaw > 0 ? locationTotalRaw : null;
         const nativeReady = typeof nativeReadyRaw === 'number' && Number.isFinite(nativeReadyRaw) ? nativeReadyRaw : null;
-        latestNaukriLogByCandidate.set(row.candidate_id, { locationTotal, nativeReady });
+        const totalJobsAvailable = typeof totalJobsAvailableRaw === 'number' && Number.isFinite(totalJobsAvailableRaw) && totalJobsAvailableRaw > 0 ? totalJobsAvailableRaw : (locationTotal ?? null);
+        const totalScannedSoFar = typeof totalScannedSoFarRaw === 'number' && Number.isFinite(totalScannedSoFarRaw) && totalScannedSoFarRaw > 0 ? totalScannedSoFarRaw : null;
+        const nextPage = typeof nextPageRaw === 'number' && Number.isFinite(nextPageRaw) && nextPageRaw > 0 ? nextPageRaw : null;
+        const activeQueryKey = typeof activeQueryKeyRaw === 'string' && activeQueryKeyRaw.trim() ? activeQueryKeyRaw.trim() : null;
+        const queryCursors = (queryCursorsRaw && typeof queryCursorsRaw === 'object' && !Array.isArray(queryCursorsRaw))
+          ? (queryCursorsRaw as Record<string, { nextPage?: number; isComplete?: boolean; totalJobsAvailable?: number; totalScannedSoFar?: number }>)
+          : null;
+        const prev = latestNaukriLogByCandidate.get(row.candidate_id);
+        if (!prev) {
+          latestNaukriLogByCandidate.set(row.candidate_id, { locationTotal, nativeReady, totalJobsAvailable, totalScannedSoFar, nextPage, activeQueryKey, queryCursors });
+        } else {
+          latestNaukriLogByCandidate.set(row.candidate_id, {
+            locationTotal: prev.locationTotal ?? locationTotal,
+            nativeReady: prev.nativeReady ?? nativeReady,
+            totalJobsAvailable: prev.totalJobsAvailable ?? totalJobsAvailable,
+            totalScannedSoFar: prev.totalScannedSoFar ?? totalScannedSoFar,
+            nextPage: prev.nextPage ?? nextPage,
+            activeQueryKey: prev.activeQueryKey ?? activeQueryKey,
+            queryCursors: prev.queryCursors ?? queryCursors,
+          });
+        }
       }
     }
 
@@ -186,6 +219,10 @@ export function createInstituteRoutes(
       const qInfo = liveQueueState.get(`${cid}:${mod}`);
       const pStats = portalStats.get(`${cid}:${mod}`) || { applied: 0, external: 0, failed: 0, lastRunAt: null };
       const latestLog = mod === 'naukri' ? latestNaukriLogByCandidate.get(cid) : undefined;
+      const minScanned = (pStats.applied || 0) + (pStats.external || 0);
+      const effectiveScanned = latestLog?.totalScannedSoFar != null
+        ? Math.max(latestLog.totalScannedSoFar, minScanned)
+        : minScanned;
       return {
         state: qInfo?.state || 'IDLE',
         jobId: qInfo?.jobId || null,
@@ -197,9 +234,26 @@ export function createInstituteRoutes(
         ...(mod === 'naukri' ? {
           locationTotal: latestLog?.locationTotal ?? null,
           nativeReady: latestLog?.nativeReady ?? null,
+          totalJobsAvailable: latestLog?.totalJobsAvailable ?? null,
+          totalScannedSoFar: effectiveScanned,
+          nextPage: latestLog?.nextPage ?? null,
+          activeQueryKey: latestLog?.activeQueryKey ?? null,
+          queryCursors: latestLog?.queryCursors ?? null,
         } : {}),
       };
     };
+
+    const scoutCountsByCandidate = new Map<string, unknown>();
+    if (studentIds.length > 0) {
+      await Promise.all(
+        studentIds.map(async (sid) => {
+          const raw = await redis.get(`autoshortlist:scout_counts:${sid}`).catch(() => null);
+          if (raw) {
+            try { scoutCountsByCandidate.set(sid, JSON.parse(raw)); } catch {}
+          }
+        })
+      );
+    }
 
     const enrichedStudents = students.map((s) => ({
       ...s,
@@ -208,6 +262,7 @@ export function createInstituteRoutes(
         naukri: buildPortalRun(s.id, 'naukri'),
         indeed: buildPortalRun(s.id, 'indeed'),
       },
+      scoutCounts: scoutCountsByCandidate.get(s.id) || null,
     }));
 
     const instituteData = instRes.data
@@ -402,6 +457,80 @@ export function createInstituteRoutes(
     return res.json({ ok: true, student });
   });
 
+  router.get('/students/:id/scout-counts', async (req: AuthedRequest, res) => {
+    const instituteId = req.user?.institute_id;
+    if (!instituteId) return res.status(400).json({ error: 'No institute linked to user' });
+
+    const { data: candidate } = await supabase
+      .from('candidates')
+      .select('id, institute_id')
+      .eq('id', req.params.id)
+      .single();
+    if (!candidate || candidate.institute_id !== instituteId) {
+      return res.status(404).json({ error: 'Candidate not found in your institute' });
+    }
+
+    const raw = await redis.get(`autoshortlist:scout_counts:${candidate.id}`);
+    return res.json({ scoutCounts: raw ? JSON.parse(raw) : null });
+  });
+
+  router.post('/students/:id/scout-counts', async (req: AuthedRequest, res) => {
+    const instituteId = req.user?.institute_id;
+    if (!instituteId) return res.status(400).json({ error: 'No institute linked to user' });
+
+    const { data: candidate, error: candErr } = await supabase
+      .from('candidates')
+      .select('id, institute_id, locked_full_name, current_location, target_roles, approved_keywords')
+      .eq('id', req.params.id)
+      .single();
+    if (candErr || !candidate || candidate.institute_id !== instituteId) {
+      return res.status(404).json({ error: 'Candidate not found in your institute' });
+    }
+
+    const seenKw = new Set<string>();
+    const keywords: string[] = [];
+    for (const raw of [...((candidate.target_roles || []) as string[]), ...((candidate.approved_keywords || []) as string[])]) {
+      const clean = String(raw || '').trim();
+      const low = clean.toLowerCase();
+      if (!clean || seenKw.has(low)) continue;
+      seenKw.add(low);
+      keywords.push(clean);
+      if (keywords.length >= 20) break;
+    }
+
+    if (!keywords.length) {
+      return res.status(400).json({ error: 'Add at least one target role or keyword before scouting counts' });
+    }
+
+    const initial = {
+      status: 'RUNNING',
+      location: candidate.current_location || 'India',
+      totalKeywords: keywords.length,
+      completedKeywords: 0,
+      totalAcrossKeywords: 0,
+      counts: [],
+      updatedAt: new Date().toISOString(),
+    };
+    await redis.set(`autoshortlist:scout_counts:${candidate.id}`, JSON.stringify(initial), 'EX', 86400);
+
+    const job = await queues.naukri.add(
+      'scout-counts',
+      {
+        candidateId: candidate.id,
+        keywords,
+        location: candidate.current_location || 'India',
+      },
+      {
+        jobId: `scout_counts_${candidate.id}_${Date.now()}`,
+        priority: 1,
+        removeOnComplete: { count: 50 },
+        removeOnFail: { count: 50 },
+      }
+    );
+
+    return res.status(202).json({ ok: true, jobId: job.id, scoutCounts: initial });
+  });
+
   router.get('/invites', async (req: AuthedRequest, res) => {
     const instituteId = req.user?.institute_id;
     if (!instituteId) return res.status(400).json({ error: 'No institute linked to user' });
@@ -497,6 +626,7 @@ export function createInstituteRoutes(
     }
 
     const targetQueue = mod === 'naukri' ? queues.naukri : queues.indeed;
+    await redis.del(`autoshortlist:stop:${candidate.id}:${mod}`).catch(() => {});
     const runRef = `manual_${candidate.id}_${mod}_${Date.now()}`;
     await upsertRunLog(candidate.id, mod, runRef, {
       status: 'QUEUED',
@@ -527,6 +657,42 @@ export function createInstituteRoutes(
     );
 
     return res.json({ ok: true, jobId: job.id, runRef, module: mod, state: 'QUEUED' });
+  });
+
+  router.post('/students/:id/auto-apply/stop', async (req: AuthedRequest, res) => {
+    const instituteId = req.user?.institute_id;
+    if (!instituteId) return res.status(400).json({ error: 'No institute linked to user' });
+
+    const mod = String((req.body || {}).module || req.query.module || 'naukri').toLowerCase();
+    if (mod !== 'naukri' && mod !== 'indeed') {
+      return res.status(400).json({ error: 'module must be naukri or indeed' });
+    }
+
+    const { data: candidate, error: candErr } = await supabase
+      .from('candidates')
+      .select('id, institute_id')
+      .eq('id', req.params.id)
+      .single();
+    if (candErr || !candidate || candidate.institute_id !== instituteId) {
+      return res.status(404).json({ error: 'Candidate not found in your institute' });
+    }
+
+    await redis.set(`autoshortlist:stop:${candidate.id}:${mod}`, '1', 'EX', 86400).catch(() => {});
+
+    const targetQueue = mod === 'naukri' ? queues.naukri : queues.indeed;
+    let removedQueued = 0;
+    try {
+      const pending = await targetQueue.getJobs(['waiting', 'delayed'], 0, 50);
+      for (const j of pending) {
+        if (!j || j.name !== 'apply-run') continue;
+        if (String((j.data as { candidateId?: string })?.candidateId || '') === candidate.id) {
+          await j.remove().catch(() => {});
+          removedQueued += 1;
+        }
+      }
+    } catch { /* ignore */ }
+
+    return res.json({ ok: true, stopped: true, module: mod, removedQueued });
   });
 
   router.post('/students/:id/seed-session', async (req: AuthedRequest, res) => {
@@ -1089,10 +1255,10 @@ export function createInstituteRoutes(
     });
   });
 
-  router.get('/applications/:jobId/packet', async (req: AuthedRequest, res) => {
+  router.get('/applied-jobs/:id/artifacts', async (req: AuthedRequest, res) => {
     const instituteId = req.user?.institute_id;
     if (!instituteId) return res.status(400).json({ error: 'No institute linked to user' });
-    const jobId = String(req.params.jobId || '').trim();
+    const jobId = String(req.params.id || '').trim();
     if (!jobId) return res.status(400).json({ error: 'jobId required' });
 
     const { data: job, error: jErr } = await supabase
@@ -1119,13 +1285,23 @@ export function createInstituteRoutes(
       return data.signedUrl;
     };
 
+    const cvStoragePath = (artifact as any)?.tailored_cv_storage_path || (artifact as any)?.tailored_cv_path || null;
+    const screenshotStoragePath = (artifact as any)?.screenshot_storage_path || (artifact as any)?.pre_submit_screenshot_path || null;
+
     const signedUrls = {
-      tailoredCvUrl: await sign((artifact as any)?.tailored_cv_path),
-      preSubmitScreenshotUrl: await sign((artifact as any)?.pre_submit_screenshot_path),
+      tailoredCvUrl: await sign(cvStoragePath),
+      preSubmitScreenshotUrl: await sign((artifact as any)?.pre_submit_screenshot_path || screenshotStoragePath),
+      screenshotUrl: await sign(screenshotStoragePath),
       confirmationScreenshotUrl: await sign((artifact as any)?.confirmation_screenshot_path),
     };
 
-    return res.json({ job, artifact: artifact || null, signedUrls });
+    return res.json({
+      job,
+      artifact: artifact || null,
+      cvStoragePath,
+      screenshotStoragePath,
+      signedUrls,
+    });
   });
 
   router.patch('/applications/:jobId/stage', async (req: AuthedRequest, res) => {

@@ -1,6 +1,6 @@
 import { Browser, BrowserContext, Page } from 'playwright';
 import { AppEnv } from '@autoshortlist/shared-core';
-export declare function getSharedBrowser(): Promise<Browser>;
+export declare function getSharedBrowser(enableProxies?: boolean): Promise<Browser>;
 export declare function resetLaneBrowser(reason?: string): Promise<void>;
 export declare function closeSharedBrowser(): Promise<void>;
 export declare function pickStickyProxy(jobId: string, proxies: string[]): {

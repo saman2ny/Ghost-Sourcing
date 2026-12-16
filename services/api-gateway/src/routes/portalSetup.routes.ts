@@ -378,6 +378,51 @@ export function createPortalSetupRoutes(
     return res.json({ candidate: cand, naukriProfile: (cand.cv_rating_breakdown as Record<string, unknown>)?.naukriProfile || null });
   });
 
+  router.post('/naukri/profile/:candidateId/fetch', async (req: AuthedRequest, res) => {
+    const candidateId =
+      req.user?.role === 'INDIVIDUAL_USER' ? req.user.candidate_id : req.params.candidateId;
+    if (!candidateId) return res.status(400).json({ error: 'candidateId is required' });
+
+    const { data: cand, error } = await supabase
+      .from('candidates')
+      .select('id, institute_id, naukri_status')
+      .eq('id', candidateId)
+      .single();
+    if (error || !cand) return res.status(404).json({ error: 'Candidate not found' });
+    if (req.user?.role === 'INSTITUTE_ADMIN' && cand.institute_id !== req.user.institute_id) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    if (cand.naukri_status !== 'ACTIVE') {
+      return res.status(400).json({ error: 'Candidate is not connected to Naukri' });
+    }
+
+    const cacheKey = `autoshortlist:profile_fetch:${candidateId}`;
+    await redis.set(cacheKey, JSON.stringify({ status: 'FETCHING' }), 'EX', 120).catch(() => {});
+    await queues.naukri.add(
+      'fetch-profile',
+      { candidateId },
+      { jobId: `fetch_profile_${candidateId}_${Date.now()}`, removeOnComplete: 50, removeOnFail: 50 }
+    );
+
+    // Wait up to 18s for worker-naukri to scrape /mnjuser/profile and return live data directly.
+    const deadline = Date.now() + 18000;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 700));
+      const raw = await redis.get(cacheKey).catch(() => null);
+      if (!raw) continue;
+      try {
+        const parsed = JSON.parse(raw) as { status?: string; naukriProfile?: unknown; error?: string };
+        if (parsed.status === 'DONE') {
+          return res.json({ ok: true, naukriProfile: parsed.naukriProfile || null });
+        }
+        if (parsed.status === 'FAILED') {
+          return res.status(502).json({ error: parsed.error || 'Failed to fetch Naukri profile' });
+        }
+      } catch { /* ignore */ }
+    }
+    return res.json({ ok: true, status: 'FETCHING', naukriProfile: null });
+  });
+
   router.post('/naukri/profile-save', async (req: AuthedRequest, res) => {
     const body = (req.body || {}) as {
       candidateId?: string;

@@ -1267,10 +1267,19 @@ window.AS = {
   },
   openNaukriProfileEditor({ candidateId, candidate = {}, savedProfile = null, parsedCv = null, onDone }) {
     const base = savedProfile || {};
+    const dedupeSkills = (arr) => {
+      const seen = new Set();
+      return (arr || []).filter((k) => {
+        const lk = String(k || '').trim().toLowerCase();
+        if (!lk || seen.has(lk)) return false;
+        seen.add(lk);
+        return true;
+      });
+    };
     const state = {
       resumeHeadline: base.resumeHeadline || parsedCv?.resumeHeadline || '',
       profileSummary: base.profileSummary || parsedCv?.profileSummary || '',
-      keySkills: [...(base.keySkills || parsedCv?.keySkills || candidate.approved_keywords || [])],
+      keySkills: dedupeSkills(base.keySkills || parsedCv?.keySkills || candidate.approved_keywords || []),
       employments: [...(base.employments || parsedCv?.employments || [])],
       educations: [...(base.educations || parsedCv?.educations || [])],
       itSkills: [...(base.itSkills || parsedCv?.itSkills || [])],
@@ -1340,7 +1349,7 @@ window.AS = {
         <div class="modal-card" style="max-width:620px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
             <h3 style="font-size:16px;font-weight:700;margin:0;">${this.escapeHtml(title)}</h3>
-            <button type="button" class="btn btn-sm" id="nkSubCancel">Cancel</button>
+            <button type="button" id="nkSubCancel" aria-label="Close" style="border:none;background:transparent;font-size:20px;line-height:1;cursor:pointer;color:var(--muted);padding:2px 6px;">&times;</button>
           </div>
           <form id="nkSubForm">${bodyHtml}
             <div class="actions" style="justify-content:flex-end;margin-top:14px;">
@@ -1372,6 +1381,7 @@ window.AS = {
               <div class="muted">${this.escapeHtml(state.careerProfile.jobRole || '')} &middot; ${this.escapeHtml(candidate.current_location || '')} &middot; Profile Completion: <strong>${pct}%</strong></div>
             </div>
             <div class="actions">
+              <button type="button" class="btn btn-sm" id="nkFetchLiveProfile">Fetch from Naukri</button>
               <button type="button" class="btn btn-accent btn-sm" id="nkSaveAllProfile">Save &amp; Sync to Naukri</button>
               <button type="button" class="btn btn-sm" id="nkProfClose">Close</button>
             </div>
@@ -1413,8 +1423,16 @@ window.AS = {
               <div class="nk-sec-card" id="sec-emp">
                 <div class="nk-sec-head"><h3>Employment (${state.employments.length})</h3><button type="button" class="nk-link-btn" id="nkAddEmpBtn">Add employment</button></div>
                 ${state.employments.length ? state.employments.map((e, i) => `
-                  <div style="padding:8px 0;border-top:1px solid #f1f5f9;display:flex;justify-content:space-between;gap:8px;">
-                    <div><strong>${this.escapeHtml(e.designation || 'Role')}</strong> &middot; ${this.escapeHtml(e.company || '')}<div class="muted" style="font-size:12px;">${this.escapeHtml(e.employmentType || 'Full-time')} &middot; ${e.isCurrent ? 'Present' : ''}</div></div>
+                  <div style="padding:8px 0;border-top:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                    <div>
+                      <div style="display:flex;align-items:center;gap:6px;">
+                        <strong>${this.escapeHtml(e.designation || 'Role')}</strong>
+                        <button type="button" class="nk-link-btn" data-edit-emp="${i}" title="Edit employment" style="padding:0 3px;line-height:1;">&#9998;</button>
+                      </div>
+                      <div style="font-size:12.5px;">${this.escapeHtml(e.company || '')}</div>
+                      <div class="muted" style="font-size:12px;">${this.escapeHtml(e.employmentType || 'Full-time')}${e.fromYear ? ` &middot; ${this.escapeHtml(e.fromYear)} - ${e.isCurrent ? 'Present' : this.escapeHtml(e.toYear || '')}` : (e.isCurrent ? ' &middot; Present' : '')}${e.noticePeriod ? ` &middot; ${this.escapeHtml(e.noticePeriod)}` : ''}</div>
+                      ${e.description ? `<div class="muted" style="font-size:11.5px;margin-top:3px;">${this.escapeHtml(String(e.description).slice(0, 180))}</div>` : ''}
+                    </div>
                     <button type="button" class="nk-link-btn" data-del-emp="${i}" style="color:#be123c;">Delete</button>
                   </div>
                 `).join('') : '<div class="muted">No employment records added yet</div>'}
@@ -1423,8 +1441,14 @@ window.AS = {
               <div class="nk-sec-card" id="sec-edu">
                 <div class="nk-sec-head"><h3>Education (${state.educations.length})</h3><button type="button" class="nk-link-btn" id="nkAddEduBtn">Add education</button></div>
                 ${state.educations.length ? state.educations.map((e, i) => `
-                  <div style="padding:8px 0;border-top:1px solid #f1f5f9;display:flex;justify-content:space-between;gap:8px;">
-                    <div><strong>${this.escapeHtml(e.course || e.education || 'Degree')}</strong> ${this.escapeHtml(e.specialization || '')}<div class="muted" style="font-size:12px;">${this.escapeHtml(e.university || '')} &middot; ${this.escapeHtml(e.startYear || '')}-${this.escapeHtml(e.endYear || '')} (${this.escapeHtml(e.courseType || 'Full time')})</div></div>
+                  <div style="padding:8px 0;border-top:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                    <div>
+                      <div style="display:flex;align-items:center;gap:6px;">
+                        <strong>${this.escapeHtml(e.course || e.education || 'Degree')}</strong> ${this.escapeHtml(e.specialization || '')}
+                        <button type="button" class="nk-link-btn" data-edit-edu="${i}" title="Edit education" style="padding:0 3px;line-height:1;">&#9998;</button>
+                      </div>
+                      <div class="muted" style="font-size:12px;">${this.escapeHtml(e.university || '')}${(e.startYear || e.endYear || e.passingYear) ? ` &middot; ${this.escapeHtml(e.startYear ? `${e.startYear}-${e.endYear || e.passingYear || ''}` : (e.endYear || e.passingYear || ''))}` : ''} (${this.escapeHtml(e.courseType || 'Full time')})</div>
+                    </div>
                     <button type="button" class="nk-link-btn" data-del-edu="${i}" style="color:#be123c;">Delete</button>
                   </div>
                 `).join('') : '<div class="muted">No education added yet</div>'}
@@ -1433,8 +1457,8 @@ window.AS = {
               <div class="nk-sec-card" id="sec-itskills">
                 <div class="nk-sec-head"><h3>IT skills (${state.itSkills.length})</h3><button type="button" class="nk-link-btn" id="nkAddItBtn">Add details</button></div>
                 ${state.itSkills.length ? state.itSkills.map((s, i) => `
-                  <div style="padding:6px 0;border-top:1px solid #f1f5f9;display:flex;justify-content:space-between;gap:8px;font-size:12.5px;">
-                    <span><strong>${this.escapeHtml(s.name)}</strong> ${s.version ? `v${this.escapeHtml(s.version)}` : ''} &middot; ${this.escapeHtml(s.expYears || '0')}y ${this.escapeHtml(s.expMonths || '0')}m</span>
+                  <div style="padding:6px 0;border-top:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;">
+                    <span style="display:inline-flex;align-items:center;gap:6px;"><strong>${this.escapeHtml(s.name || s.skill || '')}</strong> ${s.version ? `v${this.escapeHtml(s.version)}` : ''} &middot; ${this.escapeHtml(s.expYears || '0')}y ${this.escapeHtml(s.expMonths || '0')}m <button type="button" class="nk-link-btn" data-edit-it="${i}" title="Edit IT skill" style="padding:0 3px;line-height:1;">&#9998;</button></span>
                     <button type="button" class="nk-link-btn" data-del-it="${i}" style="color:#be123c;">Delete</button>
                   </div>
                 `).join('') : '<div class="muted">No IT skills added yet</div>'}
@@ -1443,8 +1467,14 @@ window.AS = {
               <div class="nk-sec-card" id="sec-proj">
                 <div class="nk-sec-head"><h3>Projects (${state.projects.length})</h3><button type="button" class="nk-link-btn" id="nkAddProjBtn">Add project</button></div>
                 ${state.projects.length ? state.projects.map((p, i) => `
-                  <div style="padding:8px 0;border-top:1px solid #f1f5f9;display:flex;justify-content:space-between;gap:8px;">
-                    <div><strong>${this.escapeHtml(p.title)}</strong> (${this.escapeHtml(p.client || '')} &middot; ${this.escapeHtml(p.status || 'Finished')})<div class="muted" style="font-size:12px;">${this.escapeHtml((p.details || '').slice(0, 140))}</div></div>
+                  <div style="padding:8px 0;border-top:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                    <div>
+                      <div style="display:flex;align-items:center;gap:6px;">
+                        <strong>${this.escapeHtml(p.title)}</strong> (${this.escapeHtml(p.client || '')} &middot; ${this.escapeHtml(p.status || 'Finished')})
+                        <button type="button" class="nk-link-btn" data-edit-proj="${i}" title="Edit project" style="padding:0 3px;line-height:1;">&#9998;</button>
+                      </div>
+                      <div class="muted" style="font-size:12px;">${this.escapeHtml((p.details || '').slice(0, 140))}</div>
+                    </div>
                     <button type="button" class="nk-link-btn" data-del-proj="${i}" style="color:#be123c;">Delete</button>
                   </div>
                 `).join('') : '<div class="muted">No projects added yet</div>'}
@@ -1547,6 +1577,108 @@ window.AS = {
       backdrop.querySelectorAll('[data-del-edu]').forEach((b) => b.addEventListener('click', () => { state.educations.splice(Number(b.dataset.delEdu), 1); renderAll(); }));
       backdrop.querySelectorAll('[data-del-it]').forEach((b) => b.addEventListener('click', () => { state.itSkills.splice(Number(b.dataset.delIt), 1); renderAll(); }));
       backdrop.querySelectorAll('[data-del-proj]').forEach((b) => b.addEventListener('click', () => { state.projects.splice(Number(b.dataset.delProj), 1); renderAll(); }));
+
+      backdrop.querySelectorAll('[data-edit-emp]').forEach((b) => b.addEventListener('click', () => {
+        const idx = Number(b.dataset.editEmp);
+        const cur = state.employments[idx];
+        if (!cur) return;
+        openSubModal('Edit Employment', `
+          <div class="field"><label>Designation *</label><input id="edEmpDesig" value="${this.escapeHtml(cur.designation || '')}" required /></div>
+          <div class="field"><label>Company *</label><input id="edEmpComp" value="${this.escapeHtml(cur.company || '')}" required /></div>
+          <div class="grid-2" style="margin-bottom:0;">
+            <div class="field"><label>From Year</label><input id="edEmpFrom" value="${this.escapeHtml(cur.fromYear || '')}" placeholder="e.g. 2024" /></div>
+            <div class="field"><label>To Year</label><input id="edEmpTo" value="${this.escapeHtml(cur.toYear || '')}" placeholder="Present or 2026" /></div>
+          </div>
+          <div class="field"><label>Notice Period</label><input id="edEmpNotice" value="${this.escapeHtml(cur.noticePeriod || '')}" placeholder="e.g. 15 Days or less" /></div>
+          <div class="field"><label>Job Profile / Description</label><textarea id="edEmpDesc" rows="3">${this.escapeHtml(cur.description || '')}</textarea></div>
+          <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:500;margin-top:4px;"><input type="checkbox" id="edEmpCur" ${cur.isCurrent ? 'checked' : ''} style="width:auto;margin:0;" /><span>Current company</span></label>
+        `, (s) => {
+          state.employments[idx] = {
+            ...cur,
+            designation: s.querySelector('#edEmpDesig').value.trim(),
+            company: s.querySelector('#edEmpComp').value.trim(),
+            fromYear: s.querySelector('#edEmpFrom').value.trim(),
+            toYear: s.querySelector('#edEmpTo').value.trim(),
+            noticePeriod: s.querySelector('#edEmpNotice').value.trim(),
+            description: s.querySelector('#edEmpDesc').value.trim(),
+            isCurrent: s.querySelector('#edEmpCur').checked,
+          };
+        });
+      }));
+
+      backdrop.querySelectorAll('[data-edit-edu]').forEach((b) => b.addEventListener('click', () => {
+        const idx = Number(b.dataset.editEdu);
+        const cur = state.educations[idx];
+        if (!cur) return;
+        openSubModal('Edit Education', `
+          <div class="field"><label>Course / Degree *</label><input id="edEduCourse" value="${this.escapeHtml(cur.course || cur.education || '')}" required /></div>
+          <div class="field"><label>Specialization</label><input id="edEduSpec" value="${this.escapeHtml(cur.specialization || '')}" /></div>
+          <div class="field"><label>University / Institute *</label><input id="edEduUniv" value="${this.escapeHtml(cur.university || '')}" required /></div>
+          <div class="grid-2" style="margin-bottom:0;">
+            <div class="field"><label>Passing Year</label><input id="edEduYear" value="${this.escapeHtml(cur.endYear || cur.passingYear || '')}" placeholder="e.g. 2017" /></div>
+            <div class="field"><label>Course Type</label><input id="edEduType" value="${this.escapeHtml(cur.courseType || 'Full time')}" /></div>
+          </div>
+        `, (s) => {
+          state.educations[idx] = {
+            ...cur,
+            course: s.querySelector('#edEduCourse').value.trim(),
+            specialization: s.querySelector('#edEduSpec').value.trim(),
+            university: s.querySelector('#edEduUniv').value.trim(),
+            endYear: s.querySelector('#edEduYear').value.trim(),
+            passingYear: s.querySelector('#edEduYear').value.trim(),
+            courseType: s.querySelector('#edEduType').value.trim(),
+          };
+        });
+      }));
+
+      backdrop.querySelectorAll('[data-edit-it]').forEach((b) => b.addEventListener('click', () => {
+        const idx = Number(b.dataset.editIt);
+        const cur = state.itSkills[idx];
+        if (!cur) return;
+        openSubModal('Edit IT Skill', `
+          <div class="field"><label>Skill *</label><input id="edItName" value="${this.escapeHtml(cur.name || cur.skill || '')}" required /></div>
+          <div class="grid-2" style="margin-bottom:0;">
+            <div class="field"><label>Version</label><input id="edItVer" value="${this.escapeHtml(cur.version || '')}" /></div>
+            <div class="field"><label>Last Used</label><input id="edItLast" value="${this.escapeHtml(cur.lastUsed || '')}" /></div>
+          </div>
+          <div class="grid-2" style="margin-bottom:0;">
+            <div class="field"><label>Exp Years</label><input id="edItY" value="${this.escapeHtml(cur.expYears || '')}" /></div>
+            <div class="field"><label>Exp Months</label><input id="edItM" value="${this.escapeHtml(cur.expMonths || '')}" /></div>
+          </div>
+        `, (s) => {
+          state.itSkills[idx] = {
+            ...cur,
+            name: s.querySelector('#edItName').value.trim(),
+            skill: s.querySelector('#edItName').value.trim(),
+            version: s.querySelector('#edItVer').value.trim(),
+            lastUsed: s.querySelector('#edItLast').value.trim(),
+            expYears: s.querySelector('#edItY').value.trim(),
+            expMonths: s.querySelector('#edItM').value.trim(),
+          };
+        });
+      }));
+
+      backdrop.querySelectorAll('[data-edit-proj]').forEach((b) => b.addEventListener('click', () => {
+        const idx = Number(b.dataset.editProj);
+        const cur = state.projects[idx];
+        if (!cur) return;
+        openSubModal('Edit Project', `
+          <div class="field"><label>Project Title *</label><input id="edProjTitle" value="${this.escapeHtml(cur.title || '')}" required /></div>
+          <div class="grid-2" style="margin-bottom:0;">
+            <div class="field"><label>Client</label><input id="edProjClient" value="${this.escapeHtml(cur.client || '')}" /></div>
+            <div class="field"><label>Status</label><input id="edProjStatus" value="${this.escapeHtml(cur.status || 'Finished')}" /></div>
+          </div>
+          <div class="field"><label>Details</label><textarea id="edProjDetails" rows="4">${this.escapeHtml(cur.details || '')}</textarea></div>
+        `, (s) => {
+          state.projects[idx] = {
+            ...cur,
+            title: s.querySelector('#edProjTitle').value.trim(),
+            client: s.querySelector('#edProjClient').value.trim(),
+            status: s.querySelector('#edProjStatus').value.trim(),
+            details: s.querySelector('#edProjDetails').value.trim(),
+          };
+        });
+      }));
       backdrop.querySelectorAll('[data-del-acc]').forEach((b) => b.addEventListener('click', () => {
         const [k, idx] = b.dataset.delAcc.split(':');
         state.accomplishments[k].splice(Number(idx), 1);
@@ -2050,6 +2182,35 @@ window.AS = {
           langs.push({ language: 'Hindi', proficiency: 'Proficient', read: true, write: true, speak: true });
           drawLangs();
         });
+      });
+
+      backdrop.querySelector('#nkFetchLiveProfile')?.addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        btn.disabled = true;
+        btn.textContent = 'Fetching…';
+        try {
+          const res = await this.api(`/api/portal-setup/naukri/profile/${encodeURIComponent(candidateId)}/fetch`, { method: 'POST' });
+          const p = res?.naukriProfile;
+          if (p) {
+            if (p.resumeHeadline) state.resumeHeadline = p.resumeHeadline;
+            if (p.profileSummary) state.profileSummary = p.profileSummary;
+            if (Array.isArray(p.keySkills) && p.keySkills.length) state.keySkills = dedupeSkills(p.keySkills);
+            if (Array.isArray(p.employments) && p.employments.length) state.employments = p.employments;
+            if (Array.isArray(p.educations) && p.educations.length) state.educations = p.educations;
+            if (Array.isArray(p.itSkills) && p.itSkills.length) state.itSkills = p.itSkills;
+            if (Array.isArray(p.projects) && p.projects.length) state.projects = p.projects;
+            this.showToast('Fetched live profile from Naukri.');
+            renderAll();
+          } else {
+            this.showToast('Fetch started — click Fetch from Naukri again in a few seconds.');
+            btn.disabled = false;
+            btn.textContent = 'Fetch from Naukri';
+          }
+        } catch (err) {
+          this.showToast(err.message || 'Failed to fetch from Naukri');
+          btn.disabled = false;
+          btn.textContent = 'Fetch from Naukri';
+        }
       });
 
       backdrop.querySelector('#nkSaveAllProfile').addEventListener('click', async () => {

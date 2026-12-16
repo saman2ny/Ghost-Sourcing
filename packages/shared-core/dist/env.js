@@ -7,8 +7,13 @@ exports.loadEnv = loadEnv;
 const path_1 = __importDefault(require("path"));
 const crypto_1 = __importDefault(require("crypto"));
 const dotenv_1 = __importDefault(require("dotenv"));
+const laneProxiesExplicitlySet = Object.prototype.hasOwnProperty.call(process.env, 'LANE_PROXIES');
+const laneProxiesExplicitValue = process.env.LANE_PROXIES;
 dotenv_1.default.config({ path: path_1.default.resolve(process.cwd(), '.env') });
 dotenv_1.default.config({ path: path_1.default.resolve(__dirname, '../../../.env') });
+if (laneProxiesExplicitlySet && laneProxiesExplicitValue === '') {
+    process.env.LANE_PROXIES = '';
+}
 function requireEnv(name) {
     const val = process.env[name];
     if (!val) {
