@@ -13,7 +13,6 @@ const auth_routes_1 = require("./routes/auth.routes");
 const father_routes_1 = require("./routes/father.routes");
 const institute_routes_1 = require("./routes/institute.routes");
 const individual_routes_1 = require("./routes/individual.routes");
-const cv_routes_1 = require("./routes/cv.routes");
 const portalSetup_routes_1 = require("./routes/portalSetup.routes");
 const invite_routes_1 = require("./routes/invite.routes");
 const extension_routes_1 = require("./routes/extension.routes");
@@ -118,7 +117,7 @@ async function start() {
         global: globalQueue,
     }, redis));
     const instituteMw = [requireAuth, requirePasswordResetCompleted, antiTamper, requireRole('INSTITUTE_ADMIN')];
-    const instituteRoutes = (0, institute_routes_1.createInstituteRoutes)(env, supabase, { naukri: naukriQueue, indeed: indeedQueue }, redis);
+    const instituteRoutes = (0, institute_routes_1.createInstituteRoutes)(env, supabase, { naukri: naukriQueue, indeed: indeedQueue, global: globalQueue }, redis);
     app.use('/api/institute', ...instituteMw, instituteRoutes);
     // Alias requested by dashboard/API spec: /api/candidates/:id/(ai-keywords|keywords)
     app.use('/api/candidates', ...instituteMw, (req, _res, next) => {
@@ -126,7 +125,6 @@ async function start() {
         next();
     }, instituteRoutes);
     app.use('/api/individual', requireAuth, requirePasswordResetCompleted, antiTamper, requireRole('INDIVIDUAL_USER'), (0, individual_routes_1.createIndividualRoutes)(supabase, redis, { naukri: naukriQueue, indeed: indeedQueue }));
-    app.use('/api/cv', requireAuth, requirePasswordResetCompleted, antiTamper, (0, cv_routes_1.createCvRoutes)(env, supabase, { naukri: naukriQueue, indeed: indeedQueue }));
     app.use('/api/portal-setup', requireAuth, requirePasswordResetCompleted, antiTamper, requireRole('INSTITUTE_ADMIN', 'INDIVIDUAL_USER'), (0, portalSetup_routes_1.createPortalSetupRoutes)(env, supabase, redis, { naukri: naukriQueue, indeed: indeedQueue }));
     app.listen(env.PORT, () => {
         console.log(`[api-gateway] Listening on http://localhost:${env.PORT}`);

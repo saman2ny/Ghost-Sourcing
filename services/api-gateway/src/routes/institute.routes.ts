@@ -21,7 +21,7 @@ const SEAT_TOPUP_REQUESTS_KEY = 'autoshortlist:seat_topup_requests';
 export function createInstituteRoutes(
   env: AppEnv,
   supabase: SupabaseClient,
-  queues: { naukri: Queue; indeed: Queue },
+  queues: { naukri: Queue; indeed: Queue; global?: Queue },
   redis: Redis
 ): Router {
   const router = Router();
@@ -47,7 +47,7 @@ export function createInstituteRoutes(
       supabase.from('institutes').select('*').eq('id', instituteId).single(),
       supabase
         .from('candidates')
-        .select('id, locked_full_name, email, phone, current_location, work_status, total_experience_years, current_ctc, expected_ctc, notice_period, granted_modules, target_roles, approved_keywords, existing_cv_score, master_cv_score, base_cv_html, status, naukri_status, indeed_status, global_status, auto_apply_paused, created_at')
+        .select('id, locked_full_name, email, phone, current_location, work_status, total_experience_years, current_ctc, expected_ctc, notice_period, granted_modules, target_roles, target_regions, approved_keywords, existing_cv_score, master_cv_score, base_cv_html, status, naukri_status, indeed_status, global_status, auto_apply_paused, created_at')
         .eq('institute_id', instituteId)
         .order('created_at', { ascending: false }),
     ]);
@@ -215,18 +215,71 @@ export function createInstituteRoutes(
       }
     }
 
+    const scoutCountsByCandidate = new Map<string, unknown>();
+    const naukriFlagByCandidate = new Map<string, any>();
+    const naukriReauthedAtByCandidate = new Map<string, number>();
+    const globalStatusByCandidate = new Map<string, any>();
+    const globalSummaryByCandidate = new Map<string, { total: number; applied: number; topScore: number }>();
+    if (studentIds.length > 0) {
+      await Promise.all(
+        studentIds.map(async (sid) => {
+          const [raw, flagRaw, reauthRaw, gStatRaw, gMatchRaw] = await Promise.all([
+            redis.get(`autoshortlist:scout_counts:${sid}`).catch(() => null),
+            redis.get(`autoshortlist:naukri-flag:${sid}`).catch(() => null),
+            redis.get(`autoshortlist:naukri-reauthed-at:${sid}`).catch(() => null),
+            redis.get(`autoshortlist:global-status:${sid}`).catch(() => null),
+            redis.get(`autoshortlist:global-matches:${sid}`).catch(() => null),
+          ]);
+          if (raw) {
+            try { scoutCountsByCandidate.set(sid, JSON.parse(raw)); } catch {}
+          }
+          if (flagRaw) {
+            try { naukriFlagByCandidate.set(sid, JSON.parse(flagRaw)); } catch {}
+          }
+          if (reauthRaw) {
+            const ts = Number(reauthRaw);
+            if (Number.isFinite(ts) && ts > 0) naukriReauthedAtByCandidate.set(sid, ts);
+          }
+          if (gStatRaw) {
+            try { globalStatusByCandidate.set(sid, JSON.parse(gStatRaw)); } catch {}
+          }
+          if (gMatchRaw) {
+            try {
+              const list = JSON.parse(gMatchRaw);
+              if (Array.isArray(list)) {
+                const applied = list.filter((x: any) => x?.status === 'APPLIED').length;
+                const topScore = list.reduce((mx: number, x: any) => Math.max(mx, Number(x?.matchScore || 0)), 0);
+                globalSummaryByCandidate.set(sid, { total: list.length, applied, topScore });
+              }
+            } catch {}
+          }
+        })
+      );
+    }
+
     const buildPortalRun = (cid: string, mod: 'naukri' | 'indeed') => {
       const qInfo = liveQueueState.get(`${cid}:${mod}`);
       const pStats = portalStats.get(`${cid}:${mod}`) || { applied: 0, external: 0, failed: 0, lastRunAt: null };
       const latestLog = mod === 'naukri' ? latestNaukriLogByCandidate.get(cid) : undefined;
+      const nFlag = mod === 'naukri' ? naukriFlagByCandidate.get(cid) : null;
+      const reauthedAt = mod === 'naukri' ? (naukriReauthedAtByCandidate.get(cid) || 0) : 0;
       const minScanned = (pStats.applied || 0) + (pStats.external || 0);
       const effectiveScanned = latestLog?.totalScannedSoFar != null
         ? Math.max(latestLog.totalScannedSoFar, minScanned)
         : minScanned;
+      const effectiveState = (mod === 'naukri' && nFlag?.code === 'DAILY_LIMIT' && qInfo?.state !== 'RUNNING')
+        ? 'QUOTA_PAUSED'
+        : (qInfo?.state || 'IDLE');
+      const finishedMs = qInfo?.finishedAt ? new Date(qInfo.finishedAt).getTime() : 0;
+      const isStaleAuthFail = mod === 'naukri'
+        && reauthedAt > 0
+        && (!finishedMs || reauthedAt >= finishedMs)
+        && nFlag?.code !== 'SESSION_EXPIRED'
+        && /MISSING_CREDENTIALS|VERIFICATION_REQUIRED|OTP_REQUIRED|SESSION_EXPIRED|NOT_LOGGED_IN/i.test(String(qInfo?.failReason || ''));
       return {
-        state: qInfo?.state || 'IDLE',
+        state: effectiveState,
         jobId: qInfo?.jobId || null,
-        failReason: qInfo?.failReason || null,
+        failReason: isStaleAuthFail ? null : (qInfo?.failReason || null),
         scouted: qInfo?.scouted ?? null,
         finishedAt: qInfo?.finishedAt || null,
         ...pStats,
@@ -243,18 +296,6 @@ export function createInstituteRoutes(
       };
     };
 
-    const scoutCountsByCandidate = new Map<string, unknown>();
-    if (studentIds.length > 0) {
-      await Promise.all(
-        studentIds.map(async (sid) => {
-          const raw = await redis.get(`autoshortlist:scout_counts:${sid}`).catch(() => null);
-          if (raw) {
-            try { scoutCountsByCandidate.set(sid, JSON.parse(raw)); } catch {}
-          }
-        })
-      );
-    }
-
     const enrichedStudents = students.map((s) => ({
       ...s,
       stats: statsByStudent.get(s.id) || { dispatched: 0, applied: 0, external: 0, failed: 0, lastRunAt: null },
@@ -263,6 +304,9 @@ export function createInstituteRoutes(
         indeed: buildPortalRun(s.id, 'indeed'),
       },
       scoutCounts: scoutCountsByCandidate.get(s.id) || null,
+      naukriFlag: naukriFlagByCandidate.get(s.id) || null,
+      globalStatus: globalStatusByCandidate.get(s.id) || null,
+      globalSummary: globalSummaryByCandidate.get(s.id) || { total: 0, applied: 0, topScore: 0 },
     }));
 
     const instituteData = instRes.data
@@ -625,6 +669,20 @@ export function createInstituteRoutes(
       });
     }
 
+    if (mod === 'naukri') {
+      const flagRaw = await redis.get(`autoshortlist:naukri-flag:${candidate.id}`).catch(() => null);
+      if (flagRaw) {
+        try {
+          const parsed = JSON.parse(flagRaw);
+          if (parsed && parsed.code === 'DAILY_LIMIT') {
+            return res.status(429).json({
+              error: `Naukri daily quota reached.${parsed.resumeAtIst ? ` Auto-resumes at ${parsed.resumeAtIst} from the next job.` : ''}`,
+            });
+          }
+        } catch {}
+      }
+    }
+
     const targetQueue = mod === 'naukri' ? queues.naukri : queues.indeed;
     await redis.del(`autoshortlist:stop:${candidate.id}:${mod}`).catch(() => {});
     const runRef = `manual_${candidate.id}_${mod}_${Date.now()}`;
@@ -657,6 +715,120 @@ export function createInstituteRoutes(
     );
 
     return res.json({ ok: true, jobId: job.id, runRef, module: mod, state: 'QUEUED' });
+  });
+
+  // MOAT Global Search Module Endpoints
+  router.post('/students/:id/global-search/start', async (req: AuthedRequest, res) => {
+    const instituteId = req.user?.institute_id;
+    if (!instituteId) return res.status(400).json({ error: 'No institute linked to user' });
+    if (!queues.global) return res.status(503).json({ error: 'Global search worker queue is unavailable' });
+
+    const { data: candidate, error: candErr } = await supabase
+      .from('candidates')
+      .select('id, institute_id, locked_full_name')
+      .eq('id', req.params.id)
+      .single();
+    if (candErr || !candidate || candidate.institute_id !== instituteId) {
+      return res.status(404).json({ error: 'Candidate not found in your institute' });
+    }
+
+    await redis.del(`autoshortlist:stop:${candidate.id}:global`).catch(() => {});
+    await redis.set(
+      `autoshortlist:global-status:${candidate.id}`,
+      JSON.stringify({ state: 'RUNNING', message: 'Queued for live multi-source AI global discovery...', updatedAt: new Date().toISOString() }),
+      'EX',
+      7 * 86400
+    ).catch(() => {});
+
+    const job = await queues.global.add(
+      'global-search',
+      { candidateId: candidate.id, candidateName: candidate.locked_full_name, instituteId },
+      { removeOnComplete: { count: 100 }, removeOnFail: { count: 100 } }
+    );
+    return res.json({ ok: true, jobId: job.id, state: 'RUNNING' });
+  });
+
+  router.post('/students/:id/global-search/stop', async (req: AuthedRequest, res) => {
+    const instituteId = req.user?.institute_id;
+    if (!instituteId) return res.status(400).json({ error: 'No institute linked to user' });
+    const { data: candidate } = await supabase
+      .from('candidates')
+      .select('id, institute_id')
+      .eq('id', req.params.id)
+      .single();
+    if (!candidate || candidate.institute_id !== instituteId) {
+      return res.status(404).json({ error: 'Candidate not found in your institute' });
+    }
+    await redis.set(`autoshortlist:stop:${candidate.id}:global`, '1', 'EX', 3600).catch(() => {});
+    await redis.set(
+      `autoshortlist:global-status:${candidate.id}`,
+      JSON.stringify({ state: 'COMPLETED', message: 'Stopped by user.', updatedAt: new Date().toISOString() }),
+      'EX',
+      7 * 86400
+    ).catch(() => {});
+    return res.json({ ok: true, stopped: true });
+  });
+
+  router.get('/students/:id/global-matches', async (req: AuthedRequest, res) => {
+    const instituteId = req.user?.institute_id;
+    if (!instituteId) return res.status(400).json({ error: 'No institute linked to user' });
+    const { data: candidate } = await supabase
+      .from('candidates')
+      .select('id, institute_id, locked_full_name, target_regions, approved_keywords')
+      .eq('id', req.params.id)
+      .single();
+    if (!candidate || candidate.institute_id !== instituteId) {
+      return res.status(404).json({ error: 'Candidate not found in your institute' });
+    }
+    const [mRaw, sRaw] = await Promise.all([
+      redis.get(`autoshortlist:global-matches:${candidate.id}`).catch(() => null),
+      redis.get(`autoshortlist:global-status:${candidate.id}`).catch(() => null),
+    ]);
+    let matches: unknown[] = [];
+    let status: unknown = null;
+    try { if (mRaw) matches = JSON.parse(mRaw); } catch {}
+    try { if (sRaw) status = JSON.parse(sRaw); } catch {}
+    return res.json({ candidate, matches, status });
+  });
+
+  router.post('/students/:id/global-matches/:jobId/mark-applied', async (req: AuthedRequest, res) => {
+    const instituteId = req.user?.institute_id;
+    if (!instituteId) return res.status(400).json({ error: 'No institute linked to user' });
+    const { data: candidate } = await supabase
+      .from('candidates')
+      .select('id, institute_id')
+      .eq('id', req.params.id)
+      .single();
+    if (!candidate || candidate.institute_id !== instituteId) {
+      return res.status(404).json({ error: 'Candidate not found in your institute' });
+    }
+    const jobId = decodeURIComponent(String(req.params.jobId || ''));
+    const mKey = `autoshortlist:global-matches:${candidate.id}`;
+    const mRaw = await redis.get(mKey).catch(() => null);
+    let updated = false;
+    if (mRaw) {
+      try {
+        const list = JSON.parse(mRaw);
+        if (Array.isArray(list)) {
+          for (const item of list) {
+            if (item && (item.id === jobId || item.externalJobId === jobId)) {
+              item.status = 'APPLIED';
+              item.appliedAt = new Date().toISOString();
+              updated = true;
+            }
+          }
+          if (updated) await redis.set(mKey, JSON.stringify(list), 'EX', 14 * 86400);
+        }
+      } catch {}
+    }
+    await supabase
+      .from('applied_jobs')
+      .update({ status: 'APPLIED', applied_at: new Date().toISOString() })
+      .eq('candidate_id', candidate.id)
+      .eq('module', 'global')
+      .eq('external_job_id', jobId)
+      .then(() => {}, () => {});
+    return res.json({ ok: true, updated });
   });
 
   router.post('/students/:id/auto-apply/stop', async (req: AuthedRequest, res) => {
@@ -1038,37 +1210,49 @@ export function createInstituteRoutes(
 
     const system = [
       'You generate Naukri job-search keywords for a candidate.',
-      'Return ONLY valid JSON: {"target_roles": string[], "approved_keywords": string[]}. No markdown, no explanation.',
-      'approved_keywords must be 12-22 crisp, Naukri-relevant technical skills/tools/frameworks/libraries matching ONLY the requested role.',
-      'HARD GUARDRAIL: NEVER include competing primary stacks not explicitly requested in roleInput.',
-      'If roleInput is React Developer, do NOT include React Native, Angular, Vue, Java, Spring, Python, Django, PHP, .NET, C#, Flutter, Android, iOS, Node.js unless full stack/mern/node/backend was explicitly requested.',
+      'Return ONLY a valid JSON object matching {"target_roles": string[], "approved_keywords": string[]}. No markdown, no explanation.',
+      'approved_keywords must be 12-22 crisp, Naukri-relevant technical skills/tools/frameworks/libraries covering ALL roles and technologies explicitly listed in roleInput.',
+      'HARD GUARDRAIL: NEVER invent unrelated backend/mobile stacks that are NOT mentioned in roleInput, but ALWAYS include skills for every stack/framework the user explicitly typed in roleInput.',
       'Do not include generic soft skills, locations, years, or company names.',
-      'Prefer concrete keywords (e.g. React.js, JavaScript, TypeScript, HTML5, CSS3, Redux, Next.js, REST APIs, Git, Webpack, Jest).',
+      'Prefer concrete keywords (e.g. React.js, Angular, RxJS, JavaScript, TypeScript, HTML5, CSS3, Redux, REST APIs, Git, Jest).',
     ].join(' ');
 
     const user = [
       `roleInput: ${roleLine}`,
       cvContext ? `candidateCvContext (optional, use only if relevant to requested role): ${cvContext.slice(0, 1800)}` : 'candidateCvContext: (none)',
-      'Output schema: {"target_roles":["..."],"approved_keywords":["..."]}',
+      'Output valid JSON: {"target_roles":["..."],"approved_keywords":["..."]}',
     ].join('\n');
 
-    const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
+    const callGroq = async (useJsonMode: boolean) => {
+      const payload: Record<string, unknown> = {
         model,
         temperature: 0.2,
-        max_tokens: 512,
-        response_format: { type: 'json_object' },
+        max_tokens: 1024,
         messages: [
           { role: 'system', content: system },
           { role: 'user', content: user },
         ],
-      }),
-    });
+      };
+      if (useJsonMode) payload.response_format = { type: 'json_object' };
+      return fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify(payload),
+      });
+    };
+
+    let resp = await callGroq(true);
+    if (!resp.ok && resp.status === 400) {
+      const errBody = await resp.text().catch(() => '');
+      if (/json_validate_failed|failed_generation/i.test(errBody)) {
+        resp = await callGroq(false);
+      } else {
+        throw new Error(`Groq request failed (400): ${errBody.slice(0, 300)}`);
+      }
+    }
 
     if (!resp.ok) {
       const body = await resp.text().catch(() => '');

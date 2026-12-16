@@ -586,6 +586,8 @@ async function runNaukriSetup(env, supabase, redis, context, candidate, job) {
             encrypted_storage_state: encryptedState,
         })
             .eq('id', candidate.id);
+        await redis.del(`autoshortlist:naukri-flag:${candidate.id}`).catch(() => { });
+        await redis.set(`autoshortlist:naukri-reauthed-at:${candidate.id}`, String(Date.now()), 'EX', 7 * 86400).catch(() => { });
         await (0, shared_core_1.updateSetupSession)(redis, job.sessionId, {
             status: 'ACTIVE',
             prompt: null,

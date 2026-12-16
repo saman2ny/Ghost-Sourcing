@@ -43,8 +43,9 @@ export async function ensureNaukriSession(
     return { ok: true };
   }
 
-  const decryptedVault = await decryptVaultText(supabase, candidate.encrypted_password, dbSecret);
-  const plainPassword = extractPortalPassword(decryptedVault, 'naukri');
+  const encPass = (candidate as any).encrypted_naukri_password || candidate.encrypted_password;
+  const decryptedVault = await decryptVaultText(supabase, encPass, dbSecret);
+  const plainPassword = extractPortalPassword(decryptedVault, 'naukri') || (decryptedVault && !decryptedVault.trim().startsWith('{') ? decryptedVault.trim() : '');
   if (!candidate.email || !plainPassword) {
     return { ok: false, reason: 'MISSING_CREDENTIALS' };
   }

@@ -376,6 +376,37 @@ function hasSeniorityMismatch(title, candidate) {
     }
     return false;
 }
+function hasCompetingBackendOrErpTitle(titleRaw, candidate) {
+    const title = String(titleRaw || '').trim();
+    if (!title)
+        return null;
+    const hay = ` ${normalizeText([...(candidate.target_roles || []), ...(candidate.approved_keywords || [])].join(' '))} `;
+    const has = (terms) => terms.some((t) => hay.includes(` ${normalizeText(t)} `));
+    const guards = [
+        { label: 'java', re: /\bjava\b/i, allowIf: ['java', 'j2ee', 'core java', 'java full stack', 'java developer'] },
+        { label: 'spring', re: /\bspring(\s*boot)?\b/i, allowIf: ['spring', 'spring boot', 'springboot', 'java'] },
+        { label: 'dotnet', re: /(\.net\b|\bdot\s*net\b|\basp\.net\b|\bc#\b|\bdotnet\b)/i, allowIf: ['.net', 'dotnet', 'c#', 'asp.net', 'dot net'] },
+        { label: 'sap', re: /\b(sap|abap|s\/4\s*hana|s4hana)\b/i, allowIf: ['sap', 'abap', 's4hana', 'sap abap'] },
+        { label: 'jde', re: /\b(jde|jd\s*edwards)\b/i, allowIf: ['jde', 'jd edwards'] },
+        { label: 'salesforce', re: /\b(salesforce|sfcc|sfdc|apex)\b/i, allowIf: ['salesforce', 'sfcc', 'sfdc', 'apex'] },
+        { label: 'oracle_erp', re: /\b(oracle\s*(ebs|fusion|apps)|peoplesoft|siebel|workday)\b/i, allowIf: ['oracle ebs', 'oracle fusion', 'peoplesoft', 'siebel', 'workday'] },
+        { label: 'php', re: /\b(php|laravel|symfony|drupal|magento|wordpress)\b/i, allowIf: ['php', 'laravel', 'symfony', 'drupal', 'magento', 'wordpress'] },
+        { label: 'python', re: /\b(python|django|flask|fastapi)\b/i, allowIf: ['python', 'django', 'flask', 'fastapi'] },
+        { label: 'golang', re: /\b(golang)\b/i, allowIf: ['golang', 'go'] },
+        { label: 'ruby', re: /\b(ruby\s+on\s+rails|ror)\b/i, allowIf: ['ruby', 'ruby on rails', 'ror'] },
+        { label: 'mainframe', re: /\b(mainframe|cobol|as400|as\/400)\b/i, allowIf: ['mainframe', 'cobol', 'as400'] },
+        { label: 'servicenow', re: /\bservicenow\b/i, allowIf: ['servicenow'] },
+        { label: 'aem', re: /\b(aem|adobe\s*experience\s*manager|adobe\s*target)\b/i, allowIf: ['aem', 'adobe experience manager', 'adobe target'] },
+        { label: 'mulesoft', re: /\bmulesoft\b/i, allowIf: ['mulesoft'] },
+        { label: 'snowflake', re: /\bsnowflake\b/i, allowIf: ['snowflake'] },
+        { label: 'scada', re: /\b(scada|plc)\b/i, allowIf: ['scada', 'plc'] },
+    ];
+    for (const g of guards) {
+        if (g.re.test(title) && !has(g.allowIf))
+            return g.label;
+    }
+    return null;
+}
 function hasExcludedPrimaryBackendStack(titleRaw, candidate) {
     const title = String(titleRaw || '').toLowerCase();
     if (!title)
@@ -984,7 +1015,16 @@ async function runNaukriCandidateLane(env, supabase, context, candidate, runJob,
         const auth = await (0, sessionSeeding_1.ensureNaukriSession)(page, candidate, supabase, env.DB_ENCRYPTION_SECRET);
         await rlog.log('session_check_result', { ok: auth.ok, reason: auth.reason || null, url: page.url() }).catch(() => { });
         if (!auth.ok) {
-            await supabase.from('candidates').update({ status: auth.reason === 'OTP_REQUIRED' ? 'OTP_REQUIRED' : 'VERIFICATION_REQUIRED' }).eq('id', candidate.id);
+            const nextStatus = auth.reason === 'OTP_REQUIRED' ? 'OTP_REQUIRED' : 'VERIFICATION_REQUIRED';
+            await supabase.from('candidates').update({ status: nextStatus, naukri_status: nextStatus }).eq('id', candidate.id);
+            if (redis) {
+                await redis.set(`autoshortlist:naukri-flag:${candidate.id}`, JSON.stringify({
+                    code: 'SESSION_EXPIRED',
+                    message: 'Naukri session expired — please click "Re-Sign In Naukri" to reconnect.',
+                    resumeAtIst: null,
+                    detectedAt: new Date().toISOString(),
+                }), 'EX', 86400).catch(() => { });
+            }
             await rlog.fail(new Error(`Session halted: ${auth.reason || 'unknown'}`), 'session_check_failed').catch(() => { });
             return { halted: auth.reason, runRef, processed, total };
         }
@@ -1456,8 +1496,14 @@ async function runNaukriCandidateLane(env, supabase, context, candidate, runJob,
                             scoutDroppedIrrelevant += 1;
                         continue;
                     }
+                    // Dynamic competing backend/ERP stack title guard (strict whole-word match against candidate's own keywords).
+                    const competingStack = hasCompetingBackendOrErpTitle(c.title || '', workingCandidate);
+                    if (competingStack) {
+                        scoutDroppedIrrelevant += 1;
+                        continue;
+                    }
                     // Rely strictly on Naukri's live 3-green-tick Job match score (Keyskills ✓, Location ✓, Work Experience ✓)
-                    // on the job page instead of blindly pre-dropping cards by guessed title/stack regexes.
+                    // on the job page for everything within the candidate's domain.
                     const minExp = typeof c.minExp === 'number' && Number.isFinite(c.minExp) ? c.minExp : null;
                     const maxExp = typeof c.maxExp === 'number' && Number.isFinite(c.maxExp) ? c.maxExp : null;
                     const apiExternal = externalJobIds.get(jobId);
@@ -1490,113 +1536,141 @@ async function runNaukriCandidateLane(env, supabase, context, candidate, runJob,
                 return { allSeenOnPage: false, newIdsOnPage, cardsOnPage: 0, validPage: false };
             }
         };
+        const naukriResumeKey = `autoshortlist:naukri-resume:${candidate.id}`;
+        let resumedFromSavedQueue = false;
+        if (redis) {
+            try {
+                const savedRaw = await redis.get(naukriResumeKey);
+                if (savedRaw) {
+                    const parsed = JSON.parse(savedRaw);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        for (const item of parsed) {
+                            if (item && item.externalJobId && item.url && !seen.has(item.externalJobId)) {
+                                scouted.push(item);
+                                seen.add(item.externalJobId);
+                            }
+                        }
+                        await redis.del(naukriResumeKey).catch(() => { });
+                        if (scouted.length > 0) {
+                            resumedFromSavedQueue = true;
+                            console.log(`[worker-naukri] resumed ${scouted.length} saved next-line jobs from quota bookmark for candidate=${candidate.id}`);
+                            await emitProgress(`Resuming from saved next job (${scouted.length} remaining in current batch)...`);
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
         let activeQueryNoNewIdsOnValidPage = false;
         try {
             const seenRoleUrlsGlobal = new Set();
-            // Priority sweep only on the initial batch (page 1), not every continuation batch:
-            // 1) NVites (direct recruiter invitations)  2) Recommended Jobs feed.
-            if (backlogStartPage <= 1) {
-                await emitProgress('Sweeping NVites (recruiter invitations)');
-                await collectFromUrl('https://www.naukri.com/mnjuser/inbox');
-                await emitProgress('Sweeping Recommended Jobs feed');
-                await collectFromUrl('https://www.naukri.com/mnjuser/recommendedjobs');
-            }
-            // Two-phase crawl for the ACTIVE (keyword,location) query pair:
-            // Phase A (Fresh Top Catch-Up): newest-first from page 1 until a page is all-seen (yesterday's watermark).
-            // Phase B (Backlog): resume from saved backlogStartPage for this query.
-            if (activeQuery) {
-                const activeBaseUrl = buildMatrixSearchUrl(activeQuery);
-                const activeFreshUrl = withSortFresh(activeBaseUrl);
-                await emitProgress(`Fresh catch-up: ${activeQuery.keyword} in ${activeQuery.location}`);
-                // Phase A: fresh catch-up (page 1 upward, newest-first) to catch newly posted jobs at the top.
-                let catchupPage = 1;
-                let catchupPages = 0;
-                const maxCatchupPages = 3; // quick top catch-up per run
-                while (catchupPages < maxCatchupPages && Date.now() < deadlineAt && scouted.length < maxScoutPool) {
-                    if (await isStopRequested())
-                        break;
-                    const url = buildPagedSearchUrl(activeFreshUrl, catchupPage);
-                    if (seenRoleUrlsGlobal.has(url))
-                        break;
-                    seenRoleUrlsGlobal.add(url);
-                    const res = await collectFromUrl(url, { freshCatchup: true });
-                    catchupPages += 1;
-                    // Stop Phase A once we hit already-seen jobs (watermark); do NOT mark the backlog complete.
-                    if (res.cardsOnPage === 0 || res.allSeenOnPage || (res.validPage && res.newIdsOnPage === 0))
-                        break;
-                    catchupPage += 1;
+            // If we resumed leftover jobs from a DAILY_LIMIT bookmark, process them first without advancing nextPage.
+            if (!resumedFromSavedQueue) {
+                // Priority sweep only on the initial batch (page 1), not every continuation batch:
+                // 1) NVites (direct recruiter invitations)  2) Recommended Jobs feed.
+                if (backlogStartPage <= 1) {
+                    await emitProgress('Sweeping NVites (recruiter invitations)');
+                    await collectFromUrl('https://www.naukri.com/mnjuser/inbox');
+                    await emitProgress('Sweeping Recommended Jobs feed');
+                    await collectFromUrl('https://www.naukri.com/mnjuser/recommendedjobs');
                 }
-                // Phase B: backlog crawl from saved cursor across all pages for this keyword/location.
-                const backlogStart = Math.max(1, backlogStartPage);
-                let backlogPages = 0;
-                let consecutiveEmptyPages = 0;
-                const maxPagesForQuery = (typeof naukriLocationTotal === 'number' && naukriLocationTotal > 0)
-                    ? Math.ceil(naukriLocationTotal / 20)
-                    : 2000;
-                while (backlogPages < maxPagesThisRun && Date.now() < deadlineAt && scouted.length < maxScoutPool) {
-                    if (await isStopRequested())
-                        break;
-                    const pageNum = backlogStart + backlogPages;
-                    if (pageNum > maxPagesForQuery) {
-                        activeQueryNoNewIdsOnValidPage = true;
-                        break;
+                // Two-phase crawl for the ACTIVE (keyword,location) query pair:
+                // Phase A (Fresh Top Catch-Up): newest-first from page 1 until a page is all-seen (yesterday's watermark).
+                // Phase B (Backlog): resume from saved backlogStartPage for this query.
+                if (activeQuery) {
+                    const activeBaseUrl = buildMatrixSearchUrl(activeQuery);
+                    const activeFreshUrl = withSortFresh(activeBaseUrl);
+                    await emitProgress(`Fresh catch-up: ${activeQuery.keyword} in ${activeQuery.location}`);
+                    // Phase A: fresh catch-up (page 1 upward, newest-first) to catch newly posted jobs at the top.
+                    let catchupPage = 1;
+                    let catchupPages = 0;
+                    const maxCatchupPages = 3; // quick top catch-up per run
+                    while (catchupPages < maxCatchupPages && Date.now() < deadlineAt && scouted.length < maxScoutPool) {
+                        if (await isStopRequested())
+                            break;
+                        const url = buildPagedSearchUrl(activeFreshUrl, catchupPage);
+                        if (seenRoleUrlsGlobal.has(url))
+                            break;
+                        seenRoleUrlsGlobal.add(url);
+                        const res = await collectFromUrl(url, { freshCatchup: true });
+                        catchupPages += 1;
+                        // Stop Phase A once we hit already-seen jobs (watermark); do NOT mark the backlog complete.
+                        if (res.cardsOnPage === 0 || res.allSeenOnPage || (res.validPage && res.newIdsOnPage === 0))
+                            break;
+                        catchupPage += 1;
                     }
-                    const url = buildPagedSearchUrl(activeBaseUrl, pageNum);
-                    if (seenRoleUrlsGlobal.has(url)) {
-                        backlogPages += 1;
-                        continue;
-                    }
-                    seenRoleUrlsGlobal.add(url);
-                    await emitProgress(`Backlog: ${activeQuery.keyword} in ${activeQuery.location} (page ${pageNum})`);
-                    const res = await collectFromUrl(url);
-                    if (res.cardsOnPage === 0) {
-                        consecutiveEmptyPages += 1;
-                        if (consecutiveEmptyPages >= 3) {
+                    // Phase B: backlog crawl from saved cursor across all pages for this keyword/location.
+                    const backlogStart = Math.max(1, backlogStartPage);
+                    let backlogPages = 0;
+                    let consecutiveEmptyPages = 0;
+                    const maxPagesForQuery = (typeof naukriLocationTotal === 'number' && naukriLocationTotal > 0)
+                        ? Math.ceil(naukriLocationTotal / 20)
+                        : 2000;
+                    while (backlogPages < maxPagesThisRun && Date.now() < deadlineAt && scouted.length < maxScoutPool) {
+                        if (await isStopRequested())
+                            break;
+                        const pageNum = backlogStart + backlogPages;
+                        if (pageNum > maxPagesForQuery) {
                             activeQueryNoNewIdsOnValidPage = true;
                             break;
                         }
+                        const url = buildPagedSearchUrl(activeBaseUrl, pageNum);
+                        if (seenRoleUrlsGlobal.has(url)) {
+                            backlogPages += 1;
+                            continue;
+                        }
+                        seenRoleUrlsGlobal.add(url);
+                        await emitProgress(`Backlog: ${activeQuery.keyword} in ${activeQuery.location} (page ${pageNum})`);
+                        const res = await collectFromUrl(url);
+                        if (res.cardsOnPage === 0) {
+                            consecutiveEmptyPages += 1;
+                            if (consecutiveEmptyPages >= 3) {
+                                activeQueryNoNewIdsOnValidPage = true;
+                                break;
+                            }
+                            backlogPages += 1;
+                            continue;
+                        }
+                        consecutiveEmptyPages = 0;
+                        pagesCrawled += 1;
                         backlogPages += 1;
-                        continue;
                     }
-                    consecutiveEmptyPages = 0;
-                    pagesCrawled += 1;
-                    backlogPages += 1;
-                }
-                if (activeQueryKey) {
-                    queryCursors.__backlogPagesThisRun = backlogPages;
-                }
-                // Advance to next (keyword,location) pair when this pair is complete (based on totalJobsAvailable).
-                // Completion is finalized after scout stats/progress computed below; we store cursor intent here.
-            }
-            else {
-                // Fallback: legacy role URL crawl (no matrix available)
-                for (const role of roles) {
-                    if (scouted.length >= maxScoutPool)
-                        break;
-                    if (Date.now() >= deadlineAt) {
-                        scoutReason = 'deadline_reached_during_scout';
-                        break;
+                    if (activeQueryKey) {
+                        queryCursors.__backlogPagesThisRun = backlogPages;
                     }
-                    await emitProgress(`Scouting "${role}" on Naukri`);
-                    const seenUrls = new Set();
-                    const baseUrls = buildRoleSearchUrls(role)
-                        .filter((u) => !/-jobs(-in-[^/?]+)?-\d+(\?|$)/.test(u))
-                        .filter((u) => (seenUrls.has(u) ? false : (seenUrls.add(u), true)));
-                    for (const searchUrl of baseUrls) {
+                    // Advance to next (keyword,location) pair when this pair is complete (based on totalJobsAvailable).
+                    // Completion is finalized after scout stats/progress computed below; we store cursor intent here.
+                }
+                else {
+                    // Fallback: legacy role URL crawl (no matrix available)
+                    for (const role of roles) {
                         if (scouted.length >= maxScoutPool)
                             break;
-                        if (pagesCrawled >= maxPagesThisRun)
+                        if (Date.now() >= deadlineAt) {
+                            scoutReason = 'deadline_reached_during_scout';
                             break;
-                        const nativeSoFar = scouted.filter((j) => j.isExternal !== true).length;
-                        if (nativeSoFar >= targetApplies * 3)
-                            break;
-                        const pageNum = startPage + pagesCrawled;
-                        const pagedUrl = withSortFresh(buildPagedSearchUrl(searchUrl, pageNum));
-                        if (seenRoleUrlsGlobal.has(pagedUrl))
-                            continue;
-                        seenRoleUrlsGlobal.add(pagedUrl);
-                        await collectFromUrl(pagedUrl, { roleQuery: role });
-                        pagesCrawled += 1;
+                        }
+                        await emitProgress(`Scouting "${role}" on Naukri`);
+                        const seenUrls = new Set();
+                        const baseUrls = buildRoleSearchUrls(role)
+                            .filter((u) => !/-jobs(-in-[^/?]+)?-\d+(\?|$)/.test(u))
+                            .filter((u) => (seenUrls.has(u) ? false : (seenUrls.add(u), true)));
+                        for (const searchUrl of baseUrls) {
+                            if (scouted.length >= maxScoutPool)
+                                break;
+                            if (pagesCrawled >= maxPagesThisRun)
+                                break;
+                            const nativeSoFar = scouted.filter((j) => j.isExternal !== true).length;
+                            if (nativeSoFar >= targetApplies * 3)
+                                break;
+                            const pageNum = startPage + pagesCrawled;
+                            const pagedUrl = withSortFresh(buildPagedSearchUrl(searchUrl, pageNum));
+                            if (seenRoleUrlsGlobal.has(pagedUrl))
+                                continue;
+                            seenRoleUrlsGlobal.add(pagedUrl);
+                            await collectFromUrl(pagedUrl, { roleQuery: role });
+                            pagesCrawled += 1;
+                        }
                     }
                 }
             }
@@ -1696,6 +1770,29 @@ async function runNaukriCandidateLane(env, supabase, context, candidate, runJob,
         let directApplied = 0;
         let externalLogged = 0;
         let batchHaltCode = null;
+        let haltAtIndex = -1;
+        const naukriFlagKey = `autoshortlist:naukri-flag:${candidate.id}`;
+        const setNaukriFlag = async (code, message, resumeAtIst) => {
+            if (!redis)
+                return;
+            try {
+                await redis.set(naukriFlagKey, JSON.stringify({ code, message, resumeAtIst: resumeAtIst || null, detectedAt: new Date().toISOString() }), 'EX', 86400);
+            }
+            catch { }
+        };
+        const clearNaukriFlag = async () => {
+            if (!redis)
+                return;
+            try {
+                await redis.del(naukriFlagKey);
+            }
+            catch { }
+        };
+        const flagMessageFor = (code) => code === 'DAILY_LIMIT'
+            ? 'Your daily quota has been expired.'
+            : code === 'CAPTCHA_BLOCK'
+                ? 'Naukri CAPTCHA / verification required.'
+                : 'Naukri session expired — please Re-Sync / login again.';
         // Enforce rolling 24h cap before starting applications.
         if (!initialCap.canProceed) {
             batchHaltCode = 'DAILY_LIMIT';
@@ -1750,8 +1847,10 @@ async function runNaukriCandidateLane(env, supabase, context, candidate, runJob,
                 const preCode = (0, pacingPolicy_1.classifyNaukriError)({ pageText });
                 if ((0, pacingPolicy_1.shouldHaltBatch)(preCode)) {
                     batchHaltCode = preCode;
-                    await rlog.log('apply_halt', { code: preCode, title: jd.title, company: jd.company, url: jd.url, message: `Batch halted: ${preCode}` }).catch(() => { });
-                    await emitProgress(`Stopped: ${preCode} detected.`);
+                    haltAtIndex = i;
+                    await setNaukriFlag(batchHaltCode, flagMessageFor(batchHaltCode));
+                    await rlog.log('apply_halt', { code: preCode, title: jd.title, company: jd.company, url: jd.url, message: `Batch halted: ${flagMessageFor(batchHaltCode)}` }).catch(() => { });
+                    await emitProgress(`Naukri Flag: ${flagMessageFor(batchHaltCode)}`);
                     break;
                 }
                 if (applyOnCompany) {
@@ -1875,7 +1974,7 @@ async function runNaukriCandidateLane(env, supabase, context, candidate, runJob,
                 let hitNaukriLimit = false;
                 while (Date.now() < confirmDeadline) {
                     const body = (await pageRef.current.locator('body').innerText({ timeout: 800 }).catch(() => '')).toLowerCase();
-                    if (/reached.*daily.*limit|apply limit reached|maximum.*applications.*day|limit of \d+ applications/i.test(body)) {
+                    if (/reached.*daily.*limit|apply limit reached|maximum.*applications.*day|limit of \d+ applications|daily quota|quota has been expired|quota expired|daily apply quota/i.test(body)) {
                         hitNaukriLimit = true;
                         break;
                     }
@@ -1919,8 +2018,10 @@ async function runNaukriCandidateLane(env, supabase, context, candidate, runJob,
                 }
                 if (hitNaukriLimit) {
                     batchHaltCode = 'DAILY_LIMIT';
-                    await rlog.log('pacing_halt', { code: 'DAILY_LIMIT', title: jd.title, company: jd.company, message: 'Naukri platform daily apply limit reached.' }).catch(() => { });
-                    await emitProgress('Naukri daily apply limit reached — pausing cleanly.');
+                    haltAtIndex = i;
+                    await setNaukriFlag('DAILY_LIMIT', 'Your daily quota has been expired.');
+                    await rlog.log('pacing_halt', { code: 'DAILY_LIMIT', title: jd.title, company: jd.company, message: 'Your daily quota has been expired.' }).catch(() => { });
+                    await emitProgress('Naukri Flag: Your daily quota has been expired — pausing cleanly.');
                     break;
                 }
                 if (!confirmed) {
@@ -1941,6 +2042,7 @@ async function runNaukriCandidateLane(env, supabase, context, candidate, runJob,
                 const logged = await recordJob(jd, 'APPLIED');
                 directApplied += 1;
                 processed += 1;
+                await clearNaukriFlag();
                 await rlog.log('apply_attempt', { outcome: 'APPLIED', title: jd.title, company: jd.company, url: jd.url, matchBadges: matchBadges.raw || null, message: `Applied to ${jd.title} @ ${jd.company}` }).catch(() => { });
                 await emitProgress(`Applied (${directApplied}/${effectiveTargetApplies}): ${jd.title} @ ${jd.company}`, {
                     ...logged, title: jd.title, company: jd.company, status: 'APPLIED', location: jd.location || candidate.current_location || '',
@@ -1967,18 +2069,35 @@ async function runNaukriCandidateLane(env, supabase, context, candidate, runJob,
                     await sleep(randomBrowseDelay());
             }
         }
+        // Preserve exact next unchecked job(s) when Naukri hits DAILY_LIMIT so resume starts from the very next line job.
+        if (batchHaltCode === 'DAILY_LIMIT' && haltAtIndex >= 0 && redis) {
+            const remainingJobs = scouted.slice(haltAtIndex);
+            if (remainingJobs.length > 0) {
+                try {
+                    await redis.set(naukriResumeKey, JSON.stringify(remainingJobs), 'EX', 48 * 3600);
+                    console.log(`[worker-naukri] bookmarked ${remainingJobs.length} remaining jobs starting at "${remainingJobs[0]?.title || ''}" for quota resume`);
+                }
+                catch { }
+            }
+        }
         const stoppedByDeadline = Date.now() >= deadlineAt && directApplied < targetApplies;
         const remainingIn24h = Math.max(0, maxNativePerDay - (appliedLast24h + directApplied));
         const userStopped = stoppedByUser || await isStopRequested();
-        const shouldChain = !allSlicesComplete && !userStopped;
+        const shouldChain = (!allSlicesComplete || (batchHaltCode === 'DAILY_LIMIT' && haltAtIndex >= 0)) && !userStopped;
         let continuation = { enqueued: false };
         if (shouldChain && naukriQueue) {
             const queueAny = naukriQueue;
             if (batchHaltCode === 'DAILY_LIMIT') {
-                const oldestMs = oldestAppliedAt24h ? new Date(oldestAppliedAt24h).getTime() : NaN;
-                const rolloffAt = Number.isFinite(oldestMs) ? (oldestMs + 24 * 60 * 60 * 1000) : (Date.now() + 60 * 60 * 1000);
-                const delayMs = Math.max(2 * 60 * 1000, rolloffAt - Date.now() + 2 * 60 * 1000);
-                const resumeAtIst = new Date(Date.now() + delayMs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: true });
+                // Schedule for next 12:05 AM IST (Naukri daily quota reset). If we already retried with 0 applies, retry in 2 hours (handles rolling 24h windows too).
+                const now = Date.now();
+                const istOffsetMs = 5.5 * 60 * 60 * 1000;
+                const istNow = new Date(now + istOffsetMs);
+                const nextMidnightUtcMs = Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate() + 1, 0, 5, 0) - istOffsetMs;
+                const msUntilNextMidnightIst = nextMidnightUtcMs - now;
+                const delayMs = (directApplied === 0 && resumedFromSavedQueue)
+                    ? 2 * 60 * 60 * 1000
+                    : Math.max(5 * 60 * 1000, Math.min(24 * 60 * 60 * 1000, msUntilNextMidnightIst));
+                const resumeAtIst = new Date(now + delayMs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: true });
                 const jobId = `naukri-continue-${candidate.id}-${Date.now()}`;
                 try {
                     await queueAny.add('apply-run', {
@@ -1987,6 +2106,7 @@ async function runNaukriCandidateLane(env, supabase, context, candidate, runJob,
                         continuation: true,
                     }, { delay: delayMs, jobId, removeOnComplete: 200, removeOnFail: 200 });
                     continuation = { enqueued: true, delayMs, resumeAtIst, reason: 'DAILY_LIMIT' };
+                    await setNaukriFlag('DAILY_LIMIT', 'Your daily quota has been expired.', resumeAtIst);
                     await rlog.log('auto_continue_scheduled', { reason: 'DAILY_LIMIT', delayMs, resumeAtIst, jobId, remainingIn24h, appliedLast24h: appliedLast24h + directApplied, maxNativePerDay }).catch(() => { });
                 }
                 catch (qErr) {

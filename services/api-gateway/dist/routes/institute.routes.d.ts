@@ -6,4 +6,5 @@ import { AppEnv } from '@autoshortlist/shared-core';
 export declare function createInstituteRoutes(env: AppEnv, supabase: SupabaseClient, queues: {
     naukri: Queue;
     indeed: Queue;
+    global?: Queue;
 }, redis: Redis): Router;

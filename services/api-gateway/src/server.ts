@@ -14,7 +14,6 @@ import { createAuthRoutes } from './routes/auth.routes';
 import { createFatherRoutes } from './routes/father.routes';
 import { createInstituteRoutes } from './routes/institute.routes';
 import { createIndividualRoutes } from './routes/individual.routes';
-import { createCvRoutes } from './routes/cv.routes';
 import { createPortalSetupRoutes } from './routes/portalSetup.routes';
 import { createInviteRoutes } from './routes/invite.routes';
 import { createExtensionRoutes } from './routes/extension.routes';
@@ -147,7 +146,7 @@ async function start() {
     }, redis)
   );
   const instituteMw = [requireAuth, requirePasswordResetCompleted, antiTamper, requireRole('INSTITUTE_ADMIN')] as const;
-  const instituteRoutes = createInstituteRoutes(env, supabase, { naukri: naukriQueue, indeed: indeedQueue }, redis);
+  const instituteRoutes = createInstituteRoutes(env, supabase, { naukri: naukriQueue, indeed: indeedQueue, global: globalQueue }, redis);
   app.use('/api/institute', ...instituteMw, instituteRoutes);
   // Alias requested by dashboard/API spec: /api/candidates/:id/(ai-keywords|keywords)
   app.use('/api/candidates', ...instituteMw, (req, _res, next) => {
@@ -161,13 +160,6 @@ async function start() {
     antiTamper,
     requireRole('INDIVIDUAL_USER'),
     createIndividualRoutes(supabase, redis, { naukri: naukriQueue, indeed: indeedQueue })
-  );
-  app.use(
-    '/api/cv',
-    requireAuth,
-    requirePasswordResetCompleted,
-    antiTamper,
-    createCvRoutes(env, supabase, { naukri: naukriQueue, indeed: indeedQueue })
   );
   app.use(
     '/api/portal-setup',

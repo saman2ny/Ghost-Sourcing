@@ -22,18 +22,36 @@
       </div>
 
       <nav class="nav-list" id="instNav">
-        <button type="button" class="nav-item active" data-view="students" style="display:flex;justify-content:space-between;align-items:center;">
-          <span>1. Candidates</span>
+        <button type="button" class="nav-item active" data-view="students" style="justify-content:space-between;">
+          <span style="display:inline-flex;align-items:center;gap:10px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span>Candidates</span>
+          </span>
           <span class="badge badge-blue" id="candTabCount" style="font-size:11px;padding:2px 7px;">0</span>
         </button>
-        <button type="button" class="nav-item" data-view="naukri-setup">2. Naukri Module</button>
-        <button type="button" class="nav-item" data-view="indeed-setup">3. Indeed Module</button>
-        <button type="button" class="nav-item" data-view="cvstudio">4. AI CV Studio</button>
-        <button type="button" class="nav-item" data-view="logs" style="display:flex;justify-content:space-between;align-items:center;">
-          <span>5. All Logs</span>
+        <button type="button" class="nav-item" data-view="naukri-setup">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+          <span>Naukri</span>
+        </button>
+        <button type="button" class="nav-item" data-view="indeed-setup">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <span>Indeed</span>
+        </button>
+        <button type="button" class="nav-item" data-view="global-search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <span>Global Search</span>
+        </button>
+        <button type="button" class="nav-item" data-view="logs" style="justify-content:space-between;">
+          <span style="display:inline-flex;align-items:center;gap:10px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span>All Logs</span>
+          </span>
           <span class="badge badge-blue" id="logTabCount" style="font-size:11px;padding:2px 7px;">0</span>
         </button>
-        <button type="button" class="nav-item" data-view="invites-companion">6. Invites &amp; Companion</button>
+        <button type="button" class="nav-item" data-view="invites-companion">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <span>Invites &amp; Companion</span>
+        </button>
       </nav>
 
       <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--glass-border);">
@@ -185,84 +203,6 @@
         </section>
       </div>
 
-      <!-- View 2: AI CV Studio -->
-      <div data-panel="cvstudio" class="view-panel" style="display:none;flex-direction:column;gap:16px;">
-        <section class="glass panel">
-          <h2>AI CV Studio (Groq Builder &amp; Role Ratings)</h2>
-          <p class="muted" style="margin-bottom:14px;">Select a student, upload their existing resume or paste a Groq profile description, rate it against their target job roles, and download the tailored Master CV PDF.</p>
-
-          <div class="field">
-            <label>Select Candidate</label>
-            <select id="cvStudentSelect"></select>
-          </div>
-
-          <div class="field" id="cvCandNameField" style="display:none;">
-            <label>Candidate Full Name *</label>
-            <input id="cvCandName" placeholder="e.g. Aarav Sharma" />
-          </div>
-          <div class="grid-2" style="margin-bottom:0;">
-            <div class="field"><label>Candidate Email</label><input id="cvCandEmail" type="email" placeholder="candidate@email.com" /></div>
-            <div class="field"><label>Phone</label><input id="cvCandPhone" type="tel" placeholder="+91 Mobile" /></div>
-          </div>
-          <div class="grid-2" style="margin-bottom:0;">
-            <div class="field"><label>Current Location</label><input id="cvCandLocation" placeholder="e.g. Bengaluru" /></div>
-            <div class="field"><label>Target Job Roles (comma-separated)</label><input id="cvCandRoles" placeholder="e.g. Angular Developer, Frontend Engineer" /></div>
-          </div>
-          <div class="field">
-            <label>Skills &amp; Keywords (comma-separated)</label>
-            <input id="cvCandSkills" placeholder="e.g. Angular, TypeScript, RxJS, REST API" />
-          </div>
-          <div class="actions" style="margin-bottom:14px;">
-            <button type="button" class="btn btn-sm" id="cvSaveCandBtn">Save Candidate Details</button>
-          </div>
-
-          <div class="muted" id="cvTargetRolesLabel" style="margin-bottom:14px;">Target Job Roles: -</div>
-
-          <div class="glass panel" style="margin-bottom:16px;">
-            <div class="muted">Groq Master CV Rating</div>
-            <div id="instMasterScore" style="font-size:28px;font-weight:700;margin-top:6px;color:var(--emerald);">- / 100</div>
-            <div class="muted" id="instMasterHint" style="margin-top:4px;">Generated Master CV score</div>
-          </div>
-
-          <div id="instBreakdownBox" class="glass panel" style="display:none;margin-bottom:16px;"></div>
-
-          <div class="field">
-            <label>Choose CV Format Design (6 Templates)</label>
-            <input type="hidden" id="instCvTemplate" value="modern-tech" />
-            <div id="instCvTemplatePicker"></div>
-          </div>
-          <div class="field">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <label style="margin:0;">Paste Resume / Groq Prompt (e.g. "Angular developer with RxJS &amp; REST API")</label>
-              <div class="actions">
-                <button type="button" class="btn btn-sm" id="instAiPromptBtn">&#10024; AI Auto-Generate</button>
-                <button type="button" class="btn btn-sm" id="instPasteBtn" title="Paste from clipboard" style="display:inline-flex;align-items:center;gap:5px;">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
-                  Paste
-                </button>
-              </div>
-            </div>
-            <textarea id="instCvText" rows="4" placeholder="Optional for Build Master CV — leave short or empty to generate directly from Target Roles &amp; Skills..."></textarea>
-          </div>
-          <div class="actions">
-            <button type="button" class="btn btn-accent" id="instRecookBtn">Build Master CV (Groq)</button>
-            <a class="btn" id="instDownloadBtn" href="#" style="text-decoration:none;opacity:0.5;">Download Master CV (PDF)</a>
-            <button type="button" class="btn" id="instCopyCvBtn" title="Copy Master CV text" style="display:inline-flex;align-items:center;gap:6px;">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-              Copy CV
-            </button>
-          </div>
-
-          <div id="instPreviewWrap" style="display:none;margin-top:18px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-              <strong>Formatted Master CV Preview</strong>
-              <span class="muted">Ready for PDF download &amp; job applications</span>
-            </div>
-            <iframe id="instCvPreview" title="Master CV Preview" style="width:100%;height:560px;border:1px solid var(--glass-border);border-radius:12px;background:#fff;"></iframe>
-          </div>
-        </section>
-      </div>
-
       <!-- View 2: Naukri Module (Dedicated Screen with Filters, Keywords, Scouting & Logs) -->
       <div data-panel="naukri-setup" class="view-panel" style="display:none;flex-direction:column;gap:16px;">
         <section class="glass panel">
@@ -313,6 +253,36 @@
             <div class="muted">Loading students...</div>
           </div>
         </section>
+      </div>
+
+      <!-- View 4: MOAT Global Search Module (Multi-Source Live APIs + AI Fit + Tailored Recruiter Pitch) -->
+      <div data-panel="global-search" class="view-panel" style="display:none;flex-direction:column;gap:16px;">
+        <section class="glass panel">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid #e2e8f0;">
+            <div>
+              <h2 style="margin:0;">Global Search — Live Multi-Source AI Discovery</h2>
+              <div class="muted" style="font-size:12.5px;margin-top:4px;">Zero-CAPTCHA live roles from Remotive, Himalayas, Arbeitnow &amp; Jobicy — filtered by competing-stack guard, AI-scored (&ge;72% fit), with 1-click tailored recruiter pitches.</div>
+            </div>
+            <input id="glSearchInput" type="search" placeholder="Filter candidate, role, region..." style="width:260px;" />
+          </div>
+          <div id="instGlobalRows" style="display:flex;flex-direction:column;gap:14px;">
+            <div class="muted">Loading candidates...</div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Global Matches Modal -->
+      <div id="globalMatchesModal" style="display:none;position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,0.45);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:20px;">
+        <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;width:min(940px,100%);max-height:88vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(15,23,42,0.18);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid #e2e8f0;">
+            <div>
+              <h3 id="globalMatchesTitle" style="margin:0;font-size:16px;font-weight:700;color:#0f172a;">AI-Verified Global Matches</h3>
+              <div id="globalMatchesSub" class="muted" style="font-size:12.5px;margin-top:2px;"></div>
+            </div>
+            <button type="button" class="btn btn-sm" onclick="closeGlobalMatchesModal()">Close</button>
+          </div>
+          <div id="globalMatchesBody" style="padding:16px 20px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;background:#f8fafc;"></div>
+        </div>
       </div>
 
       <!-- View 6: Invites & Chrome Companion -->
@@ -446,15 +416,12 @@
         <label>Role / Skill Prompt</label>
         <input id="aiKwRoleInput" type="text" placeholder="e.g. React Developer" />
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-bottom:12px;">
-        <label style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--text);">
-          <input id="aiKwReplaceExisting" type="checkbox" checked />
+      <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:center;margin-bottom:12px;">
+        <label style="display:inline-flex;gap:8px;align-items:center;font-size:13px;color:var(--text);white-space:nowrap;cursor:pointer;width:auto;">
+          <input id="aiKwReplaceExisting" type="checkbox" checked style="width:auto;margin:0;flex-shrink:0;" />
           <span>Replace existing keywords</span>
         </label>
-        <label style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--text);">
-          <input id="aiKwIncludeCv" type="checkbox" />
-          <span>Include CV context</span>
-        </label>
+        <input id="aiKwIncludeCv" type="checkbox" style="display:none;" />
       </div>
       <div class="actions" style="margin-bottom:14px;">
         <button type="button" class="btn btn-accent" id="aiKwGenerateBtn">Generate &amp; Save Keywords</button>
@@ -486,6 +453,7 @@
       if (target === 'logs') renderStudentLogs();
       if (target === 'naukri-setup') { renderNaukriModule(); renderPortalLogs('naukri'); }
       if (target === 'indeed-setup') { renderIndeedModule(); renderPortalLogs('indeed'); }
+      if (target === 'global-search') { renderGlobalModule(); }
     }
 
     document.getElementById('instNav').addEventListener('click', (e) => {
@@ -520,12 +488,6 @@
       document.getElementById('tokenExhaustedBadge').style.display = tokensExhausted ? 'inline-block' : 'none';
       document.getElementById('tokenBar').style.background = tokensExhausted ? 'var(--rose)' : '';
 
-      const recookBtn = document.getElementById('instRecookBtn');
-      recookBtn.disabled = tokensExhausted;
-      recookBtn.style.opacity = tokensExhausted ? '0.5' : '1';
-      recookBtn.style.cursor = tokensExhausted ? 'not-allowed' : 'pointer';
-      recookBtn.textContent = tokensExhausted ? 'Token Quota Exhausted' : 'Build Master CV (Groq)';
-
       window.__students = data.students || [];
       window.__applications = data.applications || [];
 
@@ -535,20 +497,12 @@
         window.__students.map((s) => `<option value="${AS.escapeHtml(s.id)}">${AS.escapeHtml(s.locked_full_name)}</option>`).join('');
       if (prevLogStud) logSel.value = prevLogStud;
 
-      const cvSel = document.getElementById('cvStudentSelect');
-      const prevStud = cvSel.value;
-      cvSel.innerHTML =
-        window.__students.map((s) => `<option value="${AS.escapeHtml(s.id)}">${AS.escapeHtml(s.locked_full_name)} (${AS.escapeHtml((s.target_roles || []).join(', ') || 'No roles')})</option>`).join('') +
-        '<option value="__NEW__">+ Create New Candidate</option>';
-      if (prevStud) cvSel.value = prevStud;
-      syncSelectedStudentCv();
-
       let hasLiveJob = false;
       window.__runBusy = window.__runBusy || {};
       window.__scoutBusy = window.__scoutBusy || {};
       for (const s of window.__students) {
         const runs = s.portalRuns || {};
-        if (['RUNNING', 'QUEUED', 'IN_PROGRESS'].includes(runs.naukri?.state) || ['RUNNING', 'QUEUED', 'IN_PROGRESS'].includes(runs.indeed?.state)) {
+        if (['RUNNING', 'QUEUED', 'IN_PROGRESS'].includes(runs.naukri?.state) || ['RUNNING', 'QUEUED', 'IN_PROGRESS'].includes(runs.indeed?.state) || s.globalStatus?.state === 'RUNNING') {
           hasLiveJob = true;
         }
         if (!['RUNNING', 'QUEUED', 'IN_PROGRESS'].includes(runs.naukri?.state)) delete window.__runBusy[`${s.id}:naukri`];
@@ -579,6 +533,7 @@
 
       renderNaukriModule();
       renderIndeedModule();
+      renderGlobalModule();
       renderPortalLogs('naukri');
       renderPortalLogs('indeed');
 
@@ -600,6 +555,7 @@
       window.__runBusy[lockKey] = true;
       renderNaukriModule();
       renderIndeedModule();
+      renderGlobalModule();
       renderStudentCards();
       try {
         AS.showToast(`Queuing ${mod === 'naukri' ? 'Naukri' : 'Indeed'} auto-apply run...`);
@@ -1052,7 +1008,6 @@
                     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                       <strong style="font-size:15px;">${AS.escapeHtml(s.locked_full_name)}</strong>
                       <span class="badge ${s.status === 'ACTIVE' ? 'badge-green' : 'badge-amber'}">${AS.escapeHtml(s.status)}</span>
-                      ${s.master_cv_score != null ? `<span class="badge badge-blue">CV: ${s.master_cv_score} / 100</span>` : ''}
                       ${expTxt ? `<span class="badge badge-blue">${AS.escapeHtml(expTxt)}</span>` : ''}
                     </div>
                     <div class="muted" style="font-size:12.5px;margin-top:2px;">${AS.escapeHtml(s.email || '-')}${s.current_location ? ` &middot; ${AS.escapeHtml(s.current_location)}` : ''}</div>
@@ -1063,7 +1018,6 @@
                   <span class="badge badge-amber" title="External Redirect">Ext: ${st.external}</span>
                   <span class="badge badge-rose" title="Failed">Failed: ${st.failed}</span>
                   <button type="button" class="btn btn-sm" onclick="filterLogsForStudent('${AS.escapeHtml(s.id)}')">Logs</button>
-                  ${s.master_cv_score != null ? `<a class="btn btn-sm" href="/api/cv/download/${AS.escapeHtml(s.id)}" style="text-decoration:none;">PDF</a>` : ''}
                 </div>
               </div>
               <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding-top:10px;border-top:1px solid var(--glass-border);">
@@ -1168,7 +1122,11 @@
             const conn = portalConnBadge(s.naukri_status);
             const run = s.portalRuns?.naukri || { state: 'IDLE', applied: 0, external: 0, failed: 0, lastRunAt: null };
             const isActive = s.naukri_status === 'ACTIVE';
-            const runLocked = ['RUNNING', 'QUEUED', 'IN_PROGRESS'].includes(run.state) || Boolean(window.__runBusy?.[`${s.id}:naukri`]);
+            const isQuotaPaused = run.state === 'QUOTA_PAUSED' || (s.naukriFlag && s.naukriFlag.code === 'DAILY_LIMIT');
+            const needsResignIn = /MISSING_CREDENTIALS|VERIFICATION_REQUIRED|OTP_REQUIRED|SESSION_EXPIRED|NOT_LOGGED_IN/i.test(String(run.failReason || ''))
+              || ['VERIFICATION_REQUIRED', 'OTP_REQUIRED'].includes(String(s.naukri_status || ''))
+              || (s.naukriFlag && s.naukriFlag.code === 'SESSION_EXPIRED');
+            const runLocked = !isQuotaPaused && !needsResignIn && (['RUNNING', 'QUEUED', 'IN_PROGRESS'].includes(run.state) || Boolean(window.__runBusy?.[`${s.id}:naukri`]));
             const scoutLocked = s.scoutCounts?.status === 'RUNNING' || Boolean(window.__scoutBusy?.[s.id]);
             const lastStr = run.lastRunAt ? new Date(run.lastRunAt).toLocaleString() : 'Never run yet';
             const scanned = run.totalScannedSoFar ?? 0;
@@ -1186,9 +1144,13 @@
               }
               return null;
             };
-            const rBadge = runLocked
-              ? { cls: 'badge-blue', label: run.state === 'RUNNING' ? 'RUNNING NOW' : run.state === 'IN_PROGRESS' ? 'IN PROGRESS' : 'QUEUED' }
-              : (scanInProgress ? { cls: 'badge-amber', label: 'IN PROGRESS' } : autoApplyBadge(run, s.naukri_status, s.auto_apply_paused));
+            const rBadge = needsResignIn
+              ? { cls: 'badge-amber', label: 'RE-SIGN IN NEEDED' }
+              : isQuotaPaused
+              ? { cls: 'badge-amber', label: 'QUOTA PAUSED' }
+              : runLocked
+                ? { cls: 'badge-blue', label: run.state === 'RUNNING' ? 'RUNNING NOW' : run.state === 'IN_PROGRESS' ? 'IN PROGRESS' : 'QUEUED' }
+                : (scanInProgress ? { cls: 'badge-amber', label: 'IN PROGRESS' } : autoApplyBadge(run, s.naukri_status, s.auto_apply_paused));
             const expLabel = s.total_experience_years != null && String(s.total_experience_years) !== '' ? `${s.total_experience_years} yrs` : 'Any exp';
             const countMap = new Map(((s.scoutCounts && s.scoutCounts.counts) || []).map((c) => [String(c.keyword || '').toLowerCase(), c.count]));
             const seenKw = new Set();
@@ -1229,16 +1191,33 @@
                       <span class="badge badge-blue">${AS.escapeHtml(expLabel)}</span>
                     </div>
                     <div class="muted" style="margin-top:4px;font-size:12.5px;overflow-wrap:anywhere;">${AS.escapeHtml(s.email || '-')} &middot; ${AS.escapeHtml(s.current_location || 'India')} &middot; Mobile: ${AS.escapeHtml(s.phone || 'Not set')} &middot; Last Run: ${AS.escapeHtml(lastStr)}</div>
-                    ${run.failReason ? `<div style="margin-top:4px;font-size:12px;color:var(--rose);">${AS.escapeHtml(run.failReason)}</div>` : ''}
+                    ${run.failReason && !needsResignIn ? `<div style="margin-top:4px;font-size:12px;color:var(--rose);">${AS.escapeHtml(run.failReason)}</div>` : ''}
                   </div>
                   <div class="actions" style="gap:8px;flex-wrap:wrap;justify-content:flex-end;flex:0 1 auto;min-width:0;">
-                    ${isActive ? `<button type="button" class="btn btn-sm btn-accent" ${runLocked ? 'disabled' : ''} onclick="runAutoApply('${AS.escapeHtml(s.id)}','naukri')">${runLocked ? (run.state === 'RUNNING' ? 'Running…' : run.state === 'IN_PROGRESS' ? 'Scanning…' : 'Queued…') : (overallScanned > 0 && completedKwCount < uniqueKeywords.length ? 'Resume Naukri' : 'Run Naukri')}</button>` : ''}
-                    ${isActive && runLocked ? `<button type="button" class="btn btn-sm" style="border-color:rgba(220,38,38,0.45);color:var(--rose,#dc2626);background:rgba(220,38,38,0.08);" ${window.__stopBusy?.[`${s.id}:naukri`] ? 'disabled' : ''} onclick="stopAutoApply('${AS.escapeHtml(s.id)}','naukri')">${window.__stopBusy?.[`${s.id}:naukri`] ? 'Stopping…' : 'Stop'}</button>` : ''}
+                    ${needsResignIn ? `<button type="button" class="btn btn-sm btn-accent" onclick="openSetup('${AS.escapeHtml(s.id)}','naukri')">Re-Sign In Naukri</button>` : ''}
+                    ${isActive && !needsResignIn ? `<button type="button" class="btn btn-sm btn-accent" ${runLocked || isQuotaPaused ? 'disabled' : ''} title="${isQuotaPaused ? AS.escapeHtml(`Daily quota reached${s.naukriFlag?.resumeAtIst ? ` — auto-resumes at ${s.naukriFlag.resumeAtIst}` : ''}`) : ''}" onclick="runAutoApply('${AS.escapeHtml(s.id)}','naukri')">${isQuotaPaused ? 'Quota Reached' : runLocked ? (run.state === 'RUNNING' ? 'Running…' : run.state === 'IN_PROGRESS' ? 'Scanning…' : 'Queued…') : (overallScanned > 0 && completedKwCount < uniqueKeywords.length ? 'Resume Naukri' : 'Run Naukri')}</button>` : ''}
+                    ${isActive && runLocked && !isQuotaPaused && !needsResignIn ? `<button type="button" class="btn btn-sm" style="border-color:rgba(220,38,38,0.45);color:var(--rose,#dc2626);background:rgba(220,38,38,0.08);" ${window.__stopBusy?.[`${s.id}:naukri`] ? 'disabled' : ''} onclick="stopAutoApply('${AS.escapeHtml(s.id)}','naukri')">${window.__stopBusy?.[`${s.id}:naukri`] ? 'Stopping…' : 'Stop'}</button>` : ''}
                     ${isActive ? `<button type="button" class="btn btn-sm" onclick="openNaukriProfile('${AS.escapeHtml(s.id)}')">Naukri Profile</button>` : ''}
-                    ${!isActive ? `<button type="button" class="btn btn-sm btn-accent" onclick="openSetup('${AS.escapeHtml(s.id)}','naukri')">Setup Naukri</button>` : ''}
+                    ${!isActive && !needsResignIn ? `<button type="button" class="btn btn-sm btn-accent" onclick="openSetup('${AS.escapeHtml(s.id)}','naukri')">Setup Naukri</button>` : ''}
                     <button type="button" class="btn btn-sm" onclick="filterLogsForStudent('${AS.escapeHtml(s.id)}')">Logs</button>
                   </div>
                 </div>
+                ${needsResignIn ? `
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 13px;border-radius:10px;background:rgba(217,119,6,0.08);border:1px solid rgba(217,119,6,0.32);border-left:4px solid #d97706;font-size:12.5px;color:#92400e;">
+                    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                      <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:999px;background:#d97706;color:#fff;font-weight:700;font-size:11px;flex-shrink:0;">!</span>
+                      <span><strong>Naukri Session Expired:</strong> Please click <strong>Re-Sign In Naukri</strong> to reconnect your account and resume from where it left off.</span>
+                    </div>
+                  </div>
+                ` : (s.naukriFlag && s.naukriFlag.message ? `
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 13px;border-radius:10px;background:rgba(220,38,38,0.07);border:1px solid rgba(220,38,38,0.28);border-left:4px solid #dc2626;font-size:12.5px;color:#991b1b;">
+                    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                      <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:999px;background:#dc2626;color:#fff;font-weight:700;font-size:11px;flex-shrink:0;">!</span>
+                      <span><strong>Naukri Notice:</strong> ${AS.escapeHtml(s.naukriFlag.message)}${s.naukriFlag.resumeAtIst ? ` &middot; Auto-resumes at ${AS.escapeHtml(s.naukriFlag.resumeAtIst)} (from next job)` : ''}</span>
+                    </div>
+                    ${s.naukriFlag.detectedAt ? `<span class="muted" style="font-size:11px;white-space:nowrap;">${AS.escapeHtml(new Date(s.naukriFlag.detectedAt).toLocaleTimeString())}</span>` : ''}
+                  </div>
+                ` : '')}
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;min-width:0;">
                   <div style="background:rgba(255,255,255,0.62);border:1px solid var(--glass-border);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;">
                     <div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;">Active Keyword${activeKwDisplay ? ` (${activeKwIdx}/${uniqueKeywords.length})` : ''}</div>
@@ -1278,8 +1257,12 @@
                     </div>
                   </div>
                   <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                    ${uniqueKeywords.length
-                      ? uniqueKeywords.map((kw) => {
+                    ${(() => {
+                      if (!uniqueKeywords.length) return '<span class="muted" style="font-size:12px;">No keywords set yet — add keywords above to scout Naukri jobs.</span>';
+                      const expanded = Boolean(window.__kwExpanded?.[s.id]);
+                      const visibleKws = expanded ? uniqueKeywords : uniqueKeywords.slice(0, 8);
+                      const hiddenCount = uniqueKeywords.length - visibleKws.length;
+                      const chipsHtml = visibleKws.map((kw) => {
                           const cur = findCursorForKw(kw);
                           const isCurActive = Boolean(activeKwNorm && normKwKey(kw) === activeKwNorm);
                           const isDone = Boolean(cur?.isComplete);
@@ -1291,8 +1274,12 @@
                             ? `<span style="opacity:0.9;font-weight:700;">&middot; ${kwScanned.toLocaleString()} / ${kwTotal.toLocaleString()}</span>`
                             : '';
                           return `<span class="badge ${chipCls}" style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;font-size:11.5px;"><span>${prefix}${AS.escapeHtml(kw)}</span>${cntHtml}<button type="button" title="Remove ${AS.escapeHtml(kw)}" onclick="removeInlineKeyword('${AS.escapeHtml(s.id)}', ${JSON.stringify(String(kw)).replace(/"/g, '&quot;')})" style="border:none;background:transparent;color:inherit;cursor:pointer;font-weight:700;padding:0;line-height:1;font-size:13px;">&times;</button></span>`;
-                        }).join('')
-                      : '<span class="muted" style="font-size:12px;">No keywords set yet — add keywords above to scout Naukri jobs.</span>'}
+                        }).join('');
+                      const toggleHtml = uniqueKeywords.length > 8
+                        ? `<button type="button" class="btn btn-sm" style="padding:3px 9px;font-size:11.5px;border-style:dashed;" onclick="window.__kwExpanded=window.__kwExpanded||{};window.__kwExpanded['${AS.escapeHtml(s.id)}']=!window.__kwExpanded['${AS.escapeHtml(s.id)}'];renderNaukriModule();">${expanded ? 'Show less' : `+${hiddenCount} more`}</button>`
+                        : '';
+                      return chipsHtml + toggleHtml;
+                    })()}
                   </div>
                 </div>
               </div>`;
@@ -1406,6 +1393,175 @@
     });
     document.getElementById('nkSearchInput')?.addEventListener('input', renderNaukriModule);
     document.getElementById('inSearchInput')?.addEventListener('input', renderIndeedModule);
+    document.getElementById('glSearchInput')?.addEventListener('input', renderGlobalModule);
+
+    const GLOBAL_REGION_PRESETS = ['Worldwide Remote', 'USA', 'UK', 'Europe', 'UAE', 'Singapore', 'Canada', 'Australia', 'India'];
+
+    function renderGlobalModule() {
+      const el = document.getElementById('instGlobalRows');
+      if (!el) return;
+      const q = (document.getElementById('glSearchInput')?.value || '').trim().toLowerCase();
+      const list = (window.__students || []).filter((s) => {
+        if (!q) return true;
+        return [s.locked_full_name, s.email, s.current_location, ...(s.target_roles || []), ...(s.approved_keywords || []), ...(s.target_regions || [])]
+          .join(' ').toLowerCase().includes(q);
+      });
+
+      el.innerHTML = list.length
+        ? list.map((s) => {
+            const gs = s.globalStatus || null;
+            const sum = s.globalSummary || { total: 0, applied: 0, topScore: 0 };
+            const isRunning = gs?.state === 'RUNNING' || Boolean(window.__globalBusy?.[s.id]);
+            const regions = Array.isArray(s.target_regions) && s.target_regions.length ? s.target_regions : ['Worldwide Remote'];
+            const expLabel = s.total_experience_years != null && String(s.total_experience_years) !== '' ? `${s.total_experience_years} yrs` : 'Any exp';
+            const badgeCls = isRunning ? 'badge-blue' : (sum.total > 0 ? 'badge-green' : 'badge-amber');
+            const badgeLbl = isRunning ? 'SEARCHING…' : (sum.total > 0 ? `${sum.total} MATCHES` : 'READY');
+            return `
+              <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;">
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;">
+                  <div style="min-width:0;flex:1 1 260px;">
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <strong style="font-size:14.5px;color:#0f172a;">${AS.escapeHtml(s.locked_full_name)}</strong>
+                      <span class="badge ${badgeCls}">${AS.escapeHtml(badgeLbl)}</span>
+                      <span class="badge badge-blue">${AS.escapeHtml(expLabel)}</span>
+                      ${sum.topScore > 0 ? `<span class="badge badge-green">Top AI Fit: ${sum.topScore}%</span>` : ''}
+                    </div>
+                    <div class="muted" style="margin-top:4px;font-size:12.5px;">${AS.escapeHtml(s.email || '-')} &middot; ${(s.approved_keywords || []).slice(0, 5).map((k) => AS.escapeHtml(k)).join(', ') || 'No keywords set'}</div>
+                    ${gs?.message ? `<div style="margin-top:6px;font-size:12px;color:${gs.state === 'FAILED' ? '#dc2626' : '#475569'};">${AS.escapeHtml(gs.message)}</div>` : ''}
+                  </div>
+                  <div class="actions" style="gap:8px;">
+                    <button type="button" class="btn btn-sm btn-accent" ${isRunning ? 'disabled' : ''} onclick="startGlobalSearch('${AS.escapeHtml(s.id)}')">${isRunning ? 'Searching…' : 'Run Global Search'}</button>
+                    ${isRunning ? `<button type="button" class="btn btn-sm" style="border-color:rgba(220,38,38,0.45);color:#dc2626;background:rgba(220,38,38,0.06);" onclick="stopGlobalSearch('${AS.escapeHtml(s.id)}')">Stop</button>` : ''}
+                    <button type="button" class="btn btn-sm" onclick="openGlobalMatchesModal('${AS.escapeHtml(s.id)}')">View Matches (${sum.total})</button>
+                  </div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-top:10px;border-top:1px solid #f1f5f9;">
+                  <span class="muted" style="font-size:11.5px;font-weight:600;margin-right:4px;">Target Regions:</span>
+                  ${GLOBAL_REGION_PRESETS.map((reg) => {
+                    const active = regions.some((r) => String(r).toLowerCase() === reg.toLowerCase());
+                    return `<button type="button" onclick="toggleGlobalRegion('${AS.escapeHtml(s.id)}', '${AS.escapeHtml(reg)}')" class="badge ${active ? 'badge-green' : 'badge-blue'}" style="border:1px solid ${active ? '#86efac' : '#e2e8f0'};background:${active ? '#f0fdf4' : '#f8fafc'};color:${active ? '#166534' : '#64748b'};cursor:pointer;padding:3px 9px;font-size:11.5px;">${active ? '✓ ' : '+ '}${AS.escapeHtml(reg)}</button>`;
+                  }).join('')}
+                </div>
+              </div>`;
+          }).join('')
+        : '<div class="muted">No matching candidates.</div>';
+    }
+
+    async function toggleGlobalRegion(studentId, region) {
+      const s = (window.__students || []).find((x) => x.id === studentId);
+      if (!s) return;
+      const cur = Array.isArray(s.target_regions) && s.target_regions.length ? [...s.target_regions] : ['Worldwide Remote'];
+      const idx = cur.findIndex((r) => String(r).toLowerCase() === region.toLowerCase());
+      if (idx >= 0) {
+        if (cur.length <= 1) return AS.showToast('Keep at least 1 target region');
+        cur.splice(idx, 1);
+      } else {
+        cur.push(region);
+      }
+      try {
+        await AS.api(`/api/institute/students/${encodeURIComponent(studentId)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ targetRegions: cur }),
+        });
+        s.target_regions = cur;
+        renderGlobalModule();
+        AS.showToast(`Updated regions for ${s.locked_full_name}`);
+      } catch (err) {
+        AS.showToast(err.message);
+      }
+    }
+
+    async function startGlobalSearch(studentId) {
+      window.__globalBusy = window.__globalBusy || {};
+      window.__globalBusy[studentId] = true;
+      renderGlobalModule();
+      try {
+        await AS.api(`/api/institute/students/${encodeURIComponent(studentId)}/global-search/start`, { method: 'POST' });
+        AS.showToast('Global AI Search started across 4 live sources!');
+        setTimeout(() => { delete window.__globalBusy[studentId]; load(); }, 1500);
+      } catch (err) {
+        delete window.__globalBusy[studentId];
+        renderGlobalModule();
+        AS.showToast(err.message);
+      }
+    }
+
+    async function stopGlobalSearch(studentId) {
+      try {
+        await AS.api(`/api/institute/students/${encodeURIComponent(studentId)}/global-search/stop`, { method: 'POST' });
+        AS.showToast('Global Search stopped');
+        load();
+      } catch (err) {
+        AS.showToast(err.message);
+      }
+    }
+
+    function closeGlobalMatchesModal() {
+      document.getElementById('globalMatchesModal').style.display = 'none';
+    }
+
+    async function openGlobalMatchesModal(studentId) {
+      const modal = document.getElementById('globalMatchesModal');
+      const body = document.getElementById('globalMatchesBody');
+      const title = document.getElementById('globalMatchesTitle');
+      const sub = document.getElementById('globalMatchesSub');
+      modal.style.display = 'flex';
+      body.innerHTML = '<div class="muted">Loading AI-verified global matches...</div>';
+      try {
+        const res = await AS.api(`/api/institute/students/${encodeURIComponent(studentId)}/global-matches`);
+        const matches = res.matches || [];
+        window.__lastGlobalMatches = { studentId, matches };
+        title.textContent = `Global Matches — ${res.candidate?.locked_full_name || ''}`;
+        sub.textContent = `${matches.length} AI-verified openings (≥72% fit) · Tailored recruiter pitches ready`;
+        if (!matches.length) {
+          body.innerHTML = '<div class="muted" style="padding:24px;text-align:center;">No global matches yet — click <strong>Run Global Search</strong> to discover live openings.</div>';
+          return;
+        }
+        body.innerHTML = matches.map((m, idx) => `
+          <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px;">
+              <div style="min-width:0;flex:1;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <strong style="font-size:14px;color:#0f172a;">${AS.escapeHtml(m.title)}</strong>
+                  <span class="badge badge-green">${m.matchScore}% AI Fit</span>
+                  <span class="badge badge-blue">${AS.escapeHtml(m.source)}</span>
+                  <span class="badge badge-amber">${AS.escapeHtml(m.regionMatched || m.location)}</span>
+                  ${m.status === 'APPLIED' ? '<span class="badge badge-green">✓ Applied</span>' : ''}
+                </div>
+                <div class="muted" style="font-size:12.5px;margin-top:3px;"><strong>${AS.escapeHtml(m.company)}</strong>${m.salary ? ` &middot; ${AS.escapeHtml(m.salary)}` : ''}</div>
+                <div style="font-size:12px;color:#059669;margin-top:4px;"><strong>Why it matched:</strong> ${AS.escapeHtml(m.matchReason || '')}</div>
+              </div>
+              <div class="actions" style="gap:6px;">
+                <button type="button" class="btn btn-sm" onclick="copyGlobalPitch(${idx})">Copy AI Pitch</button>
+                <a href="${AS.escapeHtml(m.url)}" target="_blank" rel="noopener noreferrer" onclick="markGlobalMatchApplied('${AS.escapeHtml(studentId)}', '${AS.escapeHtml(m.id)}')" class="btn btn-sm btn-accent" style="text-decoration:none;">Apply Direct &nearr;</a>
+              </div>
+            </div>
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:9px 11px;font-size:12px;color:#334155;white-space:pre-line;">${AS.escapeHtml(m.aiPitch || '')}</div>
+          </div>
+        `).join('');
+      } catch (err) {
+        body.innerHTML = `<div style="color:#dc2626;">${AS.escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    async function copyGlobalPitch(idx) {
+      const item = window.__lastGlobalMatches?.matches?.[idx];
+      if (!item?.aiPitch) return;
+      try {
+        await navigator.clipboard.writeText(item.aiPitch);
+        AS.showToast(`Copied tailored pitch for ${item.company}!`);
+      } catch {
+        AS.showToast('Unable to access clipboard');
+      }
+    }
+
+    async function markGlobalMatchApplied(studentId, jobId) {
+      try {
+        await AS.api(`/api/institute/students/${encodeURIComponent(studentId)}/global-matches/${encodeURIComponent(jobId)}/mark-applied`, { method: 'POST' });
+        setTimeout(() => { openGlobalMatchesModal(studentId); load(); }, 400);
+      } catch {}
+    }
     ['nkLogSearch', 'nkLogStudentFilter', 'nkLogStatusFilter'].forEach((id) => {
       document.getElementById(id)?.addEventListener(id.includes('Search') ? 'input' : 'change', () => renderPortalLogs('naukri'));
     });
@@ -1506,242 +1662,6 @@
       renderStudentLogs();
     });
 
-    function syncSelectedStudentCv() {
-      const id = document.getElementById('cvStudentSelect').value;
-      const isNew = id === '__NEW__';
-      document.getElementById('cvCandNameField').style.display = isNew ? 'block' : 'none';
-      const saveCandBtn = document.getElementById('cvSaveCandBtn');
-      if (saveCandBtn) saveCandBtn.textContent = isNew ? 'Create Candidate' : 'Save Candidate Details';
-      const s = isNew ? null : (window.__students || []).find((x) => x.id === id);
-      document.getElementById('cvTargetRolesLabel').textContent = s
-        ? `Target Job Roles: ${(s.target_roles || []).join(', ') || 'Not set'} | Approved Keywords: ${(s.approved_keywords || []).join(', ') || 'None'}`
-        : 'Target Job Roles: -';
-      document.getElementById('instMasterScore').textContent = s && s.master_cv_score != null ? `${s.master_cv_score} / 100` : '- / 100';
-      document.getElementById('instMasterHint').textContent = s && s.master_cv_score != null
-        ? 'Score of Formatted Master CV Preview below'
-        : 'Click Build Master CV (Groq) to generate';
-      if (s) {
-        document.getElementById('cvCandEmail').value = s.email || '';
-        document.getElementById('cvCandPhone').value = s.phone || '';
-        document.getElementById('cvCandLocation').value = s.current_location || '';
-        document.getElementById('cvCandRoles').value = (s.target_roles || []).join(', ');
-        document.getElementById('cvCandSkills').value = (s.approved_keywords || []).join(', ');
-        const savedText = localStorage.getItem(`cvText_${s.id}`) || '';
-        if (!document.getElementById('instCvText').value) {
-          document.getElementById('instCvText').value = savedText;
-        }
-      } else {
-        document.getElementById('cvCandEmail').value = '';
-        document.getElementById('cvCandPhone').value = '';
-        document.getElementById('cvCandLocation').value = '';
-        document.getElementById('cvCandRoles').value = '';
-        document.getElementById('cvCandSkills').value = '';
-      }
-
-      const dlBtn = document.getElementById('instDownloadBtn');
-      const previewWrap = document.getElementById('instPreviewWrap');
-      const previewFrame = document.getElementById('instCvPreview');
-      if (s && s.master_cv_score != null) {
-        dlBtn.href = `/api/cv/download/${encodeURIComponent(s.id)}`;
-        dlBtn.style.opacity = '1';
-        dlBtn.dataset.ready = 'true';
-        if (s.base_cv_html) {
-          previewWrap.style.display = 'block';
-          previewFrame.srcdoc = s.base_cv_html;
-        }
-      } else {
-        dlBtn.href = '#';
-        dlBtn.style.opacity = '0.5';
-        dlBtn.dataset.ready = 'false';
-        previewWrap.style.display = 'none';
-      }
-    }
-
-    document.getElementById('instDownloadBtn').addEventListener('click', (e) => {
-      if (e.currentTarget.dataset.ready !== 'true') {
-        e.preventDefault();
-        AS.showToast('Build Master CV (Groq) first before downloading');
-      }
-    });
-
-    document.getElementById('cvStudentSelect').addEventListener('change', syncSelectedStudentCv);
-
-    document.getElementById('cvSaveCandBtn').addEventListener('click', async () => {
-      const selectedVal = document.getElementById('cvStudentSelect').value;
-      const isNew = selectedVal === '__NEW__';
-      const email = document.getElementById('cvCandEmail').value.trim();
-      const phone = document.getElementById('cvCandPhone').value.trim();
-      const currentLocation = document.getElementById('cvCandLocation').value.trim();
-      const targetRoles = document.getElementById('cvCandRoles').value.split(',').map((x) => x.trim()).filter(Boolean);
-      const approvedKeywords = document.getElementById('cvCandSkills').value.split(',').map((x) => x.trim()).filter(Boolean);
-
-      try {
-        if (isNew) {
-          const lockedFullName = document.getElementById('cvCandName').value.trim();
-          const res = await AS.api('/api/institute/students', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              lockedFullName,
-              email,
-              phone,
-              currentLocation: currentLocation || 'India',
-              grantedModules: (() => {
-                const mods = Array.from(window.__instGrantedMods || []).filter((m) => m === 'naukri' || m === 'indeed');
-                return mods.length ? mods : ['naukri', 'indeed'];
-              })(),
-              targetRegions: [currentLocation || 'India'],
-              targetRoles,
-              approvedKeywords,
-            }),
-          });
-          AS.showToast('Candidate created!');
-          await load();
-          if (res.student?.id) {
-            document.getElementById('cvStudentSelect').value = res.student.id;
-            syncSelectedStudentCv();
-          }
-        } else if (selectedVal) {
-          await AS.api(`/api/institute/students/${encodeURIComponent(selectedVal)}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, phone, currentLocation, targetRoles, approvedKeywords }),
-          });
-          AS.showToast('Candidate details saved!');
-          await load();
-        }
-      } catch (err) {
-        AS.showToast(err.message);
-      }
-    });
-
-    function renderBreakdown(elId, bd) {
-      const box = document.getElementById(elId);
-      if (!bd) { box.style.display = 'none'; return; }
-      box.style.display = 'block';
-      box.innerHTML = `
-        <div style="display:flex;flex-wrap:wrap;gap:16px;margin-bottom:10px;">
-          <span><strong>ATS Readability:</strong> ${bd.atsReadability ?? '-'}/100</span>
-          <span><strong>Role Keyword Match:</strong> ${bd.keywordAlignment ?? '-'}/100</span>
-          <span><strong>Impact Metrics:</strong> ${bd.impactMetrics ?? '-'}/100</span>
-        </div>
-        ${(bd.missingKeywords || []).length ? `<div class="muted" style="margin-bottom:6px;"><strong>Missing Keywords:</strong> ${AS.escapeHtml(bd.missingKeywords.join(', '))}</div>` : ''}
-        ${(bd.suggestions || []).length ? `<div class="muted"><strong>Suggestions:</strong> ${AS.escapeHtml(bd.suggestions.join(' • '))}</div>` : ''}
-      `;
-    }
-
-    document.getElementById('instAiPromptBtn').addEventListener('click', async () => {
-      const candidateId = document.getElementById('cvStudentSelect').value;
-      const isNew = candidateId === '__NEW__';
-      const s = isNew ? {} : (window.__students || []).find((x) => x.id === candidateId);
-      if (!isNew && !s) return AS.showToast('Select a candidate first');
-      const btn = document.getElementById('instAiPromptBtn');
-      btn.disabled = true;
-      btn.textContent = 'Generating...';
-      try {
-        const res = await AS.api('/api/cv/ai-suggest', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            kind: 'cv_prompt',
-            role: document.getElementById('cvCandRoles').value.split(',')[0]?.trim() || (s.target_roles || [])[0] || 'Software Developer',
-            skills: document.getElementById('cvCandSkills').value.split(',').map((x) => x.trim()).filter(Boolean),
-            city: document.getElementById('cvCandLocation').value.trim() || s.current_location || 'Bengaluru',
-            experienceYears: s.total_experience_years || 2,
-          }),
-        });
-        document.getElementById('instCvText').value = res.text || '';
-        AS.showToast('Profile prompt generated!');
-      } catch (err) {
-        AS.showToast(err.message);
-      } finally {
-        btn.disabled = false;
-        btn.innerHTML = '&#10024; AI Auto-Generate';
-      }
-    });
-
-    document.getElementById('instPasteBtn').addEventListener('click', async () => {
-      try {
-        const text = await navigator.clipboard.readText();
-        if (!text) return AS.showToast('Clipboard is empty');
-        document.getElementById('instCvText').value = text;
-        AS.showToast('Pasted from clipboard');
-      } catch {
-        AS.showToast('Clipboard permission denied — press Cmd+V inside the box');
-      }
-    });
-
-    document.getElementById('instCopyCvBtn').addEventListener('click', async () => {
-      const frame = document.getElementById('instCvPreview');
-      const text = frame?.contentDocument?.body?.innerText?.trim() || '';
-      if (!text) return AS.showToast('Build Master CV (Groq) first before copying');
-      try {
-        await navigator.clipboard.writeText(text);
-        AS.showToast('Master CV copied to clipboard!');
-      } catch {
-        AS.showToast('Unable to access clipboard');
-      }
-    });
-
-    document.getElementById('instRecookBtn').addEventListener('click', async () => {
-      const selectedVal = document.getElementById('cvStudentSelect').value;
-      const isNew = selectedVal === '__NEW__';
-      if (!selectedVal) return AS.showToast('Select a candidate first');
-      const sourceCvText = document.getElementById('instCvText').value.trim();
-      const template = document.getElementById('instCvTemplate').value;
-      if (!isNew && sourceCvText) localStorage.setItem(`cvText_${selectedVal}`, sourceCvText);
-      try {
-        const res = await AS.api('/api/cv/recook', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            candidateId: isNew ? undefined : selectedVal,
-            createCandidate: isNew,
-            lockedFullName: isNew ? document.getElementById('cvCandName').value.trim() : undefined,
-            sourceCvText,
-            template,
-            email: document.getElementById('cvCandEmail').value.trim(),
-            phone: document.getElementById('cvCandPhone').value.trim(),
-            currentLocation: document.getElementById('cvCandLocation').value.trim(),
-            targetRoles: document.getElementById('cvCandRoles').value.split(',').map((x) => x.trim()).filter(Boolean),
-            approvedKeywords: document.getElementById('cvCandSkills').value.split(',').map((x) => x.trim()).filter(Boolean),
-          }),
-        });
-        if (res.candidateId) {
-          await load();
-          document.getElementById('cvStudentSelect').value = res.candidateId;
-          syncSelectedStudentCv();
-        }
-        if (res.masterHtml) {
-          document.getElementById('instPreviewWrap').style.display = 'block';
-          document.getElementById('instCvPreview').srcdoc = res.masterHtml;
-        }
-        if (res.breakdown) renderBreakdown('instBreakdownBox', res.breakdown);
-        AS.showToast(`Master CV Built (${res.masterCvScore}/100)`);
-        AS.renderCvTemplatePicker('instCvTemplatePicker', 'instCvTemplate', async (template) => {
-      const candidateId = document.getElementById('cvStudentSelect').value;
-      const previewEl = document.getElementById('instCvPreview');
-      if (candidateId && previewEl.srcdoc) {
-        previewEl.srcdoc = AS.swapCvTemplateStyle(previewEl.srcdoc, template);
-        document.getElementById('instPreviewWrap').style.display = 'block';
-        try {
-          await AS.api('/api/cv/apply-template', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ candidateId, template }),
-          });
-        } catch (_) {}
-        AS.showToast('Template applied to Master CV');
-      } else {
-        AS.showToast('Template selected for next Build Master CV');
-      }
-    });
-    load();
-      } catch (err) {
-        AS.showToast(err.message);
-      }
-    });
-
     function openNewPortalStudent(mod) {
       const fn = mod === 'naukri' ? AS.openNaukriSetupModal.bind(AS) : AS.openIndeedSetupModal.bind(AS);
       fn({ candidateId: null, onDone: load });
@@ -1753,7 +1673,8 @@
         const res = await AS.api(`/api/portal-setup/naukri/profile/${encodeURIComponent(studentId)}`);
         let savedProfile = res.naukriProfile || null;
         const cand = res.candidate || localCand;
-        if (!savedProfile && cand?.naukri_status === 'ACTIVE') {
+        const isProfileEmpty = !savedProfile || (!savedProfile.resumeHeadline && !(savedProfile.keySkills || []).length && !(savedProfile.employments || []).length && !(savedProfile.educations || []).length);
+        if (isProfileEmpty && cand?.naukri_status === 'ACTIVE') {
           AS.showToast('Fetching live profile details from Naukri...');
           try {
             const fetched = await AS.api(`/api/portal-setup/naukri/profile/${encodeURIComponent(studentId)}/fetch`, { method: 'POST' });
@@ -1813,24 +1734,6 @@
       AS.showToast('Session seeding queued');
     }
 
-    AS.renderCvTemplatePicker('instCvTemplatePicker', 'instCvTemplate', async (template) => {
-      const candidateId = document.getElementById('cvStudentSelect').value;
-      const previewEl = document.getElementById('instCvPreview');
-      if (candidateId && previewEl.srcdoc) {
-        previewEl.srcdoc = AS.swapCvTemplateStyle(previewEl.srcdoc, template);
-        document.getElementById('instPreviewWrap').style.display = 'block';
-        try {
-          await AS.api('/api/cv/apply-template', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ candidateId, template }),
-          });
-        } catch (_) {}
-        AS.showToast('Template applied to Master CV');
-      } else {
-        AS.showToast('Template selected for next Build Master CV');
-      }
-    });
     load();
 
     document.getElementById('instTopupSeatsBtn').addEventListener('click', () => {
@@ -1891,24 +1794,6 @@
       });
     });
 
-    AS.renderCvTemplatePicker('instCvTemplatePicker', 'instCvTemplate', async (template) => {
-      const candidateId = document.getElementById('cvStudentSelect').value;
-      const previewEl = document.getElementById('instCvPreview');
-      if (candidateId && previewEl.srcdoc) {
-        previewEl.srcdoc = AS.swapCvTemplateStyle(previewEl.srcdoc, template);
-        document.getElementById('instPreviewWrap').style.display = 'block';
-        try {
-          await AS.api('/api/cv/apply-template', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ candidateId, template }),
-          });
-        } catch (_) {}
-        AS.showToast('Template applied to Master CV');
-      } else {
-        AS.showToast('Template selected for next Build Master CV');
-      }
-    });
     document.getElementById('instInviteBtn').addEventListener('click', async () => {
       const btn = document.getElementById('instInviteBtn');
       btn.disabled = true;

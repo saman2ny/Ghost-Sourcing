@@ -934,9 +934,22 @@ window.AS = {
               backdrop.querySelector('#nkStatusText').textContent = `Waiting for verification (${st.prompt.expiresInSec}s timeout)...`;
             } else if (st.status === 'ACTIVE') {
               clearInterval(pollTimer);
-              this.showToast('Naukri Stage 1 registered! Opening Stage 2 Profile...');
+              const cid = st.candidateId || candidateId;
+              this.showToast('Naukri connected! Loading your live Naukri profile...');
               cleanup();
-              this.openNaukriProfileEditor({ candidateId: st.candidateId || candidateId, parsedCv: parsedCvData, onDone });
+              if (typeof onDone === 'function') { try { onDone(); } catch (_) {} }
+              let profRes = null;
+              let savedProfile = null;
+              try {
+                profRes = await this.api(`/api/portal-setup/naukri/profile/${encodeURIComponent(cid)}`);
+                savedProfile = profRes?.naukriProfile || null;
+                const isProfileEmpty = !savedProfile || (!savedProfile.resumeHeadline && !(savedProfile.keySkills || []).length && !(savedProfile.employments || []).length && !(savedProfile.educations || []).length);
+                if (isProfileEmpty) {
+                  const fetched = await this.api(`/api/portal-setup/naukri/profile/${encodeURIComponent(cid)}/fetch`, { method: 'POST' });
+                  if (fetched?.naukriProfile) savedProfile = fetched.naukriProfile;
+                }
+              } catch (_) {}
+              this.openNaukriProfileEditor({ candidateId: cid, candidate: profRes?.candidate || {}, savedProfile, parsedCv: parsedCvData, onDone });
             } else if (st.status === 'SETUP_FAILED') {
               clearInterval(pollTimer);
               pollTimer = null;

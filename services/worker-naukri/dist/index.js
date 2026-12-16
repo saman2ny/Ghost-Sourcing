@@ -27,6 +27,15 @@ async function start() {
     const redis = (0, shared_core_1.createRedisClient)(env.REDIS_URL);
     const externalApplyQueue = new bullmq_1.Queue('external-apply', { connection: redis });
     const naukriQueue = new bullmq_1.Queue('worker-naukri', { connection: redis });
+    // Clear any stale per-candidate active locks left over from a prior container crash/restart.
+    try {
+        const staleLocks = await redis.keys('autoshortlist:active-lock:*:naukri');
+        if (staleLocks.length > 0) {
+            await redis.del(...staleLocks);
+            console.log(`[worker-naukri] cleared ${staleLocks.length} stale active-lock key(s) on boot`);
+        }
+    }
+    catch { }
     try {
         await (0, scheduler_1.registerNaukriSchedulers)({ naukri: naukriQueue });
         console.log('[worker-naukri] schedulers registered (Asia/Kolkata)');
@@ -111,7 +120,13 @@ async function start() {
                 headless: env.HEADLESS_BROWSER,
             });
             try {
-                return await (0, naukriSetupRunner_1.runNaukriSetup)(env, supabase, redis, stealth.context, candidate, job.data);
+                const setupRes = await (0, naukriSetupRunner_1.runNaukriSetup)(env, supabase, redis, stealth.context, candidate, job.data);
+                if (setupRes && setupRes.ok && setupRes.status === 'ACTIVE') {
+                    await (0, naukriRunner_1.fetchNaukriProfileFromLive)(redis, supabase, stealth.context, candidate).catch((e) => {
+                        console.warn('[worker-naukri] post-setup live profile fetch skipped:', e instanceof Error ? e.message : String(e));
+                    });
+                }
+                return setupRes;
             }
             finally {
                 await stealth.close().catch(() => { });

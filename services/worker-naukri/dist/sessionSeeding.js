@@ -40,8 +40,9 @@ async function ensureNaukriSession(page, candidate, supabase, dbSecret) {
     if (!page.url().includes('/nlogin/')) {
         return { ok: true };
     }
-    const decryptedVault = await (0, shared_core_1.decryptVaultText)(supabase, candidate.encrypted_password, dbSecret);
-    const plainPassword = (0, shared_core_1.extractPortalPassword)(decryptedVault, 'naukri');
+    const encPass = candidate.encrypted_naukri_password || candidate.encrypted_password;
+    const decryptedVault = await (0, shared_core_1.decryptVaultText)(supabase, encPass, dbSecret);
+    const plainPassword = (0, shared_core_1.extractPortalPassword)(decryptedVault, 'naukri') || (decryptedVault && !decryptedVault.trim().startsWith('{') ? decryptedVault.trim() : '');
     if (!candidate.email || !plainPassword) {
         return { ok: false, reason: 'MISSING_CREDENTIALS' };
     }

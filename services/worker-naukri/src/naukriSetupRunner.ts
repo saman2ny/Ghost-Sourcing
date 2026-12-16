@@ -737,6 +737,9 @@ export async function runNaukriSetup(
       })
       .eq('id', candidate.id);
 
+    await redis.del(`autoshortlist:naukri-flag:${candidate.id}`).catch(() => {});
+    await redis.set(`autoshortlist:naukri-reauthed-at:${candidate.id}`, String(Date.now()), 'EX', 7 * 86400).catch(() => {});
+
     await updateSetupSession(redis, job.sessionId, {
       status: 'ACTIVE',
       prompt: null,
