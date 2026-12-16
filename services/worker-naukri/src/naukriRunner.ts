@@ -230,7 +230,7 @@ function candidateHasTerm(candidate: CandidateRow, term: string): boolean {
     .join(' ');
   const needle = normalizeText(term);
   if (!needle) return false;
-  return hay.includes(` ${needle} `) || hay.includes(needle);
+  return hay.includes(` ${needle} `);
 }
 
 function buildRelevanceMatcher(candidate: CandidateRow) {
@@ -269,15 +269,15 @@ function titleHasToken(titleNorm: string, token: string): boolean {
 }
 
 function candidateAllowsStackTerm(candidate: CandidateRow, term: string): boolean {
-  const hay = normalizeText([...(candidate.target_roles || []), ...(candidate.approved_keywords || [])].join(' '));
+  const hay = ` ${normalizeText([...(candidate.target_roles || []), ...(candidate.approved_keywords || [])].join(' '))} `;
   const t = normalizeText(term);
   if (!t) return false;
-  if (hay.includes(t)) return true;
+  if (hay.includes(` ${t} `)) return true;
   // Special mappings
   if (t === 'react native') return /react native|reactnative/.test(hay);
-  if (t === 'spring boot' || t === 'springboot') return /spring|spring boot|springboot|java/.test(hay) && /spring/.test(hay);
-  if (t === 'dotnet') return /\.net|dotnet|c#|asp\.net/.test(hay);
-  if (t === 'c#') return /c#|\.net|dotnet|asp\.net/.test(hay);
+  if (t === 'spring boot' || t === 'springboot') return /\b(spring|spring boot|springboot)\b/.test(hay);
+  if (t === 'dotnet') return /\.net|\bdotnet\b|c#|asp\.net/.test(hay);
+  if (t === 'c#') return /c#|\.net|\bdotnet\b|asp\.net/.test(hay);
   return false;
 }
 
@@ -1124,7 +1124,7 @@ export async function runNaukriCandidateLane(
       }
     } catch { /* no prior cursor */ }
     const startPage = previousCursorComplete ? 1 : previousCursorNextPage;
-    const maxPagesThisRun = 40;
+    const maxPagesThisRun = 5;
     const relevance = buildRelevanceMatcher(workingCandidate);
     const pageRef = { current: page };
     const externalJobIds = new Map<string, boolean>(); // jobId -> isExternal
@@ -1426,51 +1426,10 @@ export async function runNaukriCandidateLane(
             continue;
           }
 
-          const rel = isRelevantCardTitle(c.title || '', relevance, workingCandidate, c.skills || '');
-          if (!rel.keep) {
-            scoutDroppedIrrelevant += 1;
-            continue;
-          }
-
-          // Experience gate (scout-time hard filter)
-          const candExp = candidateExpYears(workingCandidate);
+          // Rely strictly on Naukri's live 3-green-tick Job match score (Keyskills ✓, Location ✓, Work Experience ✓)
+          // on the job page instead of blindly pre-dropping cards by guessed title/stack regexes.
           const minExp = typeof c.minExp === 'number' && Number.isFinite(c.minExp) ? c.minExp : null;
           const maxExp = typeof c.maxExp === 'number' && Number.isFinite(c.maxExp) ? c.maxExp : null;
-          if (candExp !== null && minExp !== null && maxExp !== null) {
-            if (!(candExp >= (minExp - 1) && candExp <= (maxExp + 1))) {
-              scoutDroppedExp += 1;
-              continue;
-            }
-          }
-          if (candExp !== null && candExp >= 3) {
-            const tnorm = ` ${normalizeText(c.title || '')} ${String(c.title || '').toLowerCase()} `;
-            if (/\b(fresher|intern|internship|trainee|entry level|graduate trainee)\b/.test(tnorm) || /\b0\s*[-to]\s*1\b|\b0\s*[-to]\s*2\b/.test(tnorm)) {
-              scoutDroppedExp += 1;
-              continue;
-            }
-          }
-          if (hasSeniorityMismatch(c.title || '', workingCandidate)) {
-            scoutDroppedExp += 1;
-            continue;
-          }
-
-          // Location gate (scout-time hard filter) - keep only candidate city or Remote/WFH/Anywhere.
-          const allowedLoc = getAllowedLocationTokens(workingCandidate);
-          const hasConcreteAllowedCity = allowedLoc.some((t) => !/remote|work from home|wfh|anywhere|pan india|hybrid/.test(normalizeText(t)));
-          const locCheck = locationMatchesAllowed(c.location || '', allowedLoc);
-          if (locCheck.known && !locCheck.allowed) {
-            scoutDroppedLoc += 1;
-            continue;
-          }
-          // If candidate has a concrete city, unknown non-remote card locations from pan-India searches are risky; drop when clearly other-city-like.
-          if (hasConcreteAllowedCity && !locCheck.known) {
-            const locNorm = normalizeText(c.location || '');
-            if (locNorm && !/remote|work from home|wfh|anywhere|pan india|india/.test(locNorm)) {
-              // Unknown city string that didn't match allowed tokens -> treat as other onsite city.
-              scoutDroppedLoc += 1;
-              continue;
-            }
-          }
 
           const apiExternal = externalJobIds.get(jobId);
           const isExternal = apiExternal === true || (apiExternal !== false && Boolean((c as any).externalBadge));
@@ -1775,22 +1734,11 @@ export async function runNaukriCandidateLane(
           const matchBadges = await extractNaukriMatchBadges(pageRef.current);
           const jobLocationHay = `${jd.location || ''} ${jd.jdText || ''}`.toLowerCase();
           const isRemoteOrHybrid = /remote|work from home|wfh|anywhere|pan india|hybrid/.test(jobLocationHay) || /remote|work from home|wfh|hybrid/.test((pageText || '').toLowerCase());
-          const titleNormForExt = ` ${normalizeText(jd.title || '')} `;
-          const coreExtTokens = Array.from(new Set([
-            ...relevance.roleTokens,
-            ...(relevance.isFrontendReact ? ['react', 'reactjs', 'react.js', 'frontend', 'front end', 'front-end', 'ui developer', 'ui engineer', 'ui lead'] : []),
-          ]));
-          const titleCoreMatchExt = coreExtTokens.some((t) => titleHasToken(titleNormForExt, t))
-            && !hasCompetingStackMismatch(jd.title || '', workingCandidate)
-            && !relevance.offDomain.some((term) => {
-              const tn = normalizeText(term);
-              return Boolean(tn && (titleHasToken(titleNormForExt, tn) || titleNormForExt.includes(` ${tn} `)));
-            });
           const failedBadges: string[] = [];
           if (!matchBadges.found) {
             failedBadges.push('Job match score missing');
           } else {
-            if ((matchBadges.keyskillsExplicitlyUnmatched || !matchBadges.keyskillsMatched) && !titleCoreMatchExt) failedBadges.push('Keyskills');
+            if (matchBadges.keyskillsExplicitlyUnmatched || !matchBadges.keyskillsMatched) failedBadges.push('Keyskills');
             if ((matchBadges.locationExplicitlyUnmatched || !matchBadges.locationMatched) && !isRemoteOrHybrid) failedBadges.push('Location');
             if (matchBadges.workExperienceExplicitlyUnmatched || !matchBadges.workExperienceMatched) failedBadges.push('Work Experience');
           }
@@ -1841,27 +1789,15 @@ export async function runNaukriCandidateLane(
           continue;
         }
 
-        // Real on-site apply: Location (or Remote/Hybrid) & Work Experience strictly required;
-        // Keyskills passes when Naukri shows Keyskills ✓ OR the job title explicitly matches the candidate's core role with zero competing-stack mismatch.
+        // Real on-site apply: strictly require ALL 3 green ticks — Keyskills ✓, Location ✓ (or Remote/Hybrid), and Work Experience ✓.
         const matchBadges = await extractNaukriMatchBadges(pageRef.current);
         const jobLocationHay = `${jd.location || ''} ${jd.jdText || ''}`.toLowerCase();
         const isRemoteOrHybrid = /remote|work from home|wfh|anywhere|pan india|hybrid/.test(jobLocationHay) || /remote|work from home|wfh|hybrid/.test((pageText || '').toLowerCase());
-        const titleNormForMatch = ` ${normalizeText(jd.title || '')} `;
-        const coreTitleTokens = Array.from(new Set([
-          ...relevance.roleTokens,
-          ...(relevance.isFrontendReact ? ['react', 'reactjs', 'react.js', 'frontend', 'front end', 'front-end', 'ui developer', 'ui engineer', 'ui lead'] : []),
-        ]));
-        const titleCoreMatch = coreTitleTokens.some((t) => titleHasToken(titleNormForMatch, t))
-          && !hasCompetingStackMismatch(jd.title || '', workingCandidate)
-          && !relevance.offDomain.some((term) => {
-            const tn = normalizeText(term);
-            return Boolean(tn && (titleHasToken(titleNormForMatch, tn) || titleNormForMatch.includes(` ${tn} `)));
-          });
         const failedBadges: string[] = [];
         if (!matchBadges.found) {
           failedBadges.push('Job match score missing');
         } else {
-          if ((matchBadges.keyskillsExplicitlyUnmatched || !matchBadges.keyskillsMatched) && !titleCoreMatch) failedBadges.push('Keyskills');
+          if (matchBadges.keyskillsExplicitlyUnmatched || !matchBadges.keyskillsMatched) failedBadges.push('Keyskills');
           if ((matchBadges.locationExplicitlyUnmatched || !matchBadges.locationMatched) && !isRemoteOrHybrid) failedBadges.push('Location');
           if (matchBadges.workExperienceExplicitlyUnmatched || !matchBadges.workExperienceMatched) failedBadges.push('Work Experience');
         }
@@ -2023,7 +1959,7 @@ export async function runNaukriCandidateLane(
           await rlog.log('auto_continue_enqueue_failed', { reason: 'DAILY_LIMIT', error: qErr instanceof Error ? qErr.message : String(qErr) }).catch(() => {});
         }
       } else if (batchHaltCode !== 'CAPTCHA_BLOCK' && batchHaltCode !== 'SESSION_EXPIRED') {
-        const delayMs = 1_000;
+        const delayMs = 2_000;
         const jobId = `naukri-continue-${candidate.id}-${Date.now()}`;
         try {
           await queueAny.add('apply-run', {

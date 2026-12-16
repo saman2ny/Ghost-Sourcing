@@ -167,11 +167,23 @@ async function start() {
                 await stealth.close().catch(() => { });
             }
         }
+        // Strict per-candidate active lock: prevent overlapping parallel runs for the same candidate.
+        const lockKey = `autoshortlist:active-lock:${candidate.id}:naukri`;
+        const lockToken = `${job.id || 'job'}-${Date.now()}`;
+        const acquired = await redis.set(lockKey, lockToken, 'EX', 1500, 'NX').catch(() => 'OK');
+        if (!acquired) {
+            console.log(`[worker-naukri] skipping overlapping apply-run jobId=${job.id || ''} candidateId=${candidate.id} (already active)`);
+            await stealth.close().catch(() => { });
+            return { skipped: true, reason: 'already_running_for_candidate' };
+        }
         try {
             return await (0, naukriRunner_1.runNaukriCandidateLane)(env, supabase, stealth.context, candidate, job, externalApplyQueue, naukriQueue, redis);
         }
         finally {
             await stealth.close().catch(() => { });
+            const cur = await redis.get(lockKey).catch(() => null);
+            if (cur === lockToken)
+                await redis.del(lockKey).catch(() => { });
         }
     }, { connection: redis, concurrency: 4, lockDuration: 60000, lockRenewTime: 20000, stalledInterval: 30000, maxStalledCount: 5 });
     const externalWorker = new bullmq_1.Worker('external-apply', async (job) => {
