@@ -57,36 +57,6 @@ import { InstituteStore } from '@mfe/shared-api';
             </div>
           </div>
 
-          @if (store.isInstituteAdmin() && store.maxCandidates() > 0) {
-            <div
-              class="seat-card"
-              [class.seat-warn]="store.seatFlag() === 'LOW'"
-              [class.seat-full]="store.seatFlag() === 'LIMIT_REACHED'"
-            >
-              <div class="seat-top">
-                <span class="seat-title">Candidate Seats</span>
-                <span
-                  class="badge"
-                  [class.badge-green]="store.seatFlag() === 'OK'"
-                  [class.badge-amber]="store.seatFlag() === 'LOW'"
-                  [class.badge-rose]="store.seatFlag() === 'LIMIT_REACHED'"
-                >
-                  {{ store.seatFlag() === 'LIMIT_REACHED' ? 'LIMIT REACHED' : store.seatFlag() === 'LOW' ? 'LOW SEATS' : 'ACTIVE' }}
-                </span>
-              </div>
-              <div class="seat-nums">
-                <strong>{{ store.createdCandidates() }} / {{ store.maxCandidates() }}</strong> created
-                <span class="seat-left">{{ store.remainingSeats() }} left</span>
-              </div>
-              <div class="seat-bar">
-                <div class="seat-fill" [style.width.%]="store.seatUsagePct()"></div>
-              </div>
-              @if (store.seatLimitReached()) {
-                <div class="seat-note">Creation disabled — contact Father Admin to top up seats.</div>
-              }
-            </div>
-          }
-
           <nav class="nav">
             @if (store.isFatherAdmin()) {
               <a routerLink="/father" routerLinkActive="active" class="nav-link">
@@ -183,6 +153,72 @@ import { InstituteStore } from '@mfe/shared-api';
         </aside>
 
         <main class="main">
+          @if (store.isInstituteAdmin() || store.isPersonalUser()) {
+            <section class="quota-strip">
+              @if (store.isInstituteAdmin() && store.maxCandidates() > 0) {
+                <div
+                  class="quota-card"
+                  [class.seat-warn]="store.seatFlag() === 'LOW'"
+                  [class.seat-full]="store.seatFlag() === 'LIMIT_REACHED'"
+                >
+                  <div class="quota-top">
+                    <div class="quota-title-row">
+                      <span class="seat-title">Candidate Seats</span>
+                      <span
+                        class="badge"
+                        [class.badge-green]="store.seatFlag() === 'OK'"
+                        [class.badge-amber]="store.seatFlag() === 'LOW'"
+                        [class.badge-rose]="store.seatFlag() === 'LIMIT_REACHED'"
+                      >
+                        {{ store.seatFlag() === 'LIMIT_REACHED' ? 'LIMIT REACHED' : store.seatFlag() === 'LOW' ? 'LOW SEATS' : 'ACTIVE' }}
+                      </span>
+                    </div>
+                    <button type="button" class="btn btn-sm" (click)="openSeatModal()">+ Top Up Seats</button>
+                  </div>
+                  <div class="quota-big">
+                    <strong>{{ store.createdCandidates() }}</strong>
+                    <span class="muted">used / {{ store.maxCandidates() }} total</span>
+                    <span class="seat-left">{{ store.remainingSeats() }} left</span>
+                  </div>
+                  <div class="seat-bar">
+                    <div class="seat-fill" [style.width.%]="store.seatUsagePct()"></div>
+                  </div>
+                </div>
+              }
+
+              <div
+                class="quota-card"
+                [class.seat-warn]="store.tokenFlag() === 'LOW'"
+                [class.seat-full]="store.tokenFlag() === 'EXHAUSTED'"
+              >
+                <div class="quota-top">
+                  <div class="quota-title-row">
+                    <span class="seat-title">AI Token Usage</span>
+                    <span
+                      class="badge"
+                      [class.badge-green]="store.tokenFlag() === 'OK'"
+                      [class.badge-amber]="store.tokenFlag() === 'LOW'"
+                      [class.badge-rose]="store.tokenFlag() === 'EXHAUSTED'"
+                    >
+                      {{ store.tokenFlag() === 'EXHAUSTED' ? 'EXHAUSTED' : store.tokenFlag() === 'LOW' ? 'LOW TOKENS' : 'ACTIVE' }}
+                    </span>
+                  </div>
+                  <button type="button" class="btn btn-sm btn-accent" (click)="openRechargeModal()">
+                    ⚡ Request Recharge
+                  </button>
+                </div>
+                <div class="quota-big">
+                  <strong>{{ store.tokensUsed().toLocaleString() }}</strong>
+                  <span class="muted">consumed / {{ store.tokenLimit().toLocaleString() }} limit</span>
+                  <span class="seat-left">{{ store.remainingTokens().toLocaleString() }} left ({{ store.tokenUsagePct() }}%)</span>
+                </div>
+                <div class="seat-bar">
+                  <div class="seat-fill" [style.width.%]="store.tokenUsagePct()"></div>
+                </div>
+              </div>
+            </section>
+          }
+
           @if (store.seatLimitReached()) {
             <div class="limit-banner">
               <strong>Candidate Seat Limit Reached ({{ store.createdCandidates() }} / {{ store.maxCandidates() }}):</strong>
@@ -196,13 +232,119 @@ import { InstituteStore } from '@mfe/shared-api';
       <div class="login-wrap"><div class="muted">Loading AutoShortlist v2...</div></div>
     }
 
+    @if (rechargeModalOpen()) {
+      <div class="modal-backdrop" (click)="rechargeModalOpen.set(false)">
+        <form class="modal-box" (click)="$event.stopPropagation()" (ngSubmit)="submitRechargeRequest()">
+          <div class="modal-head">
+            <h3>Request AI Token Recharge</h3>
+            <button type="button" class="btn btn-sm" (click)="rechargeModalOpen.set(false)">Close</button>
+          </div>
+          <div class="modal-body">
+            <p class="muted" style="margin:0;font-size:12.5px">
+              Send a recharge request directly to Father Admin. Once approved, tokens are credited immediately.
+            </p>
+            <div class="plan-chips">
+              @for (amt of [250000, 500000, 1000000, 2500000]; track amt) {
+                <button
+                  type="button"
+                  class="plan-chip"
+                  [class.active]="rechargeTokens() === amt"
+                  (click)="rechargeTokens.set(amt)"
+                >
+                  +{{ formatCompact(amt) }}
+                </button>
+              }
+            </div>
+            <label class="field">
+              <span>Requested AI Tokens</span>
+              <input
+                type="number"
+                name="rechargeTokens"
+                min="10000"
+                step="50000"
+                [ngModel]="rechargeTokens()"
+                (ngModelChange)="rechargeTokens.set(+$event)"
+                required
+              />
+            </label>
+            <label class="field">
+              <span>Note for Father Admin (optional)</span>
+              <input
+                type="text"
+                name="rechargeNote"
+                placeholder="e.g. New batch onboarding / Global CV tailoring"
+                [ngModel]="rechargeNote()"
+                (ngModelChange)="rechargeNote.set($event)"
+              />
+            </label>
+            <button type="submit" class="btn btn-accent login-btn" [disabled]="submittingReq()">
+              {{ submittingReq() ? 'Sending Request…' : 'Send Recharge Request to Father Admin' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    }
+
+    @if (seatModalOpen()) {
+      <div class="modal-backdrop" (click)="seatModalOpen.set(false)">
+        <form class="modal-box" (click)="$event.stopPropagation()" (ngSubmit)="submitSeatRequest()">
+          <div class="modal-head">
+            <h3>Request Candidate Seat Top-Up</h3>
+            <button type="button" class="btn btn-sm" (click)="seatModalOpen.set(false)">Close</button>
+          </div>
+          <div class="modal-body">
+            <p class="muted" style="margin:0;font-size:12.5px">
+              Current quota: <strong>{{ store.createdCandidates() }} / {{ store.maxCandidates() }}</strong> seats used.
+            </p>
+            <div class="plan-chips">
+              @for (cnt of [10, 25, 50, 100]; track cnt) {
+                <button
+                  type="button"
+                  class="plan-chip"
+                  [class.active]="seatTopupCount() === cnt"
+                  (click)="seatTopupCount.set(cnt)"
+                >
+                  +{{ cnt }} seats
+                </button>
+              }
+            </div>
+            <label class="field">
+              <span>Additional Seats Needed</span>
+              <input
+                type="number"
+                name="seatTopupCount"
+                min="1"
+                max="500"
+                [ngModel]="seatTopupCount()"
+                (ngModelChange)="seatTopupCount.set(+$event)"
+                required
+              />
+            </label>
+            <label class="field">
+              <span>Note for Father Admin (optional)</span>
+              <input
+                type="text"
+                name="seatTopupNote"
+                placeholder="e.g. Adding Batch 14 students"
+                [ngModel]="seatTopupNote()"
+                (ngModelChange)="seatTopupNote.set($event)"
+              />
+            </label>
+            <button type="submit" class="btn btn-accent login-btn" [disabled]="submittingReq()">
+              {{ submittingReq() ? 'Sending Request…' : 'Send Seat Top-Up Request' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    }
+
     @if (store.toast()) {
       <div class="toast">{{ store.toast() }}</div>
     }
   `,
   styles: [`
     .shell-layout { display: grid; grid-template-columns: 244px 1fr; min-height: 100vh; }
-    .sidebar { background: #fff; border-right: 1px solid #e2e8f0; padding: 20px 14px; display: flex; flex-direction: column; gap: 20px; position: sticky; top: 0; height: 100vh; }
+    .sidebar { background: #fff; border-right: 1px solid #e2e8f0; padding: 20px 14px; display: flex; flex-direction: column; gap: 18px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
     .brand { display: flex; align-items: center; gap: 10px; }
     .brand-badge { width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #ea580c, #c2410c); color: #fff; font-weight: 700; font-size: 13px; display: grid; place-items: center; flex-shrink: 0; }
     .brand h1 { font-size: 15px; font-weight: 700; color: #0f172a; margin: 0; }
@@ -218,6 +360,15 @@ import { InstituteStore } from '@mfe/shared-api';
     .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid #e2e8f0; }
     .user-email { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .main { padding: 24px 32px; max-width: 1400px; width: 100%; }
+    .quota-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .quota-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 13px 16px; display: flex; flex-direction: column; gap: 8px; }
+    .quota-card.seat-warn { background: #fffbeb; border-color: #fde68a; }
+    .quota-card.seat-full { background: #fef2f2; border-color: #fecaca; }
+    .quota-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .quota-title-row { display: flex; align-items: center; gap: 7px; }
+    .quota-big { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; font-size: 12.5px; color: #334155; }
+    .quota-big strong { font-size: 20px; font-weight: 700; color: #0f172a; }
+    .quota-big .seat-left { margin-left: auto; font-size: 12px; }
     .seat-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
     .seat-card.seat-warn { background: #fffbeb; border-color: #fde68a; }
     .seat-card.seat-full { background: #fef2f2; border-color: #fecaca; }
@@ -232,6 +383,18 @@ import { InstituteStore } from '@mfe/shared-api';
     .seat-warn .seat-fill { background: #d97706; }
     .seat-full .seat-fill { background: #dc2626; }
     .seat-note { font-size: 11px; color: #b91c1c; line-height: 1.35; }
+    .card-req-btn { width: 100%; border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 7px; padding: 5px 8px; font-size: 11.5px; font-weight: 600; cursor: pointer; text-align: center; margin-top: 2px; }
+    .card-req-btn:hover { background: #f1f5f9; border-color: #94a3b8; }
+    .card-req-accent { border-color: #fed7aa; background: #fff7ed; color: #c2410c; }
+    .card-req-accent:hover { background: #ffedd5; border-color: #fb923c; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,0.45); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 1500; }
+    .modal-box { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; width: min(440px, 100%); overflow: hidden; box-shadow: 0 20px 50px rgba(15,23,42,0.2); }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid #e2e8f0; }
+    .modal-head h3 { margin: 0; font-size: 15px; color: #0f172a; }
+    .modal-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+    .plan-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .plan-chip { border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .plan-chip.active { border-color: #ea580c; background: #fff7ed; color: #c2410c; }
     .limit-banner { margin-bottom: 16px; padding: 11px 14px; border-radius: 10px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; font-size: 12.5px; }
     .login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
     .login-card { width: min(380px, 100%); display: flex; flex-direction: column; gap: 14px; }
@@ -248,6 +411,58 @@ export class AppComponent implements OnInit {
   readonly password = signal('');
   readonly signingIn = signal(false);
   readonly loginError = signal<string | null>(null);
+
+  readonly rechargeModalOpen = signal(false);
+  readonly rechargeTokens = signal(500000);
+  readonly rechargeNote = signal('');
+  readonly seatModalOpen = signal(false);
+  readonly seatTopupCount = signal(25);
+  readonly seatTopupNote = signal('');
+  readonly submittingReq = signal(false);
+
+  formatCompact(n: number): string {
+    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n % 1_000_000 === 0 ? 0 : 1)}M`;
+    if (n >= 1_000) return `${Math.round(n / 1_000)}K`;
+    return String(n);
+  }
+
+  openRechargeModal(): void {
+    this.rechargeTokens.set(this.store.isPersonalUser() ? 250000 : 500000);
+    this.rechargeNote.set('');
+    this.rechargeModalOpen.set(true);
+  }
+
+  openSeatModal(): void {
+    this.seatTopupCount.set(25);
+    this.seatTopupNote.set('');
+    this.seatModalOpen.set(true);
+  }
+
+  async submitRechargeRequest(): Promise<void> {
+    if (this.rechargeTokens() <= 0) return;
+    this.submittingReq.set(true);
+    try {
+      await this.store.requestTokenRecharge(this.rechargeTokens(), this.rechargeNote().trim());
+      this.rechargeModalOpen.set(false);
+    } catch (err) {
+      this.store.showToast(err instanceof Error ? err.message : 'Recharge request failed');
+    } finally {
+      this.submittingReq.set(false);
+    }
+  }
+
+  async submitSeatRequest(): Promise<void> {
+    if (this.seatTopupCount() <= 0) return;
+    this.submittingReq.set(true);
+    try {
+      await this.store.requestSeatTopup(this.seatTopupCount(), this.seatTopupNote().trim());
+      this.seatModalOpen.set(false);
+    } catch (err) {
+      this.store.showToast(err instanceof Error ? err.message : 'Seat top-up request failed');
+    } finally {
+      this.submittingReq.set(false);
+    }
+  }
 
   headerTitle(): string {
     if (this.store.isFatherAdmin()) return 'AutoShortlist';

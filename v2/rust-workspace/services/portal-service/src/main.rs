@@ -395,6 +395,22 @@ async fn father_overview(
         })
         .count();
 
+    let mut r_conn = st.redis.clone();
+    let raw_recharge = redis_get_opt(&mut r_conn, "autoshortlist:token_recharge_requests").await;
+    let raw_seat = redis_get_opt(&mut r_conn, "autoshortlist:seat_topup_requests").await;
+    let recharge_requests: Vec<Value> = raw_recharge
+        .and_then(|s| serde_json::from_str::<Vec<Value>>(&s).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|r| r["status"].as_str() == Some("PENDING"))
+        .collect();
+    let seat_topup_requests: Vec<Value> = raw_seat
+        .and_then(|s| serde_json::from_str::<Vec<Value>>(&s).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|r| r["status"].as_str() == Some("PENDING"))
+        .collect();
+
     Ok(Json(json!({
         "summary": {
             "totalInstitutes": institutes.len(),
@@ -409,6 +425,8 @@ async fn father_overview(
         "institutes": institutes,
         "students": enriched,
         "applications": applications,
+        "rechargeRequests": recharge_requests,
+        "seatTopupRequests": seat_topup_requests,
     })))
 }
 
@@ -475,10 +493,29 @@ async fn personal_overview(
     }
     let (mut enriched, applications) = enrich_candidates(&st, students, 200).await;
     let candidate = enriched.pop().unwrap_or(Value::Null);
+    let cid = candidate["id"].as_str().unwrap_or("");
+    let mut r_conn = st.redis.clone();
+    let used: u64 = if !cid.is_empty() {
+        redis_get_opt(&mut r_conn, &format!("autoshortlist:personal_tokens:{cid}"))
+            .await
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    let limit: u64 = if !cid.is_empty() {
+        redis_get_opt(&mut r_conn, &format!("autoshortlist:personal_token_limit:{cid}"))
+            .await
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(250_000)
+    } else {
+        250_000
+    };
 
     Ok(Json(json!({
         "candidate": candidate,
         "applications": applications,
+        "tokenUsage": { "used": used, "limit": limit },
     })))
 }
 

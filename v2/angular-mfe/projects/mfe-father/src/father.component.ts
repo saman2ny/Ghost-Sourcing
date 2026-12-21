@@ -49,11 +49,26 @@ import { InstituteRecord, InstituteStore } from '@mfe/shared-api';
         </div>
       </section>
 
+      @if (totalPendingRequests() > 0) {
+        <div class="req-alert">
+          <span>
+            <strong>{{ totalPendingRequests() }} Pending Request(s)</strong> —
+            {{ store.rechargeRequests().length }} AI Token Recharge &middot; {{ store.seatTopupRequests().length }} Seat Top-Up
+          </span>
+          <button type="button" class="btn btn-sm btn-accent" (click)="tab.set('requests')">
+            Review Requests
+          </button>
+        </div>
+      }
+
       <section class="saas-card">
         <div class="card-head">
           <div class="tab-bar">
             <button type="button" class="btn btn-sm" [class.btn-accent]="tab() === 'institutes'" (click)="tab.set('institutes')">
               Institutes ({{ store.institutes().length }})
+            </button>
+            <button type="button" class="btn btn-sm" [class.btn-accent]="tab() === 'requests'" (click)="tab.set('requests')">
+              Recharge &amp; Seat Requests ({{ totalPendingRequests() }})
             </button>
             <button type="button" class="btn btn-sm" [class.btn-accent]="tab() === 'individuals'" (click)="tab.set('individuals')">
               Individual / Personal Users ({{ individualUsers().length }})
@@ -107,6 +122,13 @@ import { InstituteRecord, InstituteStore } from '@mfe/shared-api';
                   <div class="action-row">
                     <button
                       type="button"
+                      class="btn btn-sm btn-recharge"
+                      (click)="toggleQuickRecharge(inst)"
+                    >
+                      {{ rechargingId() === inst.id ? 'Cancel' : '+ Recharge' }}
+                    </button>
+                    <button
+                      type="button"
                       class="btn btn-sm"
                       (click)="toggleStatus(inst)"
                     >
@@ -121,6 +143,21 @@ import { InstituteRecord, InstituteStore } from '@mfe/shared-api';
                     </button>
                   </div>
                 </div>
+
+                @if (rechargingId() === inst.id) {
+                  <div class="edit-bar">
+                    <label class="inline-field">
+                      <span>Add AI Tokens</span>
+                      <input type="number" min="10000" step="50000" [ngModel]="addTokensAmount()" (ngModelChange)="addTokensAmount.set(+$event)" />
+                    </label>
+                    <button type="button" class="btn btn-sm" (click)="addTokensAmount.set(250000)">+250K</button>
+                    <button type="button" class="btn btn-sm" (click)="addTokensAmount.set(500000)">+500K</button>
+                    <button type="button" class="btn btn-sm" (click)="addTokensAmount.set(1000000)">+1M</button>
+                    <button type="button" class="btn btn-sm btn-accent" (click)="submitDirectRecharge(inst)">
+                      Recharge Now
+                    </button>
+                  </div>
+                }
 
                 @if (editingId() === inst.id) {
                   <div class="edit-bar">
@@ -141,6 +178,76 @@ import { InstituteRecord, InstituteStore } from '@mfe/shared-api';
             } @empty {
               <div class="muted empty">No matching institutes found.</div>
             }
+          </div>
+        } @else if (tab() === 'requests') {
+          <div class="req-sections">
+            <div>
+              <h3 class="sub-h3">Pending AI Token Recharge Requests ({{ store.rechargeRequests().length }})</h3>
+              <div class="list-stack">
+                @for (r of store.rechargeRequests(); track r.id) {
+                  <div class="inst-card">
+                    <div class="inst-top">
+                      <div>
+                        <div class="title-row">
+                          <strong>{{ r.tenantName }}</strong>
+                          <span class="badge badge-blue">{{ r.tenantType }}</span>
+                          <span class="badge badge-green">+{{ r.requestedTokens.toLocaleString() }} tokens</span>
+                        </div>
+                        <div class="muted meta-line">
+                          {{ r.requesterEmail }}
+                          @if (r.note) { &middot; "{{ r.note }}" }
+                        </div>
+                      </div>
+                      <div class="action-row">
+                        <button type="button" class="btn btn-sm btn-accent" (click)="store.resolveRechargeRequest(r.id, 'APPROVE')">
+                          Approve &amp; Recharge
+                        </button>
+                        <button type="button" class="btn btn-sm" (click)="store.resolveRechargeRequest(r.id, 'REJECT')">
+                          Reject
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                } @empty {
+                  <div class="muted empty">No pending AI token recharge requests.</div>
+                }
+              </div>
+            </div>
+
+            <div>
+              <h3 class="sub-h3">Pending Candidate Seat Top-Up Requests ({{ store.seatTopupRequests().length }})</h3>
+              <div class="list-stack">
+                @for (s of store.seatTopupRequests(); track s.id) {
+                  <div class="inst-card">
+                    <div class="inst-top">
+                      <div>
+                        <div class="title-row">
+                          <strong>{{ s.tenantName }}</strong>
+                          <span class="badge badge-amber">+{{ s.requestedSeats }} seats</span>
+                          @if (s.currentMaxCandidates != null) {
+                            <span class="badge badge-slate">Current max: {{ s.currentMaxCandidates }}</span>
+                          }
+                        </div>
+                        <div class="muted meta-line">
+                          {{ s.requesterEmail }}
+                          @if (s.note) { &middot; "{{ s.note }}" }
+                        </div>
+                      </div>
+                      <div class="action-row">
+                        <button type="button" class="btn btn-sm btn-accent" (click)="store.resolveSeatTopupRequest(s.id, 'APPROVE')">
+                          Approve &amp; Add Seats
+                        </button>
+                        <button type="button" class="btn btn-sm" (click)="store.resolveSeatTopupRequest(s.id, 'REJECT')">
+                          Reject
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                } @empty {
+                  <div class="muted empty">No pending seat top-up requests.</div>
+                }
+              </div>
+            </div>
           </div>
         } @else {
           <div class="list-stack">
@@ -192,6 +299,10 @@ import { InstituteRecord, InstituteStore } from '@mfe/shared-api';
     .mod-pill { border: 1px solid #e2e8f0; background: #f8fafc; color: #64748b; border-radius: 999px; padding: 2px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; text-transform: capitalize; }
     .mod-pill.active { border-color: #86efac; background: #f0fdf4; color: #166534; }
     .action-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn-recharge { border-color: #fed7aa; background: #fff7ed; color: #c2410c; font-weight: 600; }
+    .req-alert { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; border-radius: 10px; padding: 11px 16px; font-size: 13px; }
+    .req-sections { display: flex; flex-direction: column; gap: 18px; }
+    .sub-h3 { margin: 0 0 10px; font-size: 13.5px; color: #0f172a; }
     .edit-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding-top: 10px; border-top: 1px solid #f1f5f9; }
     .inline-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #334155; }
     .inline-field input { width: 130px; }
@@ -202,12 +313,18 @@ export class FatherMfeComponent {
   readonly store = inject(InstituteStore);
   private readonly router = inject(Router);
 
-  readonly tab = signal<'institutes' | 'individuals'>('institutes');
+  readonly tab = signal<'institutes' | 'requests' | 'individuals'>('institutes');
   readonly query = signal('');
   readonly editingId = signal<string | null>(null);
+  readonly rechargingId = signal<string | null>(null);
+  readonly addTokensAmount = signal(500000);
   readonly editSeats = signal(10);
   readonly editTokens = signal(10000);
   readonly allModules = ['naukri', 'indeed', 'global'];
+
+  readonly totalPendingRequests = computed(
+    () => this.store.rechargeRequests().length + this.store.seatTopupRequests().length
+  );
 
   readonly individualUsers = computed(() =>
     this.store.students().filter((s) => !s.institute_id)
@@ -244,6 +361,22 @@ export class FatherMfeComponent {
   async toggleStatus(inst: InstituteRecord): Promise<void> {
     const next = inst.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
     await this.store.updateInstitute(inst.id, { status: next });
+  }
+
+  toggleQuickRecharge(inst: InstituteRecord): void {
+    if (this.rechargingId() === inst.id) {
+      this.rechargingId.set(null);
+      return;
+    }
+    this.editingId.set(null);
+    this.rechargingId.set(inst.id);
+    this.addTokensAmount.set(500000);
+  }
+
+  async submitDirectRecharge(inst: InstituteRecord): Promise<void> {
+    if (this.addTokensAmount() <= 0) return;
+    await this.store.rechargeInstituteTokens(inst.id, this.addTokensAmount());
+    this.rechargingId.set(null);
   }
 
   toggleEdit(inst: InstituteRecord): void {

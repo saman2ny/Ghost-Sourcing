@@ -194,6 +194,29 @@ async fn run_ai_keywords_for_scope(
         .json()
         .await
         .map_err(|e| ApiError::Internal(format!("Groq decode failed: {e}")))?;
+
+    let used_tokens = data["usage"]["total_tokens"].as_u64().unwrap_or(0);
+    if used_tokens > 0 {
+        let cq = format!("select=institute_id&{scope_q}");
+        if let Ok(crows) = st.sb.get_json("candidates", &cq).await {
+            if let Some(inst_id) = crows.get(0).and_then(|r| r["institute_id"].as_str()).filter(|s| !s.is_empty()) {
+                let iq = format!("select=tokens_used&id=eq.{}", urlencoding::encode(inst_id));
+                if let Ok(rows) = st.sb.get_json("institutes", &iq).await {
+                    if let Some(cur) = rows.get(0).and_then(|r| r["tokens_used"].as_u64()) {
+                        let _ = st
+                            .sb
+                            .patch_json(
+                                "institutes",
+                                &format!("id=eq.{}", urlencoding::encode(inst_id)),
+                                &json!({ "tokens_used": cur.saturating_add(used_tokens) }),
+                            )
+                            .await;
+                    }
+                }
+            }
+        }
+    }
+
     let content = data["choices"][0]["message"]["content"].as_str().unwrap_or("");
     let parsed: Value = serde_json::from_str(content).unwrap_or_else(|_| {
         if let (Some(s), Some(e)) = (content.find('{'), content.rfind('}')) {

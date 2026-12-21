@@ -181,11 +181,38 @@ export interface OverviewResponse {
   applications: ApplicationLog[];
 }
 
+export interface TokenRechargeRequest {
+  id: string;
+  tenantType: 'INSTITUTE' | 'INDIVIDUAL' | string;
+  instituteId?: string;
+  candidateId?: string;
+  tenantName: string;
+  requesterEmail: string;
+  requestedTokens: number;
+  note?: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | string;
+  createdAt: string;
+}
+
+export interface SeatTopupRequest {
+  id: string;
+  instituteId: string;
+  tenantName: string;
+  requesterEmail: string;
+  currentMaxCandidates?: number;
+  requestedSeats: number;
+  note?: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | string;
+  createdAt: string;
+}
+
 export interface FatherOverviewResponse {
   summary: FatherSummary;
   institutes: InstituteRecord[];
   students: Candidate[];
   applications: ApplicationLog[];
+  rechargeRequests?: TokenRechargeRequest[];
+  seatTopupRequests?: SeatTopupRequest[];
 }
 
 export interface InviteRecord {
@@ -220,4 +247,5 @@ export interface CopilotPendingItem {
 export interface PersonalOverviewResponse {
   candidate: Candidate | null;
   applications: ApplicationLog[];
+  tokenUsage?: { used: number; limit: number };
 }

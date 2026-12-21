@@ -17,6 +17,8 @@ import {
   InviteRecord,
   OverviewResponse,
   PersonalOverviewResponse,
+  SeatTopupRequest,
+  TokenRechargeRequest,
 } from './models';
 
 @Injectable({ providedIn: 'root' })
@@ -26,9 +28,12 @@ export class InstituteStore {
   readonly institutes = signal<InstituteRecord[]>([]);
   readonly fatherSummary = signal<FatherSummary | null>(null);
   readonly personalCandidate = signal<Candidate | null>(null);
+  readonly personalTokenUsage = signal<{ used: number; limit: number } | null>(null);
   readonly students = signal<Candidate[]>([]);
   readonly invites = signal<InviteRecord[]>([]);
   readonly copilotPending = signal<CopilotPendingItem[]>([]);
+  readonly rechargeRequests = signal<TokenRechargeRequest[]>([]);
+  readonly seatTopupRequests = signal<SeatTopupRequest[]>([]);
   readonly applications = signal<ApplicationLog[]>([]);
   readonly queuedRuns = signal<Record<string, boolean>>({});
   readonly lastRunResponses = signal<Record<string, Record<string, unknown>>>({});
@@ -66,6 +71,27 @@ export class InstituteStore {
   readonly seatFlag = computed<'OK' | 'LOW' | 'LIMIT_REACHED'>(() => {
     if (this.seatLimitReached()) return 'LIMIT_REACHED';
     if (this.maxCandidates() > 0 && (this.remainingSeats() <= 3 || this.seatUsagePct() >= 85)) return 'LOW';
+    return 'OK';
+  });
+
+  // Institute & Personal AI Token Quota & Flag
+  readonly tokensUsed = computed(() => {
+    if (this.isPersonalUser()) return this.personalTokenUsage()?.used ?? 0;
+    return this.institute()?.tokens_used ?? 0;
+  });
+  readonly tokenLimit = computed(() => {
+    if (this.isPersonalUser()) return this.personalTokenUsage()?.limit ?? 250000;
+    return this.institute()?.token_limit ?? 0;
+  });
+  readonly remainingTokens = computed(() => Math.max(0, this.tokenLimit() - this.tokensUsed()));
+  readonly tokenUsagePct = computed(() => {
+    const lim = this.tokenLimit();
+    if (lim <= 0) return 0;
+    return Math.min(100, Math.round((this.tokensUsed() / lim) * 100));
+  });
+  readonly tokenFlag = computed<'OK' | 'LOW' | 'EXHAUSTED'>(() => {
+    if (this.tokenLimit() > 0 && this.remainingTokens() <= 0) return 'EXHAUSTED';
+    if (this.tokenLimit() > 0 && this.tokenUsagePct() >= 80) return 'LOW';
     return 'OK';
   });
 
@@ -173,10 +199,13 @@ export class InstituteStore {
         this.institutes.set(data.institutes || []);
         this.students.set(data.students || []);
         this.applications.set(data.applications || []);
+        this.rechargeRequests.set(data.rechargeRequests || []);
+        this.seatTopupRequests.set(data.seatTopupRequests || []);
         this.schedulePollIfLive(data.students || []);
       } else if (this.isPersonalUser()) {
         const data = await this.api<PersonalOverviewResponse>('/api/personal/overview');
         this.personalCandidate.set(data.candidate || null);
+        this.personalTokenUsage.set(data.tokenUsage || { used: 0, limit: 250000 });
         const list = data.candidate ? [data.candidate] : [];
         this.students.set(list);
         this.applications.set(data.applications || []);
@@ -201,6 +230,52 @@ export class InstituteStore {
       body: JSON.stringify(patch),
     });
     this.showToast('Institute updated.');
+    await this.refreshOverview();
+  }
+
+  async requestTokenRecharge(requestedTokens: number, note = ''): Promise<void> {
+    const endpoint = this.isPersonalUser()
+      ? '/api/individual/request-recharge'
+      : '/api/institute/request-recharge';
+    await this.api(endpoint, {
+      method: 'POST',
+      body: JSON.stringify({ requestedTokens, note }),
+    });
+    this.showToast(`Requested +${requestedTokens.toLocaleString()} AI tokens from Father Admin.`);
+  }
+
+  async requestSeatTopup(requestedSeats: number, note = ''): Promise<void> {
+    await this.api('/api/institute/request-seat-topup', {
+      method: 'POST',
+      body: JSON.stringify({ requestedSeats, note }),
+    });
+    this.showToast(`Requested +${requestedSeats} candidate seats from Father Admin.`);
+  }
+
+  async resolveRechargeRequest(id: string, action: 'APPROVE' | 'REJECT'): Promise<void> {
+    await this.api(`/api/admin/recharge-requests/${encodeURIComponent(id)}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    });
+    this.showToast(action === 'APPROVE' ? 'Approved & recharged AI tokens!' : 'Recharge request rejected.');
+    await this.refreshOverview();
+  }
+
+  async resolveSeatTopupRequest(id: string, action: 'APPROVE' | 'REJECT'): Promise<void> {
+    await this.api(`/api/admin/seat-topup-requests/${encodeURIComponent(id)}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    });
+    this.showToast(action === 'APPROVE' ? 'Approved & added candidate seats!' : 'Seat top-up request rejected.');
+    await this.refreshOverview();
+  }
+
+  async rechargeInstituteTokens(instituteId: string, addTokens: number): Promise<void> {
+    await this.api(`/api/admin/institutes/${encodeURIComponent(instituteId)}/recharge-tokens`, {
+      method: 'POST',
+      body: JSON.stringify({ addTokens }),
+    });
+    this.showToast(`Recharged +${addTokens.toLocaleString()} AI tokens!`);
     await this.refreshOverview();
   }
 
