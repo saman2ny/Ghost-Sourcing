@@ -44,6 +44,8 @@ fn pick_upstream<'a>(st: &'a GatewayState, method: &Method, path: &str) -> &'a s
     }
     if path.starts_with("/api/portal/sessions/")
         || path.starts_with("/api/copilot/")
+        || path == "/api/interviews"
+        || path.starts_with("/api/interviews/")
         || path == "/api/institute/overview"
         || path == "/api/admin/overview"
         || path == "/api/father/overview"

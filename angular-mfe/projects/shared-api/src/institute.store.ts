@@ -9,6 +9,7 @@ import {
   ApplicationLog,
   AuthUser,
   Candidate,
+  CandidateInterview,
   CopilotPendingItem,
   FatherOverviewResponse,
   FatherSummary,
@@ -32,6 +33,7 @@ export class InstituteStore {
   readonly students = signal<Candidate[]>([]);
   readonly invites = signal<InviteRecord[]>([]);
   readonly copilotPending = signal<CopilotPendingItem[]>([]);
+  readonly interviews = signal<CandidateInterview[]>([]);
   readonly rechargeRequests = signal<TokenRechargeRequest[]>([]);
   readonly seatTopupRequests = signal<SeatTopupRequest[]>([]);
   readonly applications = signal<ApplicationLog[]>([]);
@@ -50,6 +52,7 @@ export class InstituteStore {
 
   readonly candidateCount = computed(() => this.students().length);
   readonly instituteCount = computed(() => this.institutes().length);
+  readonly interviewCount = computed(() => this.interviews().length);
   readonly logCount = computed(() => this.applications().length);
 
   // Institute Candidate Seat Quota & Flag
@@ -222,6 +225,7 @@ export class InstituteStore {
     } finally {
       this.loading.set(false);
     }
+    this.refreshInterviews();
   }
 
   async updateInstitute(id: string, patch: Record<string, unknown>): Promise<void> {
@@ -277,6 +281,63 @@ export class InstituteStore {
     });
     this.showToast(`Recharged +${addTokens.toLocaleString()} AI tokens!`);
     await this.refreshOverview();
+  }
+
+  async refreshInterviews(): Promise<void> {
+    try {
+      const res = await this.api<{ interviews: CandidateInterview[] }>('/api/interviews');
+      this.interviews.set(res.interviews || []);
+    } catch {
+      // ignore if not ready
+    }
+  }
+
+  async createInterview(payload: {
+    candidateId: string;
+    company: string;
+    role: string;
+    source: string;
+    round: string;
+    status: string;
+    interviewDate?: string;
+    ctcOffered?: string;
+    notes?: string;
+  }): Promise<void> {
+    await this.api('/api/interviews', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    this.showToast(`Added interview: ${payload.company} (${payload.round})`);
+    await this.refreshInterviews();
+  }
+
+  async updateInterview(
+    id: string,
+    patch: Partial<{
+      company: string;
+      role: string;
+      source: string;
+      round: string;
+      status: string;
+      interviewDate: string;
+      ctcOffered: string;
+      notes: string;
+    }>
+  ): Promise<void> {
+    await this.api(`/api/interviews/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+    this.showToast('Interview updated.');
+    await this.refreshInterviews();
+  }
+
+  async deleteInterview(id: string): Promise<void> {
+    await this.api(`/api/interviews/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    this.showToast('Interview removed.');
+    await this.refreshInterviews();
   }
 
   async refreshInvites(): Promise<void> {

@@ -90,6 +90,12 @@ import { InstituteStore } from '@mfe/shared-api';
                 </div>
               </div>
               <a routerLink="/global" routerLinkActive="active" class="nav-link"><span>Global Search</span></a>
+              <a routerLink="/interviews" routerLinkActive="active" class="nav-link">
+                <span>Interviews</span>
+                @if (store.interviewCount()) {
+                  <span class="badge badge-slate">{{ store.interviewCount() }}</span>
+                }
+              </a>
               <a routerLink="/insights" routerLinkActive="active" class="nav-link"><span>Insights</span></a>
               <a routerLink="/logs" routerLinkActive="active" class="nav-link">
                 <span>All Logs</span>
@@ -101,6 +107,12 @@ import { InstituteStore } from '@mfe/shared-api';
               </a>
               <a routerLink="/global" routerLinkActive="active" class="nav-link">
                 <span>Global Search</span>
+              </a>
+              <a routerLink="/interviews" routerLinkActive="active" class="nav-link">
+                <span>My Interviews</span>
+                @if (store.interviewCount()) {
+                  <span class="badge badge-slate">{{ store.interviewCount() }}</span>
+                }
               </a>
               <a routerLink="/insights" routerLinkActive="active" class="nav-link">
                 <span>My Insights</span>
@@ -137,6 +149,12 @@ import { InstituteStore } from '@mfe/shared-api';
                 </div>
               </div>
               <a routerLink="/global" routerLinkActive="active" class="nav-link"><span>Global Search</span></a>
+              <a routerLink="/interviews" routerLinkActive="active" class="nav-link">
+                <span>Interviews</span>
+                @if (store.interviewCount()) {
+                  <span class="badge badge-slate">{{ store.interviewCount() }}</span>
+                }
+              </a>
               <a routerLink="/insights" routerLinkActive="active" class="nav-link"><span>Insights</span></a>
               <a routerLink="/logs" routerLinkActive="active" class="nav-link">
                 <span>All Logs</span>
@@ -488,7 +506,7 @@ export class AppComponent implements OnInit {
     const url = this.router.url;
     if (this.store.isFatherAdmin() && (url === '/' || url === '/naukri' || url === '/candidate' || url === '/personal')) {
       this.router.navigateByUrl('/super-admin');
-    } else if (this.store.isPersonalUser() && !['/candidate', '/global', '/insights', '/logs'].includes(url)) {
+    } else if (this.store.isPersonalUser() && !['/candidate', '/global', '/interviews', '/insights', '/logs'].includes(url)) {
       this.router.navigateByUrl('/candidate');
     }
   }

@@ -244,6 +244,24 @@ export interface CopilotPendingItem {
   applied_at: string;
 }
 
+export interface CandidateInterview {
+  id: string;
+  instituteId?: string | null;
+  instituteName?: string | null;
+  candidateId: string;
+  candidateName: string;
+  company: string;
+  role: string;
+  source: string;
+  round: string;
+  status: 'SCHEDULED' | 'IN_PROGRESS' | 'CLEARED' | 'OFFERED' | 'ON_HOLD' | 'REJECTED' | string;
+  interviewDate?: string | null;
+  ctcOffered?: string | null;
+  notes?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface PersonalOverviewResponse {
   candidate: Candidate | null;
   applications: ApplicationLog[];

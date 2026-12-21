@@ -19,12 +19,12 @@ use axum::{
     extract::{Path, State},
     http::HeaderMap,
     response::IntoResponse,
-    routing::{get, patch, post},
+    routing::{delete, get, patch, post},
     Json, Router,
 };
 use chrono::Utc;
-use redis::aio::ConnectionManager;
-use serde::Deserialize;
+use redis::{aio::ConnectionManager, AsyncCommands};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use shared_domain::{
     auth::{
@@ -713,6 +713,332 @@ async fn mark_copilot_submitted(
     Ok(Json(json!({ "ok": true, "id": id, "status": "APPLIED" })))
 }
 
+#[derive(Deserialize, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct InterviewRecord {
+    id: String,
+    institute_id: Option<String>,
+    institute_name: Option<String>,
+    candidate_id: String,
+    candidate_name: String,
+    company: String,
+    role: String,
+    source: String,
+    round: String,
+    status: String,
+    interview_date: Option<String>,
+    ctc_offered: Option<String>,
+    notes: Option<String>,
+    created_at: String,
+    updated_at: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateInterviewBody {
+    candidate_id: String,
+    company: String,
+    role: String,
+    source: Option<String>,
+    round: Option<String>,
+    status: Option<String>,
+    interview_date: Option<String>,
+    ctc_offered: Option<String>,
+    notes: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateInterviewBody {
+    company: Option<String>,
+    role: Option<String>,
+    source: Option<String>,
+    round: Option<String>,
+    status: Option<String>,
+    interview_date: Option<String>,
+    ctc_offered: Option<String>,
+    notes: Option<String>,
+}
+
+fn interview_bucket_key(inst_id: Option<&str>) -> String {
+    match inst_id.filter(|s| !s.is_empty()) {
+        Some(id) => format!("autoshortlist:interviews:{id}"),
+        None => "autoshortlist:interviews:direct".to_string(),
+    }
+}
+
+async fn load_interview_bucket(conn: &mut ConnectionManager, key: &str) -> Vec<InterviewRecord> {
+    redis_get_opt(conn, key)
+        .await
+        .and_then(|s| serde_json::from_str::<Vec<InterviewRecord>>(&s).ok())
+        .unwrap_or_default()
+}
+
+async fn save_interview_bucket(
+    conn: &mut ConnectionManager,
+    key: &str,
+    items: &[InterviewRecord],
+) -> Result<(), ApiError> {
+    let serialized = serde_json::to_string(items)
+        .map_err(|e| ApiError::Internal(format!("Serialize interviews failed: {e}")))?;
+    let _: () = conn
+        .set(key, serialized)
+        .await
+        .map_err(|e| ApiError::Internal(format!("Redis save failed: {e}")))?;
+    let _: Result<usize, _> = conn.sadd("autoshortlist:interviews:buckets", key).await;
+    Ok(())
+}
+
+/// Lists interview tracker records scoped strictly to caller's institute (or all for Super Admin).
+async fn list_interviews(
+    State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Result<impl IntoResponse, ApiError> {
+    let claims = verify_request_auth(&headers, &st.cfg.jwt_secret)?;
+    let mut r_conn = st.redis.clone();
+
+    if claims.role == "FATHER_ADMIN" {
+        let keys: Vec<String> = r_conn
+            .smembers("autoshortlist:interviews:buckets")
+            .await
+            .unwrap_or_default();
+        let mut all: Vec<InterviewRecord> = Vec::new();
+        for k in keys {
+            all.extend(load_interview_bucket(&mut r_conn, &k).await);
+        }
+        all.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        return Ok(Json(json!({ "interviews": all })));
+    }
+
+    if claims.role == "INSTITUTE_ADMIN" {
+        let inst_id = require_institute_id(&claims)?;
+        let key = interview_bucket_key(Some(&inst_id));
+        let mut items = load_interview_bucket(&mut r_conn, &key).await;
+        items.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        return Ok(Json(json!({ "interviews": items })));
+    }
+
+    // Direct / Candidate Member: return only their own records
+    let filter = personal_candidate_filter(&claims)?;
+    let rows = st
+        .sb
+        .get_json("candidates", &format!("select=id,institute_id&{filter}&limit=1"))
+        .await?;
+    let cand = rows.get(0).cloned().unwrap_or(Value::Null);
+    let cid = cand["id"].as_str().unwrap_or("").to_string();
+    let key = interview_bucket_key(cand["institute_id"].as_str());
+    let mut items: Vec<InterviewRecord> = load_interview_bucket(&mut r_conn, &key)
+        .await
+        .into_iter()
+        .filter(|i| i.candidate_id == cid)
+        .collect();
+    items.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+    Ok(Json(json!({ "interviews": items })))
+}
+
+/// Creates a new interview round tracking record for a candidate inside caller's institute.
+async fn create_interview(
+    State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(body): Json<CreateInterviewBody>,
+) -> Result<impl IntoResponse, ApiError> {
+    let claims = verify_request_auth(&headers, &st.cfg.jwt_secret)?;
+    let company = sanitize_text(&body.company, 120);
+    let role = sanitize_text(&body.role, 120);
+    if company.is_empty() || role.is_empty() {
+        return Err(ApiError::BadRequest("Company and Role are required".into()));
+    }
+
+    let scope_q = candidate_scope_query(&claims, &body.candidate_id)?;
+    let crows = st
+        .sb
+        .get_json(
+            "candidates",
+            &format!("select=id,institute_id,locked_full_name&{scope_q}&limit=1"),
+        )
+        .await?;
+    let cand = crows
+        .get(0)
+        .ok_or_else(|| ApiError::NotFound("Candidate not found in your organization".into()))?;
+
+    let cand_id = cand["id"].as_str().unwrap_or(&body.candidate_id).to_string();
+    let cand_name = cand["locked_full_name"]
+        .as_str()
+        .unwrap_or("Candidate")
+        .to_string();
+    let inst_id = cand["institute_id"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(String::from);
+
+    let inst_name = if let Some(ref iid) = inst_id {
+        st.sb
+            .get_json(
+                "institutes",
+                &format!("select=name&id=eq.{}&limit=1", urlencoding::encode(iid)),
+            )
+            .await
+            .ok()
+            .and_then(|v| v.get(0)?.get("name")?.as_str().map(String::from))
+    } else {
+        Some("Direct Candidate".to_string())
+    };
+
+    let now = Utc::now();
+    let rec = InterviewRecord {
+        id: format!("intv_{}_{}", now.timestamp_millis(), cand_id.chars().take(6).collect::<String>()),
+        institute_id: inst_id.clone(),
+        institute_name: inst_name,
+        candidate_id: cand_id,
+        candidate_name: cand_name,
+        company,
+        role,
+        source: sanitize_text(body.source.as_deref().unwrap_or("Naukri"), 40),
+        round: sanitize_text(body.round.as_deref().unwrap_or("Screening"), 60),
+        status: sanitize_text(body.status.as_deref().unwrap_or("SCHEDULED"), 40).to_uppercase(),
+        interview_date: body
+            .interview_date
+            .as_deref()
+            .map(|s| sanitize_text(s, 40))
+            .filter(|s| !s.is_empty()),
+        ctc_offered: body
+            .ctc_offered
+            .as_deref()
+            .map(|s| sanitize_text(s, 60))
+            .filter(|s| !s.is_empty()),
+        notes: body
+            .notes
+            .as_deref()
+            .map(|s| sanitize_text(s, 400))
+            .filter(|s| !s.is_empty()),
+        created_at: now.to_rfc3339(),
+        updated_at: now.to_rfc3339(),
+    };
+
+    let key = interview_bucket_key(inst_id.as_deref());
+    let mut r_conn = st.redis.clone();
+    let mut list = load_interview_bucket(&mut r_conn, &key).await;
+    list.insert(0, rec.clone());
+    save_interview_bucket(&mut r_conn, &key, &list).await?;
+
+    Ok(Json(json!({ "ok": true, "interview": rec })))
+}
+
+/// Updates an existing interview record (round, status, date, CTC, notes).
+async fn update_interview(
+    State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(body): Json<UpdateInterviewBody>,
+) -> Result<impl IntoResponse, ApiError> {
+    let claims = verify_request_auth(&headers, &st.cfg.jwt_secret)?;
+    let mut r_conn = st.redis.clone();
+
+    let candidate_buckets: Vec<String> = if claims.role == "FATHER_ADMIN" {
+        r_conn
+            .smembers("autoshortlist:interviews:buckets")
+            .await
+            .unwrap_or_default()
+    } else if claims.role == "INSTITUTE_ADMIN" {
+        vec![interview_bucket_key(Some(&require_institute_id(&claims)?))]
+    } else {
+        let filter = personal_candidate_filter(&claims)?;
+        let rows = st
+            .sb
+            .get_json("candidates", &format!("select=institute_id&{filter}&limit=1"))
+            .await?;
+        vec![interview_bucket_key(
+            rows.get(0).and_then(|r| r["institute_id"].as_str()),
+        )]
+    };
+
+    for key in candidate_buckets {
+        let mut list = load_interview_bucket(&mut r_conn, &key).await;
+        if let Some(item) = list.iter_mut().find(|x| x.id == id) {
+            let _scope = candidate_scope_query(&claims, &item.candidate_id)?;
+            if let Some(v) = body.company.as_deref() {
+                let c = sanitize_text(v, 120);
+                if !c.is_empty() {
+                    item.company = c;
+                }
+            }
+            if let Some(v) = body.role.as_deref() {
+                let r = sanitize_text(v, 120);
+                if !r.is_empty() {
+                    item.role = r;
+                }
+            }
+            if let Some(v) = body.source.as_deref() {
+                item.source = sanitize_text(v, 40);
+            }
+            if let Some(v) = body.round.as_deref() {
+                item.round = sanitize_text(v, 60);
+            }
+            if let Some(v) = body.status.as_deref() {
+                item.status = sanitize_text(v, 40).to_uppercase();
+            }
+            if let Some(v) = body.interview_date.as_deref() {
+                let s = sanitize_text(v, 40);
+                item.interview_date = if s.is_empty() { None } else { Some(s) };
+            }
+            if let Some(v) = body.ctc_offered.as_deref() {
+                let s = sanitize_text(v, 60);
+                item.ctc_offered = if s.is_empty() { None } else { Some(s) };
+            }
+            if let Some(v) = body.notes.as_deref() {
+                let s = sanitize_text(v, 400);
+                item.notes = if s.is_empty() { None } else { Some(s) };
+            }
+            item.updated_at = Utc::now().to_rfc3339();
+            let updated = item.clone();
+            save_interview_bucket(&mut r_conn, &key, &list).await?;
+            return Ok(Json(json!({ "ok": true, "interview": updated })));
+        }
+    }
+
+    Err(ApiError::NotFound("Interview record not found".into()))
+}
+
+/// Deletes an interview tracker record within caller's scope.
+async fn delete_interview(
+    State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<impl IntoResponse, ApiError> {
+    let claims = verify_request_auth(&headers, &st.cfg.jwt_secret)?;
+    let mut r_conn = st.redis.clone();
+
+    let candidate_buckets: Vec<String> = if claims.role == "FATHER_ADMIN" {
+        r_conn
+            .smembers("autoshortlist:interviews:buckets")
+            .await
+            .unwrap_or_default()
+    } else if claims.role == "INSTITUTE_ADMIN" {
+        vec![interview_bucket_key(Some(&require_institute_id(&claims)?))]
+    } else {
+        let filter = personal_candidate_filter(&claims)?;
+        let rows = st
+            .sb
+            .get_json("candidates", &format!("select=institute_id&{filter}&limit=1"))
+            .await?;
+        vec![interview_bucket_key(
+            rows.get(0).and_then(|r| r["institute_id"].as_str()),
+        )]
+    };
+
+    for key in candidate_buckets {
+        let mut list = load_interview_bucket(&mut r_conn, &key).await;
+        if let Some(pos) = list.iter().position(|x| x.id == id) {
+            let _scope = candidate_scope_query(&claims, &list[pos].candidate_id)?;
+            list.remove(pos);
+            save_interview_bucket(&mut r_conn, &key, &list).await?;
+            return Ok(Json(json!({ "ok": true, "id": id })));
+        }
+    }
+
+    Err(ApiError::NotFound("Interview record not found".into()))
+}
+
 #[tokio::main]
 async fn main() {
     let _ = dotenvy::dotenv();
@@ -744,6 +1070,9 @@ async fn main() {
         .route("/api/portal/sessions/:portal/:candidate_id/resume", post(resume_portal_session))
         .route("/api/copilot/pending", get(list_copilot_pending))
         .route("/api/copilot/:id/mark-submitted", post(mark_copilot_submitted))
+        // Per-Institute Candidate Interview & Round Tracker
+        .route("/api/interviews", get(list_interviews).post(create_interview))
+        .route("/api/interviews/:id", patch(update_interview).delete(delete_interview))
         .layer(
             CorsLayer::new()
                 .allow_origin(Any)

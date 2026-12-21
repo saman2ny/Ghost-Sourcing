@@ -66,5 +66,6 @@ docker compose ps
 | Naukri — Auto-Apply / Signup / Invite | [`/naukri`](http://localhost:4200/naukri) &middot; [`/naukri/signup`](http://localhost:4200/naukri/signup) &middot; [`/naukri/invite`](http://localhost:4200/naukri/invite) |
 | Indeed — Auto-Apply / Signup / Invite | [`/indeed`](http://localhost:4200/indeed) &middot; [`/indeed/signup`](http://localhost:4200/indeed/signup) &middot; [`/indeed/invite`](http://localhost:4200/indeed/invite) |
 | Global Search (2-Step AI) | [http://localhost:4200/global](http://localhost:4200/global) |
+| Interview & Round Tracker | [http://localhost:4200/interviews](http://localhost:4200/interviews) |
 | Career & Placement Insights | [http://localhost:4200/insights](http://localhost:4200/insights) |
 | Application Logs | [http://localhost:4200/logs](http://localhost:4200/logs) |

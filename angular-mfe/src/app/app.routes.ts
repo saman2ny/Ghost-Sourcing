@@ -67,6 +67,10 @@ export const APP_ROUTES: Routes = [
     loadComponent: () => import('@mfe/insights').then((m) => m.InsightsMfeComponent),
   },
   {
+    path: 'interviews',
+    loadComponent: () => import('@mfe/interviews').then((m) => m.InterviewsMfeComponent),
+  },
+  {
     path: 'logs',
     loadComponent: () => import('@mfe/logs').then((m) => m.LogsMfeComponent),
   },
