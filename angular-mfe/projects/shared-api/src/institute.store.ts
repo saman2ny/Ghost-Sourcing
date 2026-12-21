@@ -138,8 +138,8 @@ export class InstituteStore {
   }
 
   defaultRoute(): string {
-    if (this.isFatherAdmin()) return '/father';
-    if (this.isPersonalUser()) return '/personal';
+    if (this.isFatherAdmin()) return '/super-admin';
+    if (this.isPersonalUser()) return '/candidate';
     return '/naukri';
   }
 
@@ -241,7 +241,7 @@ export class InstituteStore {
       method: 'POST',
       body: JSON.stringify({ requestedTokens, note }),
     });
-    this.showToast(`Requested +${requestedTokens.toLocaleString()} AI tokens from Father Admin.`);
+    this.showToast(`Requested +${requestedTokens.toLocaleString()} AI tokens from Platform Super Admin.`);
   }
 
   async requestSeatTopup(requestedSeats: number, note = ''): Promise<void> {
@@ -249,7 +249,7 @@ export class InstituteStore {
       method: 'POST',
       body: JSON.stringify({ requestedSeats, note }),
     });
-    this.showToast(`Requested +${requestedSeats} candidate seats from Father Admin.`);
+    this.showToast(`Requested +${requestedSeats} candidate seats from Platform Super Admin.`);
   }
 
   async resolveRechargeRequest(id: string, action: 'APPROVE' | 'REJECT'): Promise<void> {

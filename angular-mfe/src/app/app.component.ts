@@ -26,8 +26,8 @@ import { InstituteStore } from '@mfe/shared-api';
           <div class="brand">
             <div class="brand-badge">AS</div>
             <div>
-              <h1>AutoShortlist v2</h1>
-              <p class="muted">Father Admin &middot; Institute &middot; Personal</p>
+              <h1>AutoShortlist</h1>
+              <p class="muted">Super Admin &middot; Organization &middot; Candidate</p>
             </div>
           </div>
           <label class="field">
@@ -59,8 +59,8 @@ import { InstituteStore } from '@mfe/shared-api';
 
           <nav class="nav">
             @if (store.isFatherAdmin()) {
-              <a routerLink="/father" routerLinkActive="active" class="nav-link">
-                <span>Father Admin</span>
+              <a routerLink="/super-admin" routerLinkActive="active" class="nav-link">
+                <span>Super Admin</span>
                 <span class="badge badge-slate">{{ store.instituteCount() }}</span>
               </a>
               <a routerLink="/candidates" routerLinkActive="active" class="nav-link">
@@ -96,7 +96,7 @@ import { InstituteStore } from '@mfe/shared-api';
                 <span class="badge badge-slate">{{ store.logCount() }}</span>
               </a>
             } @else if (store.isPersonalUser()) {
-              <a routerLink="/personal" routerLinkActive="active" class="nav-link">
+              <a routerLink="/candidate" routerLinkActive="active" class="nav-link">
                 <span>My Dashboard</span>
               </a>
               <a routerLink="/global" routerLinkActive="active" class="nav-link">
@@ -222,7 +222,7 @@ import { InstituteStore } from '@mfe/shared-api';
           @if (store.seatLimitReached()) {
             <div class="limit-banner">
               <strong>Candidate Seat Limit Reached ({{ store.createdCandidates() }} / {{ store.maxCandidates() }}):</strong>
-              Adding new candidates and generating new invite links are disabled until Father Admin tops up your institute seat quota.
+              Adding new candidates and generating new invite links are disabled until Platform Super Admin approves a seat top-up.
             </div>
           }
           <router-outlet />
@@ -241,7 +241,7 @@ import { InstituteStore } from '@mfe/shared-api';
           </div>
           <div class="modal-body">
             <p class="muted" style="margin:0;font-size:12.5px">
-              Send a recharge request directly to Father Admin. Once approved, tokens are credited immediately.
+              Send a recharge request directly to Platform Super Admin. Once approved, tokens are credited immediately.
             </p>
             <div class="plan-chips">
               @for (amt of [250000, 500000, 1000000, 2500000]; track amt) {
@@ -268,7 +268,7 @@ import { InstituteStore } from '@mfe/shared-api';
               />
             </label>
             <label class="field">
-              <span>Note for Father Admin (optional)</span>
+              <span>Note for Super Admin (optional)</span>
               <input
                 type="text"
                 name="rechargeNote"
@@ -278,7 +278,7 @@ import { InstituteStore } from '@mfe/shared-api';
               />
             </label>
             <button type="submit" class="btn btn-accent login-btn" [disabled]="submittingReq()">
-              {{ submittingReq() ? 'Sending Request…' : 'Send Recharge Request to Father Admin' }}
+              {{ submittingReq() ? 'Sending Request…' : 'Send Recharge Request to Super Admin' }}
             </button>
           </div>
         </form>
@@ -321,7 +321,7 @@ import { InstituteStore } from '@mfe/shared-api';
               />
             </label>
             <label class="field">
-              <span>Note for Father Admin (optional)</span>
+              <span>Note for Super Admin (optional)</span>
               <input
                 type="text"
                 name="seatTopupNote"
@@ -471,9 +471,9 @@ export class AppComponent implements OnInit {
   }
 
   roleBadge(): string {
-    if (this.store.isFatherAdmin()) return 'Father Admin v2';
-    if (this.store.isPersonalUser()) return 'Personal Console v2';
-    return 'Institute Console v2';
+    if (this.store.isFatherAdmin()) return 'Super Admin Console';
+    if (this.store.isPersonalUser()) return 'Candidate Console';
+    return 'Organization Console';
   }
 
   async ngOnInit(): Promise<void> {
@@ -486,10 +486,10 @@ export class AppComponent implements OnInit {
 
   private ensureValidRoute(): void {
     const url = this.router.url;
-    if (this.store.isFatherAdmin() && (url === '/' || url === '/naukri' || url === '/personal')) {
-      this.router.navigateByUrl('/father');
-    } else if (this.store.isPersonalUser() && !['/personal', '/global', '/logs'].includes(url)) {
-      this.router.navigateByUrl('/personal');
+    if (this.store.isFatherAdmin() && (url === '/' || url === '/naukri' || url === '/candidate' || url === '/personal')) {
+      this.router.navigateByUrl('/super-admin');
+    } else if (this.store.isPersonalUser() && !['/candidate', '/global', '/insights', '/logs'].includes(url)) {
+      this.router.navigateByUrl('/candidate');
     }
   }
 

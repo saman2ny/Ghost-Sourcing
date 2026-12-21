@@ -35,7 +35,7 @@ import { InstituteRecord, InstituteStore } from '@mfe/shared-api';
         <div class="saas-card kpi-card">
           <div class="kpi-label">TOTAL CANDIDATES</div>
           <div class="kpi-val">{{ store.fatherSummary()?.totalCandidates || 0 }}</div>
-          <div class="muted">{{ store.fatherSummary()?.individualCandidates || 0 }} individual / personal</div>
+          <div class="muted">{{ store.fatherSummary()?.individualCandidates || 0 }} direct candidates</div>
         </div>
         <div class="saas-card kpi-card">
           <div class="kpi-label">LIVE RUNS</div>
@@ -65,13 +65,13 @@ import { InstituteRecord, InstituteStore } from '@mfe/shared-api';
         <div class="card-head">
           <div class="tab-bar">
             <button type="button" class="btn btn-sm" [class.btn-accent]="tab() === 'institutes'" (click)="tab.set('institutes')">
-              Institutes ({{ store.institutes().length }})
+              Organizations ({{ store.institutes().length }})
             </button>
             <button type="button" class="btn btn-sm" [class.btn-accent]="tab() === 'requests'" (click)="tab.set('requests')">
               Recharge &amp; Seat Requests ({{ totalPendingRequests() }})
             </button>
             <button type="button" class="btn btn-sm" [class.btn-accent]="tab() === 'individuals'" (click)="tab.set('individuals')">
-              Individual / Personal Users ({{ individualUsers().length }})
+              Direct Candidates ({{ individualUsers().length }})
             </button>
           </div>
           <input
@@ -273,7 +273,7 @@ import { InstituteRecord, InstituteStore } from '@mfe/shared-api';
                 </div>
               </div>
             } @empty {
-              <div class="muted empty">No individual / personal users found.</div>
+              <div class="muted empty">No direct candidates found.</div>
             }
           </div>
         }

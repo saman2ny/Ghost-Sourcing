@@ -4,9 +4,9 @@
  * ============================================================================
  * SYNTAX: `loadComponent: () => import('@mfe/...').then(...)` splits each
  * Micro-Frontend into its own independent JavaScript bundle loaded on demand.
- * BUSINESS LOGIC: Covers Father Admin (`/father`), Personal/Individual User
- * (`/personal`), and Institute Admin (`/candidates`, `/naukri`, `/indeed`,
- * `/global`, `/logs`).
+ * BUSINESS LOGIC: Covers Super Admin (`/super-admin`), Candidate Member
+ * (`/candidate`), and Organization Admin (`/candidates`, `/naukri`, `/indeed`,
+ * `/global`, `/insights`, `/logs`).
  * ============================================================================
  */
 
@@ -15,13 +15,15 @@ import { Routes } from '@angular/router';
 export const APP_ROUTES: Routes = [
   { path: '', redirectTo: 'naukri', pathMatch: 'full' },
   {
-    path: 'father',
+    path: 'super-admin',
     loadComponent: () => import('@mfe/father').then((m) => m.FatherMfeComponent),
   },
+  { path: 'father', redirectTo: 'super-admin', pathMatch: 'full' },
   {
-    path: 'personal',
+    path: 'candidate',
     loadComponent: () => import('@mfe/personal').then((m) => m.PersonalMfeComponent),
   },
+  { path: 'personal', redirectTo: 'candidate', pathMatch: 'full' },
   {
     path: 'candidates',
     loadComponent: () => import('@mfe/candidates').then((m) => m.CandidatesMfeComponent),
