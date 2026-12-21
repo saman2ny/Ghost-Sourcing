@@ -9,6 +9,8 @@ const os_1 = __importDefault(require("os"));
 const path_1 = __importDefault(require("path"));
 const playwright_1 = require("playwright");
 const externalPacket_1 = require("./externalPacket");
+const safetyStateMachine_1 = require("./safetyStateMachine");
+const antiCloningTailor_1 = require("./antiCloningTailor");
 function cleanText(s) {
     return String(s || '').replace(/\s+/g, ' ').trim();
 }
@@ -367,11 +369,96 @@ async function processExternalApplyJob(env, supabase, payload) {
     let atsName = (0, externalPacket_1.classifyExternalPortal)(targetUrl).atsName;
     let atsClassification = (0, externalPacket_1.classifyExternalPortal)(targetUrl).portalType;
     try {
+        // Phase 1 & 2: Resolve Co-Pilot mode (all external ATS redirects default to CO_PILOT),
+        // apply deterministic per-candidate ATS template & cohort Anti-Twin similarity check.
+        const executionMode = (0, safetyStateMachine_1.resolveExecutionMode)({
+            portal: 'global',
+            isExternalRedirect: true,
+            configuredMode: payload.executionMode || candidate.execution_mode,
+        });
+        const templateId = (0, antiCloningTailor_1.pickTemplateForCandidate)(candidateId);
+        const jdHash = (0, antiCloningTailor_1.computeJdHash)(payload.title, payload.company, payload.jdText || '');
+        const masterResume = (0, antiCloningTailor_1.extractMasterResumeJson)(candidate);
         const packet = await generateTailoredPacket(env, candidate, payload);
-        tailoredCvHtml = packet.tailoredCvHtml;
         coverLetterText = packet.coverLetterText;
         emphasizedKeywords = packet.emphasizedKeywords;
+        // Render deterministic per-candidate ATS template if structured roles exist, else packet HTML
+        tailoredCvHtml = masterResume.roles.length
+            ? (0, antiCloningTailor_1.renderAtsTemplateHtml)(masterResume, {
+                headline: masterResume.headline || payload.title,
+                summary: masterResume.summary || coverLetterText,
+                skills: dedupeStrings([...emphasizedKeywords, ...masterResume.skills], 14),
+                roles: masterResume.roles,
+                projects: masterResume.projects,
+                education: masterResume.education,
+                certifications: masterResume.certifications,
+            }, templateId)
+            : packet.tailoredCvHtml;
+        const cohortCheck = await (0, antiCloningTailor_1.checkAndStoreCohortFingerprint)(supabase, {
+            tenantId: payload.instituteId || candidate.institute_id || null,
+            candidateId,
+            jdHash,
+            templateId,
+            resumePlainText: stripHtmlToText(tailoredCvHtml),
+        });
         await renderPdfFromHtml(tailoredCvHtml, cvPdfPath);
+        const basePrefix = `candidates/${candidateId}/applications/${appliedJobId}`;
+        const cvStoragePath = `${basePrefix}/tailored_cv.pdf`;
+        await uploadArtifact(supabase, cvPdfPath, cvStoragePath, 'application/pdf');
+        // CO_PILOT / Anti-Twin Review Path: never auto-submit — persist PENDING_REVIEW with signed PDF URL
+        if (executionMode === 'CO_PILOT' || cohortCheck.exceeded) {
+            let signedPdfUrl = null;
+            try {
+                const { data: signed } = await supabase.storage
+                    .from('artifacts')
+                    .createSignedUrl(cvStoragePath, 7 * 86400);
+                signedPdfUrl = signed?.signedUrl || null;
+            }
+            catch {
+                signedPdfUrl = null;
+            }
+            const suggestedAnswers = {
+                coverLetter: coverLetterText,
+                noticePeriod: candidate.notice_period || '15 Days or less',
+                currentLocation: candidate.current_location || 'India',
+                totalExperienceYears: candidate.total_experience_years ?? 0,
+                emphasizedKeywords,
+                templateId,
+                cohortSimilarity: cohortCheck.maxSimilarity,
+            };
+            await upsertArtifactRow(supabase, {
+                applied_job_id: appliedJobId,
+                candidate_id: candidateId,
+                tailored_cv_html: tailoredCvHtml,
+                tailored_cv_path: cvStoragePath,
+                cover_letter_text: coverLetterText,
+                ats_platform: atsName,
+                source_url: targetUrl,
+                submitted_answers: suggestedAnswers,
+                emphasized_keywords: emphasizedKeywords,
+                status: 'PENDING_REVIEW',
+                updated_at: new Date().toISOString(),
+            });
+            await updateAppliedJob(supabase, appliedJobId, {
+                status: 'PENDING_REVIEW',
+                execution_mode: 'CO_PILOT',
+                pipeline_stage: 'PENDING_REVIEW',
+                ats_platform: atsName,
+                signed_pdf_url: signedPdfUrl,
+                suggested_answers: suggestedAnswers,
+                idempotency_key: (0, safetyStateMachine_1.buildIdempotencyKey)(candidateId, 'global', jdHash),
+                updated_at: new Date().toISOString(),
+            });
+            return {
+                ok: true,
+                status: 'PENDING_REVIEW',
+                executionMode: 'CO_PILOT',
+                appliedJobId,
+                templateId,
+                cohortSimilarity: cohortCheck.maxSimilarity,
+                signedPdfUrl,
+            };
+        }
         browser = await playwright_1.chromium.launch({ headless: true });
         context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
         page = await context.newPage();
@@ -413,11 +500,8 @@ async function processExternalApplyJob(env, supabase, payload) {
                 failureReason = 'MANUAL_SUBMIT_REQUIRED';
             }
         }
-        const basePrefix = `candidates/${candidateId}/applications/${appliedJobId}`;
-        const cvStoragePath = `${basePrefix}/tailored_cv.pdf`;
         const preSubmitStoragePath = fs_1.default.existsSync(preSubmitPath) ? `${basePrefix}/pre_submit.png` : null;
         const confirmStoragePath = fs_1.default.existsSync(confirmPath) ? `${basePrefix}/confirmation.png` : null;
-        await uploadArtifact(supabase, cvPdfPath, cvStoragePath, 'application/pdf');
         if (preSubmitStoragePath)
             await uploadArtifact(supabase, preSubmitPath, preSubmitStoragePath, 'image/png');
         if (confirmStoragePath)

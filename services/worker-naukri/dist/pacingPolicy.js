@@ -4,6 +4,8 @@ exports.evaluateDailyCap = evaluateDailyCap;
 exports.classifyNaukriError = classifyNaukriError;
 exports.shouldHaltBatch = shouldHaltBatch;
 exports.shouldRefreshProfile = shouldRefreshProfile;
+exports.humanPacingDelayMs = humanPacingDelayMs;
+exports.deterministicCandidateProfile = deterministicCandidateProfile;
 /**
  * Enforces a rolling 24-hour native apply ceiling and a per-batch window quota.
  * - maxNativePerDay: hard ceiling over rolling 24h (default 40)
@@ -78,5 +80,39 @@ function shouldRefreshProfile(lastRefreshedAtIso, nowIso, minIntervalHours = 48)
         return true;
     const minMs = Math.max(0, minIntervalHours) * 60 * 60 * 1000;
     return (now - last) >= minMs;
+}
+/**
+ * Phase 3 — Behavioral Pacing:
+ * Triangular-distribution human-like jitter delay (clusters naturally around midpoint
+ * instead of uniform robotic intervals).
+ */
+function humanPacingDelayMs(minMs = 2500, maxMs = 7500) {
+    const lo = Math.max(250, Math.floor(minMs));
+    const hi = Math.max(lo + 100, Math.floor(maxMs));
+    const u = (Math.random() + Math.random()) / 2;
+    return Math.round(lo + u * (hi - lo));
+}
+const VIEWPORT_POOL = [
+    { width: 1366, height: 768 },
+    { width: 1440, height: 900 },
+    { width: 1536, height: 864 },
+    { width: 1280, height: 800 },
+    { width: 1600, height: 900 },
+];
+/**
+ * Phase 3 — Network & Context Hygiene:
+ * Deterministic per-candidate desktop viewport/locale profile so each candidate
+ * keeps a consistent, non-cloned browser profile across sessions.
+ */
+function deterministicCandidateProfile(candidateId, region = 'IN') {
+    let hash = 0;
+    for (let i = 0; i < candidateId.length; i += 1) {
+        hash = (hash * 31 + candidateId.charCodeAt(i)) >>> 0;
+    }
+    const viewport = VIEWPORT_POOL[hash % VIEWPORT_POOL.length];
+    const r = region.toUpperCase();
+    const timezoneId = r === 'US' ? 'America/New_York' : r === 'UK' ? 'Europe/London' : r === 'EU' ? 'Europe/Berlin' : 'Asia/Kolkata';
+    const locale = r === 'US' ? 'en-US' : r === 'UK' ? 'en-GB' : 'en-IN';
+    return { viewport, timezoneId, locale };
 }
 //# sourceMappingURL=pacingPolicy.js.map

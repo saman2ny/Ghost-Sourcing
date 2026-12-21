@@ -1,13 +1,7 @@
 "use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ensureNaukriSession = ensureNaukriSession;
 exports.runSessionSeeding = runSessionSeeding;
-const fs_1 = __importDefault(require("fs"));
-const path_1 = __importDefault(require("path"));
-const playwright_1 = require("playwright");
 const shared_core_1 = require("@autoshortlist/shared-core");
 const naukriProfile_1 = require("./naukriProfile");
 const resilientGoto_1 = require("./resilientGoto");
@@ -96,34 +90,8 @@ async function runSessionSeeding(page, candidate, supabase, dbSecret) {
             console.warn('[candidate-cv] session-seed profile fetch failed:', err instanceof Error ? err.message : String(err));
         }
     }
-    // Only upload Master CV when we have a real (non-poisoned) DB base_cv_html (never overwrite existing Naukri attachCV for invite/no-CV cases).
-    const hasRealDbCv = Boolean(workingCandidate.base_cv_html) && !(0, naukriProfile_1.isInvalidOrNavbarCv)(String(workingCandidate.base_cv_html || ''));
-    if (hasRealDbCv) {
-        const tmpMasterPath = path_1.default.join('/tmp', `Master_CV_${workingCandidate.id}.pdf`);
-        // Render local HTML in an isolated Chromium instance (Firefox page cannot use .pdf(); never touches naukri.com).
-        const browser = await playwright_1.chromium.launch({ headless: true, args: ['--no-sandbox'] });
-        try {
-            const pdfPage = await browser.newPage();
-            await pdfPage.setContent(String(workingCandidate.base_cv_html || ''), { waitUntil: 'load' });
-            await pdfPage.pdf({ path: tmpMasterPath, format: 'A4', printBackground: true });
-            await pdfPage.close().catch(() => { });
-        }
-        finally {
-            await browser.close().catch(() => { });
-        }
-        try {
-            await (0, resilientGoto_1.resilientGoto)(page, 'https://www.naukri.com/mnjuser/profile', { waitUntil: 'domcontentloaded', timeout: 60000, label: 'sessionSeeding:postUploadProfile' });
-            await page.locator('#attachCV').setInputFiles(tmpMasterPath);
-            await page.waitForTimeout(3000);
-        }
-        finally {
-            if (fs_1.default.existsSync(tmpMasterPath))
-                fs_1.default.unlinkSync(tmpMasterPath);
-        }
-    }
-    else {
-        console.log('[candidate-cv] session-seed skipping attachCV upload (no base_cv_html; preserving existing Naukri CV)');
-    }
+    // STRICT POLICY: Never upload or overwrite a candidate's existing Naukri CV (#attachCV).
+    console.log('[candidate-cv] session-seed preserving existing Naukri CV (attachCV upload strictly disabled)');
     try {
         const stateJson = JSON.stringify(await page.context().storageState());
         const encryptedState = await (0, shared_core_1.encryptVaultText)(supabase, stateJson, dbSecret);

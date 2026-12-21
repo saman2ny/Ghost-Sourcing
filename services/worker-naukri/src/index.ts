@@ -8,6 +8,7 @@ import { NaukriSetupJob, runNaukriSetup, syncNaukriProfile } from './naukriSetup
 import { closeSharedBrowser, getSharedBrowser, openIsolatedLaneContext, resetLaneBrowser } from './lanePool';
 import { processExternalApplyJob } from './externalApplyWorker';
 import { registerNaukriSchedulers, jitterDelayMs } from './scheduler';
+import { getCandidatePauseState, pauseCandidateSession } from './safetyStateMachine';
 
 function pickCandidateProxy(env: ReturnType<typeof loadEnv>, candidateId: string): string | undefined {
   if (env.PROXY_IN_URL) return env.PROXY_IN_URL;
@@ -179,6 +180,17 @@ async function start() {
         }
       }
 
+      // Phase 1 Safety State Machine: immediately release BullMQ slot if candidate is paused
+      // for CAPTCHA / OTP / RATE_LIMIT (prevents head-of-line blocking for other candidates).
+      const pauseState = await getCandidatePauseState(redis, 'naukri', candidate.id);
+      if (pauseState?.paused) {
+        console.log(
+          `[worker-naukri] releasing slot immediately: candidate=${candidate.id} paused (${pauseState.reason || 'VERIFICATION'})`
+        );
+        await stealth.close().catch(() => {});
+        return { skipped: true, status: 'PAUSED_FOR_VERIFICATION', pauseReason: pauseState.reason || 'CAPTCHA' };
+      }
+
       // Strict per-candidate active lock: prevent overlapping parallel runs for the same candidate.
       const lockKey = `autoshortlist:active-lock:${candidate.id}:naukri`;
       const lockToken = `${job.id || 'job'}-${Date.now()}`;
@@ -190,7 +202,41 @@ async function start() {
       }
 
       try {
-        return await runNaukriCandidateLane(env, supabase, stealth.context, candidate, job, externalApplyQueue, naukriQueue, redis);
+        const res = await runNaukriCandidateLane(env, supabase, stealth.context, candidate, job, externalApplyQueue, naukriQueue, redis);
+        // If runner detected a CAPTCHA / OTP / SESSION_EXPIRED / 429 block, record state machine pause
+        const failCode = String((res as any)?.failCode || (res as any)?.stopReason || '').toUpperCase();
+        if (failCode === 'CAPTCHA_BLOCK' || failCode === 'OTP_REQUIRED' || failCode === 'SESSION_EXPIRED') {
+          const reason =
+            failCode === 'CAPTCHA_BLOCK'
+              ? 'CAPTCHA'
+              : failCode === 'OTP_REQUIRED'
+                ? 'OTP'
+                : 'AUTH_EXPIRED';
+          await pauseCandidateSession(redis, supabase, {
+            candidateId: candidate.id,
+            tenantId: candidate.institute_id || null,
+            portal: 'naukri',
+            reason,
+          });
+        }
+        return res;
+      } catch (err: any) {
+        const msg = String(err?.message || err || '').toLowerCase();
+        // Phase 1: BullMQ manual rate limiting on HTTP 429 (returns job to wait without burning retries)
+        if (err?.httpStatus === 429 || msg.includes('429') || msg.includes('too many requests') || msg.includes('rate limit')) {
+          const backoffMs = Math.max(30_000, Number(process.env.NAUKRI_429_BACKOFF_MS || 120_000) || 120_000);
+          await pauseCandidateSession(redis, supabase, {
+            candidateId: candidate.id,
+            tenantId: candidate.institute_id || null,
+            portal: 'naukri',
+            reason: 'RATE_LIMIT',
+            status: 'COOLDOWN',
+            ttlSeconds: Math.ceil(backoffMs / 1000),
+          });
+          await worker.rateLimit(backoffMs);
+          throw Worker.RateLimitError();
+        }
+        throw err;
       } finally {
         await stealth.close().catch(() => {});
         const cur = await redis.get(lockKey).catch(() => null);

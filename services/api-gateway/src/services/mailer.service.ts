@@ -86,4 +86,67 @@ export class MailerService {
       ],
     });
   }
+
+  async sendGlobalApplicationReceipt(params: {
+    to: string;
+    candidateName: string;
+    jobTitle: string;
+    companyName: string;
+    jobUrl: string;
+    jdSummary: string;
+    fitScore: number;
+    matchedProof: string;
+    missingGaps: string[];
+    aiPitch: string;
+    tailoredCvHtml: string;
+    filename: string;
+  }): Promise<{ sent: boolean; error?: string }> {
+    if (!this.transporter) {
+      return { sent: false, error: 'SMTP_HOST not configured' };
+    }
+    try {
+      const esc = (s: string) =>
+        String(s || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      const gapsHtml = (params.missingGaps || []).length
+        ? `<p><strong>Gaps to prepare for:</strong> ${esc(params.missingGaps.join(', '))}</p>`
+        : '';
+      const html = `
+        <div style="font-family:Inter,Arial,sans-serif;color:#0f172a;max-width:640px;line-height:1.5">
+          <h2 style="margin:0 0 8px">Applied: ${esc(params.jobTitle)} at ${esc(params.companyName)}</h2>
+          <p style="margin:0 0 12px;color:#475569">Candidate: <strong>${esc(params.candidateName)}</strong> &middot; AI Fit: <strong>${params.fitScore}%</strong></p>
+          <p><a href="${esc(params.jobUrl)}" style="color:#ea580c;font-weight:600">Open Job Posting &nearr;</a></p>
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;margin:12px 0">
+            <p style="margin:0 0 6px"><strong>Why you matched (CV proof):</strong> ${esc(params.matchedProof)}</p>
+            ${gapsHtml}
+          </div>
+          <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:12px;margin:12px 0">
+            <strong>Recruiter Pitch:</strong>
+            <pre style="white-space:pre-wrap;font-family:inherit;margin:6px 0 0">${esc(params.aiPitch)}</pre>
+          </div>
+          <h4 style="margin:16px 0 6px">Job Description Summary</h4>
+          <p style="color:#334155;font-size:13px;white-space:pre-line">${esc(params.jdSummary)}</p>
+          <p style="color:#64748b;font-size:12px;margin-top:18px">Your per-JD Tailored CV is attached (${esc(params.filename)}). Open it in any browser and print/save as PDF anytime.</p>
+        </div>
+      `;
+      await this.transporter.sendMail({
+        from: this.env.SMTP_USER || 'no-reply@autoshortlist.local',
+        to: params.to,
+        subject: `[AutoShortlist Global] Applied: ${params.companyName} — ${params.jobTitle} (${params.fitScore}% Fit)`,
+        html,
+        attachments: [
+          {
+            filename: params.filename,
+            content: Buffer.from(params.tailoredCvHtml, 'utf8'),
+            contentType: 'text/html; charset=utf-8',
+          },
+        ],
+      });
+      return { sent: true };
+    } catch (err) {
+      return { sent: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
 }

@@ -5,6 +5,14 @@ import { chromium } from 'playwright';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { AppEnv, CandidateRow } from '@autoshortlist/shared-core';
 import { buildTailoredCvPayload, classifyExternalPortal } from './externalPacket';
+import { buildIdempotencyKey, ExecutionMode, resolveExecutionMode } from './safetyStateMachine';
+import {
+  checkAndStoreCohortFingerprint,
+  computeJdHash,
+  extractMasterResumeJson,
+  pickTemplateForCandidate,
+  renderAtsTemplateHtml,
+} from './antiCloningTailor';
 
 type ExternalApplyJobPayload = {
   appliedJobId: string;
@@ -16,9 +24,10 @@ type ExternalApplyJobPayload = {
   targetUrl: string;
   jdText: string;
   fitScore?: number | null;
+  executionMode?: ExecutionMode;
 };
 
-type ArtifactStatus = 'APPLIED' | 'NEEDS_LOGIN' | 'FAILED';
+type ArtifactStatus = 'APPLIED' | 'NEEDS_LOGIN' | 'PENDING_REVIEW' | 'FAILED';
 
 function cleanText(s: unknown): string {
   return String(s || '').replace(/\s+/g, ' ').trim();
@@ -395,12 +404,109 @@ export async function processExternalApplyJob(env: AppEnv, supabase: SupabaseCli
   let atsClassification = classifyExternalPortal(targetUrl).portalType;
 
   try {
+    // Phase 1 & 2: Resolve Co-Pilot mode (all external ATS redirects default to CO_PILOT),
+    // apply deterministic per-candidate ATS template & cohort Anti-Twin similarity check.
+    const executionMode = resolveExecutionMode({
+      portal: 'global',
+      isExternalRedirect: true,
+      configuredMode: payload.executionMode || ((candidate as any).execution_mode as ExecutionMode | undefined),
+    });
+    const templateId = pickTemplateForCandidate(candidateId);
+    const jdHash = computeJdHash(payload.title, payload.company, payload.jdText || '');
+    const masterResume = extractMasterResumeJson(candidate as Record<string, any>);
+
     const packet = await generateTailoredPacket(env, candidate as CandidateRow, payload);
-    tailoredCvHtml = packet.tailoredCvHtml;
     coverLetterText = packet.coverLetterText;
     emphasizedKeywords = packet.emphasizedKeywords;
 
+    // Render deterministic per-candidate ATS template if structured roles exist, else packet HTML
+    tailoredCvHtml = masterResume.roles.length
+      ? renderAtsTemplateHtml(
+          masterResume,
+          {
+            headline: masterResume.headline || payload.title,
+            summary: masterResume.summary || coverLetterText,
+            skills: dedupeStrings([...emphasizedKeywords, ...masterResume.skills], 14),
+            roles: masterResume.roles,
+            projects: masterResume.projects,
+            education: masterResume.education,
+            certifications: masterResume.certifications,
+          },
+          templateId
+        )
+      : packet.tailoredCvHtml;
+
+    const cohortCheck = await checkAndStoreCohortFingerprint(supabase, {
+      tenantId: payload.instituteId || (candidate as any).institute_id || null,
+      candidateId,
+      jdHash,
+      templateId,
+      resumePlainText: stripHtmlToText(tailoredCvHtml),
+    });
+
     await renderPdfFromHtml(tailoredCvHtml, cvPdfPath);
+
+    const basePrefix = `candidates/${candidateId}/applications/${appliedJobId}`;
+    const cvStoragePath = `${basePrefix}/tailored_cv.pdf`;
+    await uploadArtifact(supabase, cvPdfPath, cvStoragePath, 'application/pdf');
+
+    // CO_PILOT / Anti-Twin Review Path: never auto-submit — persist PENDING_REVIEW with signed PDF URL
+    if (executionMode === 'CO_PILOT' || cohortCheck.exceeded) {
+      let signedPdfUrl: string | null = null;
+      try {
+        const { data: signed } = await supabase.storage
+          .from('artifacts')
+          .createSignedUrl(cvStoragePath, 7 * 86400);
+        signedPdfUrl = signed?.signedUrl || null;
+      } catch {
+        signedPdfUrl = null;
+      }
+
+      const suggestedAnswers = {
+        coverLetter: coverLetterText,
+        noticePeriod: (candidate as any).notice_period || '15 Days or less',
+        currentLocation: (candidate as any).current_location || 'India',
+        totalExperienceYears: (candidate as any).total_experience_years ?? 0,
+        emphasizedKeywords,
+        templateId,
+        cohortSimilarity: cohortCheck.maxSimilarity,
+      };
+
+      await upsertArtifactRow(supabase, {
+        applied_job_id: appliedJobId,
+        candidate_id: candidateId,
+        tailored_cv_html: tailoredCvHtml,
+        tailored_cv_path: cvStoragePath,
+        cover_letter_text: coverLetterText,
+        ats_platform: atsName,
+        source_url: targetUrl,
+        submitted_answers: suggestedAnswers,
+        emphasized_keywords: emphasizedKeywords,
+        status: 'PENDING_REVIEW',
+        updated_at: new Date().toISOString(),
+      });
+
+      await updateAppliedJob(supabase, appliedJobId, {
+        status: 'PENDING_REVIEW',
+        execution_mode: 'CO_PILOT',
+        pipeline_stage: 'PENDING_REVIEW',
+        ats_platform: atsName,
+        signed_pdf_url: signedPdfUrl,
+        suggested_answers: suggestedAnswers,
+        idempotency_key: buildIdempotencyKey(candidateId, 'global', jdHash),
+        updated_at: new Date().toISOString(),
+      });
+
+      return {
+        ok: true,
+        status: 'PENDING_REVIEW',
+        executionMode: 'CO_PILOT',
+        appliedJobId,
+        templateId,
+        cohortSimilarity: cohortCheck.maxSimilarity,
+        signedPdfUrl,
+      };
+    }
 
     browser = await chromium.launch({ headless: true });
     context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
@@ -444,12 +550,9 @@ export async function processExternalApplyJob(env: AppEnv, supabase: SupabaseCli
       }
     }
 
-    const basePrefix = `candidates/${candidateId}/applications/${appliedJobId}`;
-    const cvStoragePath = `${basePrefix}/tailored_cv.pdf`;
     const preSubmitStoragePath = fs.existsSync(preSubmitPath) ? `${basePrefix}/pre_submit.png` : null;
     const confirmStoragePath = fs.existsSync(confirmPath) ? `${basePrefix}/confirmation.png` : null;
 
-    await uploadArtifact(supabase, cvPdfPath, cvStoragePath, 'application/pdf');
     if (preSubmitStoragePath) await uploadArtifact(supabase, preSubmitPath, preSubmitStoragePath, 'image/png');
     if (confirmStoragePath) await uploadArtifact(supabase, confirmPath, confirmStoragePath, 'image/png');
 

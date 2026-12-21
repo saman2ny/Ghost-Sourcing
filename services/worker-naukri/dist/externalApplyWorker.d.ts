@@ -1,5 +1,6 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { AppEnv } from '@autoshortlist/shared-core';
+import { ExecutionMode } from './safetyStateMachine';
 type ExternalApplyJobPayload = {
     appliedJobId: string;
     candidateId: string;
@@ -10,12 +11,28 @@ type ExternalApplyJobPayload = {
     targetUrl: string;
     jdText: string;
     fitScore?: number | null;
+    executionMode?: ExecutionMode;
 };
 export declare function processExternalApplyJob(env: AppEnv, supabase: SupabaseClient, payload: ExternalApplyJobPayload): Promise<{
     ok: boolean;
     reason: string;
     status?: undefined;
+    executionMode?: undefined;
     appliedJobId?: undefined;
+    templateId?: undefined;
+    cohortSimilarity?: undefined;
+    signedPdfUrl?: undefined;
+    atsName?: undefined;
+    failureReason?: undefined;
+} | {
+    ok: boolean;
+    status: string;
+    executionMode: string;
+    appliedJobId: string;
+    templateId: import("./antiCloningTailor").ResumeTemplateId;
+    cohortSimilarity: number;
+    signedPdfUrl: string | null;
+    reason?: undefined;
     atsName?: undefined;
     failureReason?: undefined;
 } | {
@@ -25,11 +42,19 @@ export declare function processExternalApplyJob(env: AppEnv, supabase: SupabaseC
     atsName: string;
     failureReason: string | null;
     reason?: undefined;
+    executionMode?: undefined;
+    templateId?: undefined;
+    cohortSimilarity?: undefined;
+    signedPdfUrl?: undefined;
 } | {
     ok: boolean;
     status: string;
     reason: string;
+    executionMode?: undefined;
     appliedJobId?: undefined;
+    templateId?: undefined;
+    cohortSimilarity?: undefined;
+    signedPdfUrl?: undefined;
     atsName?: undefined;
     failureReason?: undefined;
 }>;

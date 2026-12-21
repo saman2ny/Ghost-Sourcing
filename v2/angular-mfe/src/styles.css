@@ -1,0 +1,86 @@
+/* ============================================================================
+ * AutoShortlist v2 Global SaaS Design Tokens (`styles.css`)
+ * ============================================================================
+ * SYNTAX: Scoped base tokens only; every MFE component isolates its own CSS
+ * via Angular ViewEncapsulation — ZERO checkbox or spacing leakage.
+ * ============================================================================ */
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: #f8fafc;
+  color: #0f172a;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+.saas-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 20px 22px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.muted { color: #64748b; font-size: 12.5px; }
+
+.btn {
+  padding: 7px 13px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+  transition: all 0.14s ease;
+}
+.btn:hover:not(:disabled) { background: #f8fafc; border-color: #94a3b8; }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn-accent { background: #ea580c; border-color: #ea580c; color: #ffffff; }
+.btn-accent:hover:not(:disabled) { background: #c2410c; border-color: #c2410c; }
+.btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.badge-green { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+.badge-amber { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+.badge-rose  { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+.badge-blue  { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+.badge-slate { background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; }
+
+input:not([type="checkbox"]):not([type="radio"]), select, textarea {
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 13px;
+  outline: none;
+}
+input:not([type="checkbox"]):not([type="radio"]):focus, select:focus {
+  border-color: #ea580c;
+  box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.12);
+}
+input[type="checkbox"], input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #ea580c;
+  cursor: pointer;
+}
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: #64748b; padding: 10px; border-bottom: 1px solid #e2e8f0; background: #f8fafc; }
+td { padding: 11px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }

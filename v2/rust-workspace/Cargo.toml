@@ -1,0 +1,41 @@
+# =============================================================================
+# AutoShortlist v2 — Rust Microservices Workspace
+# =============================================================================
+# SYNTAX: `[workspace]` groups our shared library crate + 5 independent binaries
+# so they share one lockfile (`Cargo.lock`) and identical dependency versions.
+# BUSINESS LOGIC: Guarantees zero dependency collision across all microservices.
+# =============================================================================
+
+[workspace]
+resolver = "2"
+members = [
+    "crates/shared-domain",
+    "services/auth-service",
+    "services/candidate-service",
+    "services/portal-service",
+    "services/global-service",
+    "services/bff-gateway",
+]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2021"
+
+[workspace.dependencies]
+axum = { version = "0.7", features = ["macros"] }
+tokio = { version = "1", features = ["full"] }
+tower = "0.4"
+tower-http = { version = "0.5", features = ["cors", "trace"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
+jsonwebtoken = "9"
+chrono = { version = "0.4", features = ["serde"] }
+regex = "1"
+thiserror = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+dotenvy = "0.15"
+urlencoding = "2"

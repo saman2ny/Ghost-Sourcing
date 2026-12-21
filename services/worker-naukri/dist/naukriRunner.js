@@ -110,9 +110,10 @@ function computeSearchProgress(params) {
     const rawScanned = Math.max(0, (startPage + pagesCrawled - 1) * pageSize);
     const totalScannedSoFar = totalJobsAvailable > 0 ? Math.min(totalJobsAvailable, rawScanned) : rawScanned;
     const nextPage = startPage + pagesCrawled;
-    // Mark complete only when we've scanned all available jobs or hit a genuinely empty page.
+    const maxPagesPerKeyword = Math.max(1, Number(process.env.NAUKRI_MAX_PAGES_PER_KEYWORD || 10));
     const noNewIdsOnValidPage = params.noNewIdsOnValidPage === true;
     const isComplete = (totalJobsAvailable > 0 && totalScannedSoFar >= totalJobsAvailable)
+        || nextPage > maxPagesPerKeyword
         || (pagesCrawled > 0 && noNewIdsOnValidPage);
     return { nextPage, totalScannedSoFar, isComplete };
 }
@@ -1155,30 +1156,50 @@ async function runNaukriCandidateLane(env, supabase, context, candidate, runJob,
         let previousCursorComplete = false;
         let queryCursors = {};
         let activeQueryKey = '';
-        try {
-            const { data: prevRunLog } = await supabase
-                .from('candidate_run_logs')
-                .select('scout_stats')
-                .eq('candidate_id', candidate.id)
-                .eq('module', 'naukri')
-                .neq('run_ref', runRef)
-                .not('scout_stats', 'is', null)
-                .order('created_at', { ascending: false })
-                .limit(1)
-                .maybeSingle();
-            const prevScout = (prevRunLog?.scout_stats && typeof prevRunLog.scout_stats === 'object')
-                ? prevRunLog.scout_stats
-                : {};
-            const prevNext = Number(prevScout.nextPage);
-            previousCursorNextPage = Number.isFinite(prevNext) && prevNext >= 1 ? Math.floor(prevNext) : 1;
-            previousCursorComplete = prevScout.isComplete === true;
-            if (prevScout.query_cursors && typeof prevScout.query_cursors === 'object' && !Array.isArray(prevScout.query_cursors)) {
-                queryCursors = { ...prevScout.query_cursors };
-            }
+        const resetFlagKey = `autoshortlist:naukri-reset-cursors:${candidate.id}`;
+        const redisAny = redis;
+        const forceFreshScan = Boolean(await redisAny?.get?.(resetFlagKey).catch(() => null));
+        if (forceFreshScan) {
+            await redisAny?.del?.(resetFlagKey).catch(() => { });
+            console.log(`[worker-naukri] Fresh scan requested for ${candidate.locked_full_name} — resetting all keyword cursors to Page 1`);
         }
-        catch { /* no prior cursor */ }
+        else {
+            try {
+                const { data: prevRunLog } = await supabase
+                    .from('candidate_run_logs')
+                    .select('scout_stats')
+                    .eq('candidate_id', candidate.id)
+                    .eq('module', 'naukri')
+                    .neq('run_ref', runRef)
+                    .not('scout_stats', 'is', null)
+                    .order('created_at', { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+                const prevScout = (prevRunLog?.scout_stats && typeof prevRunLog.scout_stats === 'object')
+                    ? prevRunLog.scout_stats
+                    : {};
+                const prevNext = Number(prevScout.nextPage);
+                previousCursorNextPage = Number.isFinite(prevNext) && prevNext >= 1 ? Math.floor(prevNext) : 1;
+                previousCursorComplete = prevScout.isComplete === true;
+                if (prevScout.query_cursors && typeof prevScout.query_cursors === 'object' && !Array.isArray(prevScout.query_cursors)) {
+                    const todayStr = new Date().toISOString().slice(0, 10);
+                    const rawCursors = prevScout.query_cursors;
+                    for (const [k, cur] of Object.entries(rawCursors)) {
+                        const updatedDay = typeof cur?.updatedAt === 'string' ? cur.updatedAt.slice(0, 10) : '';
+                        // Auto-reset keywords completed on a previous day so today's fresh Page 1 jobs get scanned first.
+                        if (cur?.isComplete && updatedDay && updatedDay !== todayStr) {
+                            queryCursors[k] = { ...cur, nextPage: 1, isComplete: false, totalScannedSoFar: 0 };
+                        }
+                        else {
+                            queryCursors[k] = { ...cur };
+                        }
+                    }
+                }
+            }
+            catch { /* no prior cursor */ }
+        }
         const startPage = previousCursorComplete ? 1 : previousCursorNextPage;
-        const maxPagesThisRun = 5;
+        const maxPagesThisRun = Math.max(1, Number(process.env.NAUKRI_PAGES_PER_BATCH || 1));
         const relevance = buildRelevanceMatcher(workingCandidate);
         const pageRef = { current: page };
         const externalJobIds = new Map(); // jobId -> isExternal
@@ -1772,11 +1793,11 @@ async function runNaukriCandidateLane(env, supabase, context, candidate, runJob,
         let batchHaltCode = null;
         let haltAtIndex = -1;
         const naukriFlagKey = `autoshortlist:naukri-flag:${candidate.id}`;
-        const setNaukriFlag = async (code, message, resumeAtIst) => {
+        const setNaukriFlag = async (code, message, resumeAtIst, resumeAtMs) => {
             if (!redis)
                 return;
             try {
-                await redis.set(naukriFlagKey, JSON.stringify({ code, message, resumeAtIst: resumeAtIst || null, detectedAt: new Date().toISOString() }), 'EX', 86400);
+                await redis.set(naukriFlagKey, JSON.stringify({ code, message, resumeAtIst: resumeAtIst || null, resumeAtMs: resumeAtMs || null, detectedAt: new Date().toISOString() }), 'EX', 86400);
             }
             catch { }
         };
@@ -2106,7 +2127,7 @@ async function runNaukriCandidateLane(env, supabase, context, candidate, runJob,
                         continuation: true,
                     }, { delay: delayMs, jobId, removeOnComplete: 200, removeOnFail: 200 });
                     continuation = { enqueued: true, delayMs, resumeAtIst, reason: 'DAILY_LIMIT' };
-                    await setNaukriFlag('DAILY_LIMIT', 'Your daily quota has been expired.', resumeAtIst);
+                    await setNaukriFlag('DAILY_LIMIT', 'Your daily quota has been expired.', resumeAtIst, now + delayMs);
                     await rlog.log('auto_continue_scheduled', { reason: 'DAILY_LIMIT', delayMs, resumeAtIst, jobId, remainingIn24h, appliedLast24h: appliedLast24h + directApplied, maxNativePerDay }).catch(() => { });
                 }
                 catch (qErr) {

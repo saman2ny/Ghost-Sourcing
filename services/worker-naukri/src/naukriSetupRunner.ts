@@ -173,14 +173,8 @@ export async function syncNaukriProfile(
   const finalHeadline = savedProfile.resumeHeadline?.trim() || payload.headline;
   const finalSkills = savedProfile.keySkills?.length ? savedProfile.keySkills : payload.keySkills;
 
-  // Upload Master_CV.pdf (#attachCV) when input is present
-  if (masterPdfPath) {
-    const attachInput = page.locator('#attachCV, input[type="file"][id*="attach" i]').first();
-    if ((await attachInput.count().catch(() => 0)) > 0) {
-      await attachInput.setInputFiles(masterPdfPath).catch(() => {});
-      await page.waitForTimeout(1500);
-    }
-  }
+  // STRICT POLICY: Never upload or overwrite the candidate's Naukri CV (#attachCV).
+  void masterPdfPath;
 
   // Resume Headline
   const headlineBtn = page.locator('#lazyResumeHead .edit, [data-ga-track*="headline" i]').first();
@@ -455,10 +449,8 @@ export async function runNaukriSetup(
       const workSelector = candidate.work_status === 'FRESHER' ? '[data-val="fresher"]' : '[data-val="exp"]';
       await page.locator(workSelector).first().click().catch(() => {});
 
-      const resumeInput = page.locator('input[type="file"]').first();
-      if (tmpPdfPath && (await resumeInput.count().catch(() => 0)) > 0) {
-        await resumeInput.setInputFiles(tmpPdfPath).catch(() => {});
-      }
+      // STRICT POLICY: Never upload Master_CV PDF during Naukri registration/setup.
+      void tmpPdfPath;
 
       await page.locator('button[type="submit"], button:has-text("Register")').first().click().catch(() => {});
       await page.waitForTimeout(2500);
@@ -556,12 +548,12 @@ export async function runNaukriSetup(
           if (hasSingleDigitOtp || hasCombinedOtp) return 'OTP_REQUIRED';
 
           const bodyLower = (await page.locator('body').innerText().catch(() => '')).toLowerCase();
-          if (/otp|verification code|enter the code|sent to your email|sent to your mobile/i.test(bodyLower)) {
-            return 'OTP_REQUIRED';
+          if (/invalid.*password|incorrect|not registered|invalid details|check the email id/i.test(bodyLower)) {
+            return 'INVALID_CREDENTIALS';
           }
 
-          if (/invalid.*password|incorrect|not registered|invalid details/i.test(bodyLower)) {
-            return 'INVALID_CREDENTIALS';
+          if (/enter.*otp|verification code|enter the code|sent to your email|sent to your mobile/i.test(bodyLower)) {
+            return 'OTP_REQUIRED';
           }
 
           const titleLower = (await page.title().catch(() => '')).toLowerCase();
@@ -687,32 +679,34 @@ export async function runNaukriSetup(
       console.warn('[candidate-cv] setup profile fetch failed:', err instanceof Error ? err.message : String(err));
     }
 
-    await syncNaukriProfile(page, workingCandidate, tmpPdfPath || '', {
-      desiredJobType: job.desiredJobType,
-      desiredEmploymentType: job.desiredEmploymentType,
-      preferredShift: job.preferredShift,
-      companyName: job.companyName,
-      designation: job.designation,
-      degree: job.degree,
-      university: job.university,
-      passingYear: job.passingYear,
-      projectTitle: job.projectTitle,
-      projectClient: job.projectClient,
-      projectStatus: job.projectStatus,
-      projectFromYear: job.projectFromYear,
-      projectFromMonth: job.projectFromMonth,
-      projectDetails: job.projectDetails,
-      profileSummary: job.profileSummary,
-      itSkillName: job.itSkillName,
-      itSkillExpYears: job.itSkillExpYears,
-      gender: job.gender,
-      dob: job.dob,
-      languages: job.languages,
-      currentIndustry: job.currentIndustry,
-      department: job.department,
-      roleCategory: job.roleCategory,
-      preferredAnnualSalary: job.preferredAnnualSalary,
-    });
+    if (job.mode === 'CREATE_NEW_ACCOUNT') {
+      await syncNaukriProfile(page, workingCandidate, tmpPdfPath || '', {
+        desiredJobType: job.desiredJobType,
+        desiredEmploymentType: job.desiredEmploymentType,
+        preferredShift: job.preferredShift,
+        companyName: job.companyName,
+        designation: job.designation,
+        degree: job.degree,
+        university: job.university,
+        passingYear: job.passingYear,
+        projectTitle: job.projectTitle,
+        projectClient: job.projectClient,
+        projectStatus: job.projectStatus,
+        projectFromYear: job.projectFromYear,
+        projectFromMonth: job.projectFromMonth,
+        projectDetails: job.projectDetails,
+        profileSummary: job.profileSummary,
+        itSkillName: job.itSkillName,
+        itSkillExpYears: job.itSkillExpYears,
+        gender: job.gender,
+        dob: job.dob,
+        languages: job.languages,
+        currentIndustry: job.currentIndustry,
+        department: job.department,
+        roleCategory: job.roleCategory,
+        preferredAnnualSalary: job.preferredAnnualSalary,
+      });
+    }
 
     let stateJson: string | null = null;
     try {

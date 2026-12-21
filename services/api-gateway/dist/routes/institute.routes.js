@@ -206,7 +206,17 @@ function createInstituteRoutes(env, supabase, queues, redis) {
                 }
                 if (flagRaw) {
                     try {
-                        naukriFlagByCandidate.set(sid, JSON.parse(flagRaw));
+                        const parsed = JSON.parse(flagRaw);
+                        const resumeAtMs = typeof parsed?.resumeAtMs === 'number'
+                            ? parsed.resumeAtMs
+                            : (parsed?.code === 'DAILY_LIMIT' && parsed?.detectedAt ? new Date(parsed.detectedAt).getTime() + 2 * 60 * 60 * 1000 : 0);
+                        const expired = parsed?.code === 'DAILY_LIMIT' && resumeAtMs > 0 && Date.now() > resumeAtMs + 2 * 60 * 1000;
+                        if (expired) {
+                            redis.del(`autoshortlist:naukri-flag:${sid}`).catch(() => { });
+                        }
+                        else {
+                            naukriFlagByCandidate.set(sid, parsed);
+                        }
                     }
                     catch { }
                 }
@@ -594,7 +604,14 @@ function createInstituteRoutes(env, supabase, queues, redis) {
             if (flagRaw) {
                 try {
                     const parsed = JSON.parse(flagRaw);
-                    if (parsed && parsed.code === 'DAILY_LIMIT') {
+                    const resumeAtMs = typeof parsed?.resumeAtMs === 'number'
+                        ? parsed.resumeAtMs
+                        : (parsed?.code === 'DAILY_LIMIT' && parsed?.detectedAt ? new Date(parsed.detectedAt).getTime() + 2 * 60 * 60 * 1000 : 0);
+                    const expired = parsed?.code === 'DAILY_LIMIT' && resumeAtMs > 0 && Date.now() > resumeAtMs + 2 * 60 * 1000;
+                    if (expired) {
+                        await redis.del(`autoshortlist:naukri-flag:${candidate.id}`).catch(() => { });
+                    }
+                    else if (parsed && parsed.code === 'DAILY_LIMIT') {
                         return res.status(429).json({
                             error: `Naukri daily quota reached.${parsed.resumeAtIst ? ` Auto-resumes at ${parsed.resumeAtIst} from the next job.` : ''}`,
                         });

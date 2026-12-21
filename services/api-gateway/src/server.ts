@@ -85,6 +85,46 @@ async function start() {
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
+  // Internal endpoint used by v2 global-service to send JD + Tailored CV email receipt
+  app.post('/api/internal/global-receipt', async (req, res) => {
+    const secret = String(req.headers['x-internal-secret'] || '');
+    if (!secret || secret !== env.DB_ENCRYPTION_SECRET) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    const b = (req.body || {}) as {
+      to?: string;
+      candidateName?: string;
+      jobTitle?: string;
+      companyName?: string;
+      jobUrl?: string;
+      jdSummary?: string;
+      fitScore?: number;
+      matchedProof?: string;
+      missingGaps?: string[];
+      aiPitch?: string;
+      tailoredCvHtml?: string;
+      filename?: string;
+    };
+    if (!b.to || !b.jobTitle || !b.companyName) {
+      return res.status(400).json({ error: 'Missing required fields' });
+    }
+    const result = await mailer.sendGlobalApplicationReceipt({
+      to: b.to,
+      candidateName: b.candidateName || 'Candidate',
+      jobTitle: b.jobTitle,
+      companyName: b.companyName,
+      jobUrl: b.jobUrl || '',
+      jdSummary: b.jdSummary || '',
+      fitScore: Number(b.fitScore || 0),
+      matchedProof: b.matchedProof || '',
+      missingGaps: Array.isArray(b.missingGaps) ? b.missingGaps : [],
+      aiPitch: b.aiPitch || '',
+      tailoredCvHtml: b.tailoredCvHtml || '',
+      filename: b.filename || 'Tailored_CV.html',
+    });
+    return res.json(result);
+  });
+
   app.get('/health', async (_req, res) => {
     try {
       await redis.ping();

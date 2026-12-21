@@ -1,0 +1,95 @@
+# =============================================================================
+# AutoShortlist v2 — Isolated Angular MFE + Rust Microservices Stack
+# =============================================================================
+# BUSINESS LOGIC: Runs cleanly on separate ports (UI: 4200, BFF: 4000) attached
+# to the existing Docker network so your live v1 stack (port 3001 + worker-naukri)
+# is 100% undisturbed while sharing the exact same Redis & Supabase data!
+# =============================================================================
+
+services:
+  auth-service:
+    build:
+      context: ./rust-workspace
+      dockerfile: Dockerfile
+      args:
+        SERVICE: auth-service
+    env_file: ../.env
+    environment:
+      PORT: 4001
+      REDIS_URL: redis://autoshortlist-redis:6379
+    networks: [default, ghost_shared]
+    restart: unless-stopped
+
+  candidate-service:
+    build:
+      context: ./rust-workspace
+      dockerfile: Dockerfile
+      args:
+        SERVICE: candidate-service
+    env_file: ../.env
+    environment:
+      PORT: 4002
+      REDIS_URL: redis://autoshortlist-redis:6379
+    networks: [default, ghost_shared]
+    restart: unless-stopped
+
+  portal-service:
+    build:
+      context: ./rust-workspace
+      dockerfile: Dockerfile
+      args:
+        SERVICE: portal-service
+    env_file: ../.env
+    environment:
+      PORT: 4003
+      REDIS_URL: redis://autoshortlist-redis:6379
+    networks: [default, ghost_shared]
+    restart: unless-stopped
+
+  global-service:
+    build:
+      context: ./rust-workspace
+      dockerfile: Dockerfile
+      args:
+        SERVICE: global-service
+    env_file: ../.env
+    environment:
+      PORT: 4004
+      REDIS_URL: redis://autoshortlist-redis:6379
+    networks: [default, ghost_shared]
+    restart: unless-stopped
+
+  bff-gateway:
+    build:
+      context: ./rust-workspace
+      dockerfile: Dockerfile
+      args:
+        SERVICE: bff-gateway
+    env_file: ../.env
+    environment:
+      PORT: 4000
+      AUTH_SERVICE_URL: http://auth-service:4001
+      CANDIDATE_SERVICE_URL: http://candidate-service:4002
+      PORTAL_SERVICE_URL: http://portal-service:4003
+      GLOBAL_SERVICE_URL: http://global-service:4004
+      LEGACY_API_URL: http://api-gateway:3001
+    ports:
+      - "4000:4000"
+    depends_on: [auth-service, candidate-service, portal-service, global-service]
+    networks: [default, ghost_shared]
+    restart: unless-stopped
+
+  angular-shell:
+    build:
+      context: ./angular-mfe
+      dockerfile: Dockerfile
+    ports:
+      - "4200:80"
+    depends_on: [bff-gateway]
+    networks: [default]
+    restart: unless-stopped
+
+networks:
+  ghost_shared:
+    external: true
+    name: ghost-sourcing_default

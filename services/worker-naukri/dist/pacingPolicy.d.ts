@@ -26,3 +26,23 @@ export type ClassifyNaukriErrorInput = {
 export declare function classifyNaukriError(input: ClassifyNaukriErrorInput): NaukriFailureCode;
 export declare function shouldHaltBatch(code: NaukriFailureCode): boolean;
 export declare function shouldRefreshProfile(lastRefreshedAtIso: string | null, nowIso: string, minIntervalHours?: number): boolean;
+/**
+ * Phase 3 — Behavioral Pacing:
+ * Triangular-distribution human-like jitter delay (clusters naturally around midpoint
+ * instead of uniform robotic intervals).
+ */
+export declare function humanPacingDelayMs(minMs?: number, maxMs?: number): number;
+export interface CandidateNetworkProfile {
+    viewport: {
+        width: number;
+        height: number;
+    };
+    timezoneId: string;
+    locale: string;
+}
+/**
+ * Phase 3 — Network & Context Hygiene:
+ * Deterministic per-candidate desktop viewport/locale profile so each candidate
+ * keeps a consistent, non-cloned browser profile across sessions.
+ */
+export declare function deterministicCandidateProfile(candidateId: string, region?: string): CandidateNetworkProfile;
