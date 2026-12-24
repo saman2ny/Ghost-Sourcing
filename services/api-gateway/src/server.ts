@@ -175,7 +175,7 @@ async function start() {
   // Direct Career Boards, JobSpy Ingest, Lazy Detail Hydration & Candidate Apply Defaults Vault
   app.use('/api', createAtsJobsRoutes(supabase, redis, requireAuth));
   // Super Admin feature-gated Business Modules
-  app.use('/api/business', createBusinessRoutes(supabase, redis, requireAuth));
+  app.use('/api/business', createBusinessRoutes(supabase, redis, requireAuth, mailer));
   // Brand-safe Multi-Channel Apply (Co-Pilot Apply & FastTrack Apply)
   app.use('/api/apply-channels', createMultiChannelApplyRoutes(supabase, redis, requireAuth, fastTrackQueue));
 

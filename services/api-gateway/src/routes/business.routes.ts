@@ -22,6 +22,7 @@ import crypto from 'node:crypto';
 import express, { Request, Response, NextFunction, RequestHandler } from 'express';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type Redis from 'ioredis';
+import type { MailerService } from '../services/mailer.service';
 
 interface AuthedRequest extends Request {
   user?: {
@@ -102,7 +103,8 @@ function newId(prefix: string): string {
 export function createBusinessRoutes(
   supabase: SupabaseClient,
   redis: Redis,
-  requireAuth: RequestHandler
+  requireAuth: RequestHandler,
+  mailer?: MailerService
 ): express.Router {
   const router = express.Router();
 
@@ -158,19 +160,35 @@ export function createBusinessRoutes(
     };
   };
 
-  // Public Business Enquiry / Demo Booking / Careers intake (strictly sanitized, Redis AOF persisted)
+  // Public Business Enquiry / Demo Booking / Careers intake (validated, persisted to DB + Redis, sends confirmation email)
   router.post('/public/enquiry', async (req, res) => {
     const b = (req.body || {}) as Record<string, unknown>;
     const name = cleanText(b.name, 120);
     const email = cleanEmail(b.email);
-    const phone = cleanText(b.phone, 24).replace(/[^\d+\-\s]/g, '');
+    const phone = cleanText(b.phone, 24).replace(/[^\d+\-\s()]/g, '');
+    const phoneDigits = phone.replace(/\D/g, '');
     const organization = cleanText(b.organization, 140);
-    const interest = cleanText(b.interest, 60) || 'Demo';
+    const interest = cleanText(b.interest, 60) || 'Book Live Demo';
     const volume = cleanText(b.volume, 40);
     const message = cleanText(b.message, 800);
-    if (!name || !email) {
-      return res.status(400).json({ error: 'Name and valid email are required' });
+    const isCareer = interest.toLowerCase().includes('career');
+
+    if (name.length < 2) {
+      return res.status(400).json({ error: 'Please enter your full name (at least 2 characters).' });
     }
+    if (!email) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
+    }
+    if (phone && (phoneDigits.length < 7 || phoneDigits.length > 15)) {
+      return res.status(400).json({ error: 'Please enter a valid phone number (7–15 digits) or leave it blank.' });
+    }
+    if (organization.length < 2) {
+      return res.status(400).json({ error: isCareer ? 'Please select a role to apply for.' : 'Please enter your organization or institute name.' });
+    }
+    if (isCareer && message.length < 10) {
+      return res.status(400).json({ error: 'Please include your LinkedIn/GitHub link and a brief note (at least 10 characters).' });
+    }
+
     const lead = {
       id: newId('enq'),
       name,
@@ -180,17 +198,67 @@ export function createBusinessRoutes(
       interest,
       volume,
       message,
+      status: 'RECEIVED',
       createdAt: new Date().toISOString(),
     };
+
+    // Persist to Supabase `public_enquiries` table (graceful fallback to Redis AOF if table not yet migrated)
+    let dbSaved = false;
+    try {
+      const { error: dbErr } = await supabase.from('public_enquiries').insert({
+        id: lead.id,
+        name: lead.name,
+        email: lead.email,
+        phone: lead.phone,
+        organization: lead.organization,
+        interest: lead.interest,
+        volume: lead.volume,
+        message: lead.message,
+        status: lead.status,
+        created_at: lead.createdAt,
+      });
+      if (!dbErr) dbSaved = true;
+    } catch {
+      dbSaved = false;
+    }
+
     const raw = await redis.get('autoshortlist:public:enquiries');
     const list = raw ? (JSON.parse(raw) as unknown[]) : [];
-    list.unshift(lead);
+    list.unshift({ ...lead, dbSaved });
     await redis.set('autoshortlist:public:enquiries', JSON.stringify(list.slice(0, 500)));
-    return res.status(201).json({ ok: true, id: lead.id });
+
+    // Send confirmation email to the submitted email address
+    const mailResult = mailer
+      ? await mailer.sendPublicSubmissionConfirmation({
+          to: lead.email,
+          name: lead.name,
+          refId: lead.id,
+          interest: lead.interest,
+          organization: lead.organization,
+        })
+      : { sent: false, error: 'Mailer not initialized' };
+
+    return res.status(201).json({
+      ok: true,
+      id: lead.id,
+      dbSaved,
+      emailSent: mailResult.sent,
+      emailNote: mailResult.sent ? `Confirmation sent to ${lead.email}` : mailResult.error,
+    });
   });
 
   // All routes below require authenticated session.
   router.use(requireAuth);
+
+  // Super Admin only: inspect submitted public enquiries & career applications
+  router.get('/admin/enquiries', async (req: AuthedRequest, res: Response) => {
+    if (req.user?.role !== 'FATHER_ADMIN') {
+      return res.status(403).json({ error: 'Super Admin access required' });
+    }
+    const raw = await redis.get('autoshortlist:public:enquiries');
+    const rows = raw ? (JSON.parse(raw) as unknown[]) : [];
+    return res.json({ rows });
+  });
 
   // =========================================================================
   // 1. BATCHES & PLACEMENT OUTCOMES
