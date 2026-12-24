@@ -50,9 +50,9 @@ import { InstituteStore } from '@mfe/shared-api';
       <div class="shell-layout">
         <aside class="sidebar">
           <div class="brand">
-            <div class="brand-badge">AS</div>
+            <div class="brand-badge" [style.background]="store.orgBranding()?.accentColor || null">AS</div>
             <div>
-              <h1>{{ headerTitle() }}</h1>
+              <h1>{{ store.orgBranding()?.brandName || headerTitle() }}</h1>
               <p class="muted">{{ roleBadge() }}</p>
             </div>
           </div>
@@ -67,36 +67,7 @@ import { InstituteStore } from '@mfe/shared-api';
                 <span>All Candidates</span>
                 <span class="badge badge-slate">{{ store.candidateCount() }}</span>
               </a>
-              <div class="nav-group">
-                <a routerLink="/naukri" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="nav-link">
-                  <span>Naukri</span>
-                  <span class="badge badge-slate">3</span>
-                </a>
-                <div class="sub-nav">
-                  <a routerLink="/naukri" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="sub-nav-link">Auto-Apply</a>
-                  <a routerLink="/naukri/signup" routerLinkActive="active" class="sub-nav-link">Naukri Signup</a>
-                  <a routerLink="/naukri/invite" routerLinkActive="active" class="sub-nav-link">Invite Existing Users</a>
-                </div>
-              </div>
-              <div class="nav-group">
-                <a routerLink="/indeed" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="nav-link">
-                  <span>Indeed</span>
-                  <span class="badge badge-slate">3</span>
-                </a>
-                <div class="sub-nav">
-                  <a routerLink="/indeed" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="sub-nav-link">Auto-Apply</a>
-                  <a routerLink="/indeed/signup" routerLinkActive="active" class="sub-nav-link">Indeed Signup</a>
-                  <a routerLink="/indeed/invite" routerLinkActive="active" class="sub-nav-link">Invite Existing Users</a>
-                </div>
-              </div>
-              <a routerLink="/global" routerLinkActive="active" class="nav-link"><span>Global Search</span></a>
-              <a routerLink="/interviews" routerLinkActive="active" class="nav-link">
-                <span>Interviews</span>
-                @if (store.interviewCount()) {
-                  <span class="badge badge-slate">{{ store.interviewCount() }}</span>
-                }
-              </a>
-              <a routerLink="/insights" routerLinkActive="active" class="nav-link"><span>Insights</span></a>
+              <a routerLink="/markets" routerLinkActive="active" class="nav-link"><span>Industry Talent Markets</span></a>
               <a routerLink="/logs" routerLinkActive="active" class="nav-link">
                 <span>All Logs</span>
                 <span class="badge badge-slate">{{ store.logCount() }}</span>
@@ -105,8 +76,14 @@ import { InstituteStore } from '@mfe/shared-api';
               <a routerLink="/candidate" routerLinkActive="active" class="nav-link">
                 <span>My Dashboard</span>
               </a>
-              <a routerLink="/global" routerLinkActive="active" class="nav-link">
-                <span>Global Search</span>
+              <a routerLink="/markets" routerLinkActive="active" class="nav-link">
+                <span>Industry Talent Markets</span>
+              </a>
+              <a routerLink="/cv-builder" routerLinkActive="active" class="nav-link">
+                <span>ATS CV Studio</span>
+              </a>
+              <a routerLink="/prep" routerLinkActive="active" class="nav-link">
+                <span>AI Interview Prep</span>
               </a>
               <a routerLink="/interviews" routerLinkActive="active" class="nav-link">
                 <span>My Interviews</span>
@@ -126,40 +103,130 @@ import { InstituteStore } from '@mfe/shared-api';
                 <span>Candidates</span>
                 <span class="badge badge-slate">{{ store.candidateCount() }}</span>
               </a>
-              <div class="nav-group">
-                <a routerLink="/naukri" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="nav-link">
-                  <span>Naukri</span>
-                  <span class="badge badge-slate">3</span>
-                </a>
-                <div class="sub-nav">
-                  <a routerLink="/naukri" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="sub-nav-link">Auto-Apply</a>
-                  <a routerLink="/naukri/signup" routerLinkActive="active" class="sub-nav-link">Naukri Signup</a>
-                  <a routerLink="/naukri/invite" routerLinkActive="active" class="sub-nav-link">Invite Existing Users</a>
+              @if (store.hasFeature('cv_studio')) {
+                <a routerLink="/cv-builder" routerLinkActive="active" class="nav-link"><span>ATS CV Studio</span></a>
+              }
+              @if (store.hasFeature('ai_interview_prep')) {
+                <a routerLink="/prep" routerLinkActive="active" class="nav-link"><span>AI Interview Prep</span></a>
+              }
+              @if (store.hasFeature('markets')) {
+                <a routerLink="/markets" routerLinkActive="active" class="nav-link"><span>Industry Talent Markets</span></a>
+              }
+              @if (store.hasFeature('naukri')) {
+                <div class="nav-group">
+                  <button
+                    type="button"
+                    class="nav-link nav-toggle"
+                    [class.active]="isAutoApplyRoute()"
+                    [attr.aria-expanded]="autoApplyExpanded()"
+                    (click)="toggleAutoApply()"
+                  >
+                    <span>Naukri</span>
+                    <span class="nav-right">
+                      <span class="badge badge-slate">3</span>
+                      <span class="chev" [class.chev-open]="autoApplyExpanded()">▸</span>
+                    </span>
+                  </button>
+                  <div class="sub-nav-collapse" [class.open]="autoApplyExpanded()">
+                    <div class="sub-nav-inner">
+                      <div class="sub-nav">
+                        <a routerLink="/naukri" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="sub-nav-link">Apply Queue</a>
+                        <a routerLink="/naukri/invite" routerLinkActive="active" class="sub-nav-link">Invite Candidates</a>
+                        <a routerLink="/naukri/onboarding" routerLinkActive="active" class="sub-nav-link">Portal Onboarding</a>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              </div>
-              <div class="nav-group">
-                <a routerLink="/indeed" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="nav-link">
-                  <span>Indeed</span>
-                  <span class="badge badge-slate">3</span>
-                </a>
-                <div class="sub-nav">
-                  <a routerLink="/indeed" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="sub-nav-link">Auto-Apply</a>
-                  <a routerLink="/indeed/signup" routerLinkActive="active" class="sub-nav-link">Indeed Signup</a>
-                  <a routerLink="/indeed/invite" routerLinkActive="active" class="sub-nav-link">Invite Existing Users</a>
+                <div class="nav-group">
+                  <button
+                    type="button"
+                    class="nav-link nav-toggle"
+                    [class.active]="isChannelRoute('/indeed')"
+                    [attr.aria-expanded]="copilotExpanded()"
+                    (click)="copilotExpanded.set(!copilotExpanded())"
+                  >
+                    <span>Indeed</span>
+                    <span class="nav-right">
+                      <span class="badge badge-slate">3</span>
+                      <span class="chev" [class.chev-open]="copilotExpanded()">▸</span>
+                    </span>
+                  </button>
+                  <div class="sub-nav-collapse" [class.open]="copilotExpanded()">
+                    <div class="sub-nav-inner">
+                      <div class="sub-nav">
+                        <a routerLink="/indeed" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="sub-nav-link">Apply Queue</a>
+                        <a routerLink="/indeed/invite" routerLinkActive="active" class="sub-nav-link">Invite Candidates</a>
+                        <a routerLink="/indeed/onboarding" routerLinkActive="active" class="sub-nav-link">Portal Onboarding</a>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              </div>
-              <a routerLink="/global" routerLinkActive="active" class="nav-link"><span>Global Search</span></a>
-              <a routerLink="/interviews" routerLinkActive="active" class="nav-link">
-                <span>Interviews</span>
-                @if (store.interviewCount()) {
-                  <span class="badge badge-slate">{{ store.interviewCount() }}</span>
-                }
-              </a>
-              <a routerLink="/insights" routerLinkActive="active" class="nav-link"><span>Insights</span></a>
+                <div class="nav-group">
+                  <button
+                    type="button"
+                    class="nav-link nav-toggle"
+                    [class.active]="isChannelRoute('/shine')"
+                    [attr.aria-expanded]="fasttrackExpanded()"
+                    (click)="fasttrackExpanded.set(!fasttrackExpanded())"
+                  >
+                    <span>Shine</span>
+                    <span class="nav-right">
+                      <span class="badge badge-slate">3</span>
+                      <span class="chev" [class.chev-open]="fasttrackExpanded()">▸</span>
+                    </span>
+                  </button>
+                  <div class="sub-nav-collapse" [class.open]="fasttrackExpanded()">
+                    <div class="sub-nav-inner">
+                      <div class="sub-nav">
+                        <a routerLink="/shine" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="sub-nav-link">Apply Queue</a>
+                        <a routerLink="/shine/invite" routerLinkActive="active" class="sub-nav-link">Invite Candidates</a>
+                        <a routerLink="/shine/onboarding" routerLinkActive="active" class="sub-nav-link">Portal Onboarding</a>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              }
+              @if (store.hasFeature('interviews')) {
+                <a routerLink="/interviews" routerLinkActive="active" class="nav-link">
+                  <span>Interviews</span>
+                  @if (store.interviewCount()) {
+                    <span class="badge badge-slate">{{ store.interviewCount() }}</span>
+                  }
+                </a>
+              }
+              @if (store.hasFeature('offers_fees')) {
+                <a routerLink="/offers" routerLinkActive="active" class="nav-link"><span>Offers &amp; Fees</span></a>
+              }
+              @if (store.hasFeature('batches_outcomes')) {
+                <a routerLink="/batches" routerLinkActive="active" class="nav-link"><span>Batches &amp; Outcomes</span></a>
+              }
+              @if (store.hasFeature('insights')) {
+                <a routerLink="/insights" routerLinkActive="active" class="nav-link"><span>Insights</span></a>
+              }
               <a routerLink="/logs" routerLinkActive="active" class="nav-link">
                 <span>All Logs</span>
                 <span class="badge badge-slate">{{ store.logCount() }}</span>
               </a>
+              @if (
+                store.hasFeature('candidate_alerts') ||
+                store.hasFeature('team_permissions') ||
+                store.hasFeature('billing_credits') ||
+                store.hasFeature('white_label')
+              ) {
+                <div class="nav-divider">WORKSPACE</div>
+              }
+              @if (store.hasFeature('candidate_alerts')) {
+                <a routerLink="/alerts" routerLinkActive="active" class="nav-link"><span>Candidate Alerts</span></a>
+              }
+              @if (store.hasFeature('team_permissions')) {
+                <a routerLink="/team" routerLinkActive="active" class="nav-link"><span>Team &amp; Permissions</span></a>
+              }
+              @if (store.hasFeature('billing_credits')) {
+                <a routerLink="/billing" routerLinkActive="active" class="nav-link"><span>Billing &amp; Credits</span></a>
+              }
+              @if (store.hasFeature('white_label')) {
+                <a routerLink="/branding" routerLinkActive="active" class="nav-link"><span>White-Label</span></a>
+              }
             }
           </nav>
 
@@ -171,72 +238,6 @@ import { InstituteStore } from '@mfe/shared-api';
         </aside>
 
         <main class="main">
-          @if (store.isInstituteAdmin() || store.isPersonalUser()) {
-            <section class="quota-strip">
-              @if (store.isInstituteAdmin() && store.maxCandidates() > 0) {
-                <div
-                  class="quota-card"
-                  [class.seat-warn]="store.seatFlag() === 'LOW'"
-                  [class.seat-full]="store.seatFlag() === 'LIMIT_REACHED'"
-                >
-                  <div class="quota-top">
-                    <div class="quota-title-row">
-                      <span class="seat-title">Candidate Seats</span>
-                      <span
-                        class="badge"
-                        [class.badge-green]="store.seatFlag() === 'OK'"
-                        [class.badge-amber]="store.seatFlag() === 'LOW'"
-                        [class.badge-rose]="store.seatFlag() === 'LIMIT_REACHED'"
-                      >
-                        {{ store.seatFlag() === 'LIMIT_REACHED' ? 'LIMIT REACHED' : store.seatFlag() === 'LOW' ? 'LOW SEATS' : 'ACTIVE' }}
-                      </span>
-                    </div>
-                    <button type="button" class="btn btn-sm" (click)="openSeatModal()">+ Top Up Seats</button>
-                  </div>
-                  <div class="quota-big">
-                    <strong>{{ store.createdCandidates() }}</strong>
-                    <span class="muted">used / {{ store.maxCandidates() }} total</span>
-                    <span class="seat-left">{{ store.remainingSeats() }} left</span>
-                  </div>
-                  <div class="seat-bar">
-                    <div class="seat-fill" [style.width.%]="store.seatUsagePct()"></div>
-                  </div>
-                </div>
-              }
-
-              <div
-                class="quota-card"
-                [class.seat-warn]="store.tokenFlag() === 'LOW'"
-                [class.seat-full]="store.tokenFlag() === 'EXHAUSTED'"
-              >
-                <div class="quota-top">
-                  <div class="quota-title-row">
-                    <span class="seat-title">AI Token Usage</span>
-                    <span
-                      class="badge"
-                      [class.badge-green]="store.tokenFlag() === 'OK'"
-                      [class.badge-amber]="store.tokenFlag() === 'LOW'"
-                      [class.badge-rose]="store.tokenFlag() === 'EXHAUSTED'"
-                    >
-                      {{ store.tokenFlag() === 'EXHAUSTED' ? 'EXHAUSTED' : store.tokenFlag() === 'LOW' ? 'LOW TOKENS' : 'ACTIVE' }}
-                    </span>
-                  </div>
-                  <button type="button" class="btn btn-sm btn-accent" (click)="openRechargeModal()">
-                    ⚡ Request Recharge
-                  </button>
-                </div>
-                <div class="quota-big">
-                  <strong>{{ store.tokensUsed().toLocaleString() }}</strong>
-                  <span class="muted">consumed / {{ store.tokenLimit().toLocaleString() }} limit</span>
-                  <span class="seat-left">{{ store.remainingTokens().toLocaleString() }} left ({{ store.tokenUsagePct() }}%)</span>
-                </div>
-                <div class="seat-bar">
-                  <div class="seat-fill" [style.width.%]="store.tokenUsagePct()"></div>
-                </div>
-              </div>
-            </section>
-          }
-
           @if (store.seatLimitReached()) {
             <div class="limit-banner">
               <strong>Candidate Seat Limit Reached ({{ store.createdCandidates() }} / {{ store.maxCandidates() }}):</strong>
@@ -367,9 +368,17 @@ import { InstituteStore } from '@mfe/shared-api';
     .brand-badge { width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #ea580c, #c2410c); color: #fff; font-weight: 700; font-size: 13px; display: grid; place-items: center; flex-shrink: 0; }
     .brand h1 { font-size: 15px; font-weight: 700; color: #0f172a; margin: 0; }
     .nav { display: flex; flex-direction: column; gap: 4px; }
+    .nav-divider { font-size: 10px; font-weight: 700; color: #94a3b8; letter-spacing: 0.06em; padding: 10px 11px 2px; }
     .nav-link { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; border-radius: 8px; text-decoration: none; color: #475569; font-size: 13px; font-weight: 500; border: 1px solid transparent; }
     .nav-link:hover { background: #f1f5f9; color: #0f172a; }
     .nav-link.active { background: #fff7ed; border-color: #fed7aa; color: #c2410c; font-weight: 600; }
+    .nav-toggle { width: 100%; background: transparent; cursor: pointer; font-family: inherit; text-align: left; }
+    .nav-right { display: inline-flex; align-items: center; gap: 6px; }
+    .chev { font-size: 11px; color: #64748b; display: inline-block; transition: transform 220ms cubic-bezier(0.4, 0, 0.2, 1); }
+    .chev.chev-open { transform: rotate(90deg); }
+    .sub-nav-collapse { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 220ms cubic-bezier(0.4, 0, 0.2, 1), opacity 180ms ease; }
+    .sub-nav-collapse.open { grid-template-rows: 1fr; opacity: 1; }
+    .sub-nav-inner { overflow: hidden; }
     .nav-group { display: flex; flex-direction: column; gap: 2px; }
     .sub-nav { display: flex; flex-direction: column; gap: 2px; padding-left: 14px; margin-left: 10px; border-left: 2px solid #f1f5f9; margin-bottom: 4px; }
     .sub-nav-link { display: flex; align-items: center; padding: 6px 10px; border-radius: 7px; text-decoration: none; color: #64748b; font-size: 12.2px; font-weight: 500; }
@@ -377,7 +386,7 @@ import { InstituteStore } from '@mfe/shared-api';
     .sub-nav-link.active { background: #fff7ed; color: #c2410c; font-weight: 600; }
     .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid #e2e8f0; }
     .user-email { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .main { padding: 24px 32px; max-width: 1400px; width: 100%; }
+    .main { padding: 24px 28px; max-width: 1400px; width: 100%; min-width: 0; box-sizing: border-box; overflow-x: hidden; }
     .quota-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; margin-bottom: 16px; }
     .quota-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 13px 16px; display: flex; flex-direction: column; gap: 8px; }
     .quota-card.seat-warn { background: #fffbeb; border-color: #fde68a; }
@@ -429,6 +438,21 @@ export class AppComponent implements OnInit {
   readonly password = signal('');
   readonly signingIn = signal(false);
   readonly loginError = signal<string | null>(null);
+  readonly autoApplyExpanded = signal(false);
+  readonly copilotExpanded = signal(false);
+  readonly fasttrackExpanded = signal(false);
+
+  isAutoApplyRoute(): boolean {
+    return this.router.url.startsWith('/naukri') || this.router.url.startsWith('/autopilot');
+  }
+
+  isChannelRoute(prefix: string): boolean {
+    return this.router.url.startsWith(prefix);
+  }
+
+  toggleAutoApply(): void {
+    this.autoApplyExpanded.update((v) => !v);
+  }
 
   readonly rechargeModalOpen = signal(false);
   readonly rechargeTokens = signal(500000);
@@ -504,9 +528,9 @@ export class AppComponent implements OnInit {
 
   private ensureValidRoute(): void {
     const url = this.router.url;
-    if (this.store.isFatherAdmin() && (url === '/' || url === '/naukri' || url === '/candidate' || url === '/personal')) {
+    if (this.store.isFatherAdmin() && (url === '/' || url === '/auto-apply' || url === '/naukri' || url === '/candidate' || url === '/personal')) {
       this.router.navigateByUrl('/super-admin');
-    } else if (this.store.isPersonalUser() && !['/candidate', '/global', '/interviews', '/insights', '/logs'].includes(url)) {
+    } else if (this.store.isPersonalUser() && !['/candidate', '/markets', '/cv-builder', '/prep', '/interviews', '/insights', '/logs'].some((p) => url.startsWith(p))) {
       this.router.navigateByUrl('/candidate');
     }
   }

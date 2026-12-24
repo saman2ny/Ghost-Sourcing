@@ -1,7 +1,7 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 
 /**
- * Encrypts sensitive strings (Naukri/Indeed passwords, Playwright storageState)
+ * Encrypts sensitive strings (Naukri passwords, Playwright storageState)
  * using Supabase pgcrypto RPCs so plaintext never touches table columns.
  */
 export async function encryptVaultText(
@@ -34,11 +34,11 @@ export async function decryptVaultText(
 
 /**
  * Extracts a portal-specific password from decrypted vault text.
- * Supports both legacy plain string (Naukri) and JSON { naukri, indeed }.
+ * Supports both legacy plain string (Naukri) and JSON { naukri }.
  */
 export function extractPortalPassword(
   decrypted: string | null,
-  portal: 'naukri' | 'indeed'
+  portal: 'naukri'
 ): string | null {
   if (!decrypted) return null;
   if (decrypted.startsWith('{')) {

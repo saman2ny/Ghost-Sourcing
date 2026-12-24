@@ -62,15 +62,26 @@ body {
 .badge-slate { background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; }
 
 input:not([type="checkbox"]):not([type="radio"]), select, textarea {
-  padding: 7px 10px;
+  padding: 7px 11px;
   border-radius: 8px;
   border: 1px solid #cbd5e1;
-  background: #ffffff;
+  background-color: #ffffff;
   color: #0f172a;
   font-size: 13px;
   outline: none;
 }
-input:not([type="checkbox"]):not([type="radio"]):focus, select:focus {
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  padding-right: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 14px 14px;
+  cursor: pointer;
+}
+input:not([type="checkbox"]):not([type="radio"]):focus, select:focus, textarea:focus {
   border-color: #ea580c;
   box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.12);
 }

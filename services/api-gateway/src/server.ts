@@ -17,6 +17,10 @@ import { createIndividualRoutes } from './routes/individual.routes';
 import { createPortalSetupRoutes } from './routes/portalSetup.routes';
 import { createInviteRoutes } from './routes/invite.routes';
 import { createExtensionRoutes } from './routes/extension.routes';
+import { createAtsJobsRoutes } from './routes/atsJobs.routes';
+import { createBusinessRoutes } from './routes/business.routes';
+import { createMultiChannelApplyRoutes } from './routes/indeedShine.routes';
+import { startAtsSyncScheduler } from './workers/atsSyncScheduler';
 
 const WEB_CONSOLE_DIR = path.resolve(__dirname, '../../../apps/web-console');
 
@@ -53,8 +57,13 @@ async function start() {
 
   const dispatchQueue = new Queue('autoshortlist-dispatch', { connection: redis });
   const naukriQueue = new Queue('worker-naukri', { connection: redis });
-  const indeedQueue = new Queue('worker-indeed', { connection: redis });
   const globalQueue = new Queue('worker-global', { connection: redis });
+  const fastTrackQueue = new Queue('fasttrack-apply', { connection: redis });
+
+  // Start automated 4-hour Direct Career Boards cron sync & 24-hour daily priority refresh
+  await startAtsSyncScheduler({ redisUrl: env.REDIS_URL, redis, supabase }).catch((err) => {
+    console.warn('[Bootstrap] ATS sync scheduler failed to start:', err instanceof Error ? err.message : err);
+  });
 
   const { requireAuth, requirePasswordResetCompleted, requireRole, antiTamper } =
     createAuthMiddleware(env, supabase);
@@ -66,7 +75,7 @@ async function start() {
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-ext-token');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-ext-token, x-extension-key, x-ingest-key, x-ingest-secret');
     if (req.method === 'OPTIONS') {
       return res.sendStatus(204);
     }
@@ -163,12 +172,19 @@ async function start() {
     return res.redirect('/individual-dashboard');
   });
 
+  // Direct Career Boards, JobSpy Ingest, Lazy Detail Hydration & Candidate Apply Defaults Vault
+  app.use('/api', createAtsJobsRoutes(supabase, redis, requireAuth));
+  // Super Admin feature-gated Business Modules
+  app.use('/api/business', createBusinessRoutes(supabase, redis, requireAuth));
+  // Brand-safe Multi-Channel Apply (Co-Pilot Apply & FastTrack Apply)
+  app.use('/api/apply-channels', createMultiChannelApplyRoutes(supabase, redis, requireAuth, fastTrackQueue));
+
   // API routes
   app.use('/api/auth', createAuthRoutes(env, supabase, requireAuth));
-  app.use('/api/invite', createInviteRoutes(env, supabase, redis, { naukri: naukriQueue, indeed: indeedQueue }));
+  app.use('/api/invite', createInviteRoutes(env, supabase, redis, { naukri: naukriQueue }));
   app.use('/api/extension', (req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-ext-token');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-ext-token, x-extension-key, x-ingest-key, x-ingest-secret');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     if (req.method === 'OPTIONS') return res.sendStatus(204);
     return next();
@@ -181,12 +197,11 @@ async function start() {
     createFatherRoutes(supabase, mailer, {
       dispatch: dispatchQueue,
       naukri: naukriQueue,
-      indeed: indeedQueue,
       global: globalQueue,
     }, redis)
   );
   const instituteMw = [requireAuth, requirePasswordResetCompleted, antiTamper, requireRole('INSTITUTE_ADMIN')] as const;
-  const instituteRoutes = createInstituteRoutes(env, supabase, { naukri: naukriQueue, indeed: indeedQueue, global: globalQueue }, redis);
+  const instituteRoutes = createInstituteRoutes(env, supabase, { naukri: naukriQueue, global: globalQueue }, redis);
   app.use('/api/institute', ...instituteMw, instituteRoutes);
   // Alias requested by dashboard/API spec: /api/candidates/:id/(ai-keywords|keywords)
   app.use('/api/candidates', ...instituteMw, (req, _res, next) => {
@@ -199,7 +214,7 @@ async function start() {
     requirePasswordResetCompleted,
     antiTamper,
     requireRole('INDIVIDUAL_USER'),
-    createIndividualRoutes(supabase, redis, { naukri: naukriQueue, indeed: indeedQueue })
+    createIndividualRoutes(supabase, redis, { naukri: naukriQueue })
   );
   app.use(
     '/api/portal-setup',
@@ -207,7 +222,7 @@ async function start() {
     requirePasswordResetCompleted,
     antiTamper,
     requireRole('INSTITUTE_ADMIN', 'INDIVIDUAL_USER'),
-    createPortalSetupRoutes(env, supabase, redis, { naukri: naukriQueue, indeed: indeedQueue })
+    createPortalSetupRoutes(env, supabase, redis, { naukri: naukriQueue })
   );
 
   app.listen(env.PORT, () => {

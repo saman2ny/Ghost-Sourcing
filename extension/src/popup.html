@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ghost-Sourcing ATS Autofill</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        width: 340px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: #f8fafc;
+        color: #0f172a;
+        padding: 14px;
+        font-size: 12.5px;
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 10px;
+      }
+      .title { font-size: 14px; font-weight: 700; color: #0f172a; }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .badge-green { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+      .badge-blue { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+      .badge-slate { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+      .banner {
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        color: #92400e;
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-size: 11.5px;
+        line-height: 1.4;
+        margin-bottom: 12px;
+      }
+      .card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        margin-bottom: 10px;
+      }
+      label {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-weight: 600;
+        color: #334155;
+        font-size: 11.5px;
+      }
+      input {
+        padding: 7px 9px;
+        border: 1px solid #cbd5e1;
+        border-radius: 7px;
+        font-size: 12px;
+        outline: none;
+      }
+      input:focus { border-color: #ea580c; }
+      .btn-row { display: flex; gap: 8px; }
+      button {
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #0f172a;
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:disabled { opacity: 0.55; cursor: not-allowed; }
+      .btn-primary {
+        flex: 1;
+        background: #ea580c;
+        border-color: #ea580c;
+        color: #ffffff;
+      }
+      .btn-primary:hover:not(:disabled) { background: #c2410c; }
+      .status {
+        font-size: 11.5px;
+        line-height: 1.45;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: #f1f5f9;
+        color: #334155;
+        display: none;
+      }
+      .status.visible { display: block; }
+      .status.ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+      .status.err { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+      .unmapped {
+        margin-top: 6px;
+        padding-left: 16px;
+        font-size: 11px;
+        color: #92400e;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <span class="title">Ghost-Sourcing Autofill</span>
+      <span id="pageBadge" class="badge badge-slate">Detecting…</span>
+    </div>
+
+    <div class="banner">
+      <strong>Human-in-the-Loop Safety:</strong> Autofill always pauses before <strong>Submit</strong>. Review all fields, attach your resume PDF, and click Submit manually.
+    </div>
+
+    <div class="card">
+      <label>
+        Backend API Base URL
+        <input id="apiBaseUrl" type="url" placeholder="http://localhost:4000" />
+      </label>
+      <label>
+        Extension Auth Token
+        <input id="authToken" type="password" placeholder="gs_ext_..." />
+      </label>
+      <div class="btn-row">
+        <button id="saveBtn" type="button">Save</button>
+        <button id="autofillBtn" type="button" class="btn-primary">Fetch Match &amp; Autofill</button>
+      </div>
+    </div>
+
+    <div id="statusBox" class="status"></div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

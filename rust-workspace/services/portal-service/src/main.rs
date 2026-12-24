@@ -147,8 +147,6 @@ async fn enrich_candidates(
         let sid = s["id"].as_str().unwrap_or("").to_string();
         let lock_nk =
             redis_get_opt(&mut conn, &format!("autoshortlist:active-lock:{sid}:naukri")).await;
-        let lock_in =
-            redis_get_opt(&mut conn, &format!("autoshortlist:active-lock:{sid}:indeed")).await;
         let flag_raw =
             redis_get_opt(&mut conn, &format!("autoshortlist:naukri-flag:{sid}")).await;
         let scout_raw =
@@ -173,10 +171,6 @@ async fn enrich_candidates(
             .get(&(sid.clone(), "naukri".into()))
             .cloned()
             .unwrap_or((0, 0, 0, None));
-        let in_stats = applied_by_cand
-            .get(&(sid.clone(), "indeed".into()))
-            .cloned()
-            .unwrap_or((0, 0, 0, None));
 
         let latest_nk = latest_naukri_log_by_cand.get(&sid);
         let log_running = latest_nk
@@ -198,7 +192,6 @@ async fn enrich_candidates(
         } else {
             "IDLE"
         };
-        let in_state = if lock_in.is_some() { "RUNNING" } else { "IDLE" };
 
         let scout = latest_nk.and_then(|l| l.get("scout_stats"));
         let active_query_key = scout
@@ -301,13 +294,6 @@ async fn enrich_candidates(
                         "queryCursors": query_cursors,
                         "currentStep": current_step,
                         "recentAttempts": recent_attempts,
-                    },
-                    "indeed": {
-                        "state": in_state,
-                        "applied": in_stats.0,
-                        "external": in_stats.1,
-                        "failed": in_stats.2,
-                        "lastRunAt": in_stats.3,
                     }
                 }),
             );
@@ -331,7 +317,7 @@ async fn overview(
         "select=id,name,status,tokens_used,token_limit,max_candidates,candidates_created_count,granted_modules&id=eq.{enc_inst}"
     );
     let cand_q = format!(
-        "select=id,institute_id,locked_full_name,email,phone,current_location,total_experience_years,granted_modules,target_roles,target_regions,approved_keywords,status,naukri_status,indeed_status,global_status,auto_apply_paused,created_at&institute_id=eq.{enc_inst}&order=created_at.desc"
+        "select=id,institute_id,locked_full_name,email,phone,current_location,total_experience_years,granted_modules,target_roles,target_regions,approved_keywords,status,naukri_status,global_status,auto_apply_paused,created_at&institute_id=eq.{enc_inst}&order=created_at.desc"
     );
 
     let (inst_rows, cand_rows) = tokio::try_join!(
@@ -359,7 +345,7 @@ async fn father_overview(
     require_father_admin(&claims)?;
 
     let inst_q = "select=id,name,status,tokens_used,token_limit,max_candidates,candidates_created_count,granted_modules,created_at&order=created_at.desc";
-    let cand_q = "select=id,institute_id,locked_full_name,email,phone,current_location,total_experience_years,granted_modules,target_roles,target_regions,approved_keywords,status,naukri_status,indeed_status,global_status,auto_apply_paused,created_at&order=created_at.desc&limit=500";
+    let cand_q = "select=id,institute_id,locked_full_name,email,phone,current_location,total_experience_years,granted_modules,target_roles,target_regions,approved_keywords,status,naukri_status,global_status,auto_apply_paused,created_at&order=created_at.desc&limit=500";
 
     let (inst_rows, cand_rows) = tokio::try_join!(
         st.sb.get_json("institutes", inst_q),
@@ -390,7 +376,6 @@ async fn father_overview(
         .iter()
         .filter(|s| {
             s["portalRuns"]["naukri"]["state"].as_str() == Some("RUNNING")
-                || s["portalRuns"]["indeed"]["state"].as_str() == Some("RUNNING")
                 || s["globalStatus"]["state"].as_str() == Some("RUNNING")
         })
         .count();
@@ -461,7 +446,29 @@ async fn patch_institute(
         patch.insert("max_candidates".into(), json!(v));
     }
     if let Some(v) = body.granted_modules {
-        patch.insert("granted_modules".into(), json!(dedupe_clean_list(&v, 10)));
+        // Strict allowlist sanitization for Super Admin feature-flag matrix.
+        const ALLOWED: &[&str] = &[
+            "naukri",
+            "markets",
+            "cv_studio",
+            "interviews",
+            "insights",
+            "batches_outcomes",
+            "ai_interview_prep",
+            "billing_credits",
+            "offers_fees",
+            "team_permissions",
+            "candidate_alerts",
+            "white_label",
+        ];
+        let mut clean: Vec<String> = Vec::new();
+        for item in v {
+            let key = item.trim().to_ascii_lowercase();
+            if ALLOWED.contains(&key.as_str()) && !clean.contains(&key) {
+                clean.push(key);
+            }
+        }
+        patch.insert("granted_modules".into(), json!(clean));
     }
     if patch.is_empty() {
         return Err(ApiError::BadRequest("No valid fields to update".into()));
@@ -484,7 +491,7 @@ async fn personal_overview(
     let filter = personal_candidate_filter(&claims)?;
 
     let cand_q = format!(
-        "select=id,institute_id,locked_full_name,email,phone,current_location,total_experience_years,granted_modules,target_roles,target_regions,approved_keywords,status,naukri_status,indeed_status,global_status,auto_apply_paused,created_at&{filter}&limit=1"
+        "select=id,institute_id,locked_full_name,email,phone,current_location,total_experience_years,granted_modules,target_roles,target_regions,approved_keywords,status,naukri_status,global_status,auto_apply_paused,created_at&{filter}&limit=1"
     );
     let cand_rows = st.sb.get_json("candidates", &cand_q).await?;
     let students = cand_rows.as_array().cloned().unwrap_or_default();
@@ -583,7 +590,7 @@ async fn resume_portal_session(
         return Err(ApiError::NotFound("Candidate not found".into()));
     }
     let clean_portal = sanitize_text(&portal, 24).to_lowercase();
-    if !matches!(clean_portal.as_str(), "naukri" | "indeed" | "linkedin" | "global") {
+    if !matches!(clean_portal.as_str(), "naukri" | "linkedin" | "global") {
         return Err(ApiError::BadRequest("Unsupported portal".into()));
     }
 

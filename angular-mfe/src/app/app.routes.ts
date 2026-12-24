@@ -5,8 +5,8 @@
  * SYNTAX: `loadComponent: () => import('@mfe/...').then(...)` splits each
  * Micro-Frontend into its own independent JavaScript bundle loaded on demand.
  * BUSINESS LOGIC: Covers Super Admin (`/super-admin`), Candidate Member
- * (`/candidate`), and Organization Admin (`/candidates`, `/naukri`, `/indeed`,
- * `/global`, `/insights`, `/logs`).
+ * (`/candidate`), and Organization Admin (`/candidates`, `/naukri`,
+ * `/global`, `/interviews`, `/insights`, `/logs`).
  * ============================================================================
  */
 
@@ -31,36 +31,72 @@ export const APP_ROUTES: Routes = [
   {
     path: 'naukri',
     data: { tab: 'queue' },
-    loadComponent: () => import('@mfe/naukri').then((m) => m.NaukriMfeComponent),
+    loadComponent: () => import('@mfe/auto-apply').then((m) => m.NaukriMfeComponent),
   },
   {
-    path: 'naukri/signup',
+    path: 'naukri/onboarding',
     data: { tab: 'signup' },
-    loadComponent: () => import('@mfe/naukri').then((m) => m.NaukriMfeComponent),
+    loadComponent: () => import('@mfe/auto-apply').then((m) => m.NaukriMfeComponent),
   },
   {
     path: 'naukri/invite',
     data: { tab: 'invite' },
-    loadComponent: () => import('@mfe/naukri').then((m) => m.NaukriMfeComponent),
+    loadComponent: () => import('@mfe/auto-apply').then((m) => m.NaukriMfeComponent),
   },
   {
     path: 'indeed',
-    data: { tab: 'queue' },
-    loadComponent: () => import('@mfe/indeed').then((m) => m.IndeedMfeComponent),
-  },
-  {
-    path: 'indeed/signup',
-    data: { tab: 'signup' },
-    loadComponent: () => import('@mfe/indeed').then((m) => m.IndeedMfeComponent),
+    data: { channel: 'copilot', tab: 'queue' },
+    loadComponent: () => import('@mfe/auto-apply').then((m) => m.IndeedShineMfeComponent),
   },
   {
     path: 'indeed/invite',
-    data: { tab: 'invite' },
-    loadComponent: () => import('@mfe/indeed').then((m) => m.IndeedMfeComponent),
+    data: { channel: 'copilot', tab: 'invite' },
+    loadComponent: () => import('@mfe/auto-apply').then((m) => m.IndeedShineMfeComponent),
   },
   {
-    path: 'global',
-    loadComponent: () => import('@mfe/global').then((m) => m.GlobalMfeComponent),
+    path: 'indeed/onboarding',
+    data: { channel: 'copilot', tab: 'onboarding' },
+    loadComponent: () => import('@mfe/auto-apply').then((m) => m.IndeedShineMfeComponent),
+  },
+  {
+    path: 'shine',
+    data: { channel: 'fasttrack', tab: 'queue' },
+    loadComponent: () => import('@mfe/auto-apply').then((m) => m.IndeedShineMfeComponent),
+  },
+  {
+    path: 'shine/invite',
+    data: { channel: 'fasttrack', tab: 'invite' },
+    loadComponent: () => import('@mfe/auto-apply').then((m) => m.IndeedShineMfeComponent),
+  },
+  {
+    path: 'shine/onboarding',
+    data: { channel: 'fasttrack', tab: 'onboarding' },
+    loadComponent: () => import('@mfe/auto-apply').then((m) => m.IndeedShineMfeComponent),
+  },
+  { path: 'naukri/signup', redirectTo: 'naukri/onboarding', pathMatch: 'full' },
+  { path: 'autopilot', redirectTo: 'naukri', pathMatch: 'full' },
+  { path: 'autopilot/onboarding', redirectTo: 'naukri/onboarding', pathMatch: 'full' },
+  { path: 'autopilot/invite', redirectTo: 'naukri/invite', pathMatch: 'full' },
+  { path: 'auto-apply', redirectTo: 'naukri', pathMatch: 'full' },
+  { path: 'copilot', redirectTo: 'indeed', pathMatch: 'full' },
+  { path: 'copilot/onboarding', redirectTo: 'indeed/onboarding', pathMatch: 'full' },
+  { path: 'copilot/invite', redirectTo: 'indeed/invite', pathMatch: 'full' },
+  { path: 'fasttrack', redirectTo: 'shine', pathMatch: 'full' },
+  { path: 'fasttrack/onboarding', redirectTo: 'shine/onboarding', pathMatch: 'full' },
+  { path: 'fasttrack/invite', redirectTo: 'shine/invite', pathMatch: 'full' },
+  { path: 'global', redirectTo: 'markets', pathMatch: 'full' },
+  { path: 'ats-jobs', redirectTo: 'markets', pathMatch: 'full' },
+  {
+    path: 'markets',
+    loadComponent: () => import('@mfe/talent-markets').then((m) => m.TalentMarketsMfeComponent),
+  },
+  {
+    path: 'markets/:hub',
+    loadComponent: () => import('@mfe/talent-markets').then((m) => m.TalentMarketsMfeComponent),
+  },
+  {
+    path: 'cv-builder',
+    loadComponent: () => import('@mfe/cv-studio').then((m) => m.CvStudioMfeComponent),
   },
   {
     path: 'insights',
@@ -74,5 +110,40 @@ export const APP_ROUTES: Routes = [
     path: 'logs',
     loadComponent: () => import('@mfe/logs').then((m) => m.LogsMfeComponent),
   },
-  { path: '**', redirectTo: 'naukri' },
+  {
+    path: 'batches',
+    data: { module: 'batches' },
+    loadComponent: () => import('@mfe/business').then((m) => m.BusinessHubMfeComponent),
+  },
+  {
+    path: 'prep',
+    data: { module: 'prep' },
+    loadComponent: () => import('@mfe/business').then((m) => m.BusinessHubMfeComponent),
+  },
+  {
+    path: 'billing',
+    data: { module: 'billing' },
+    loadComponent: () => import('@mfe/business').then((m) => m.BusinessHubMfeComponent),
+  },
+  {
+    path: 'offers',
+    data: { module: 'offers' },
+    loadComponent: () => import('@mfe/business').then((m) => m.BusinessHubMfeComponent),
+  },
+  {
+    path: 'team',
+    data: { module: 'team' },
+    loadComponent: () => import('@mfe/business').then((m) => m.BusinessHubMfeComponent),
+  },
+  {
+    path: 'alerts',
+    data: { module: 'alerts' },
+    loadComponent: () => import('@mfe/business').then((m) => m.BusinessHubMfeComponent),
+  },
+  {
+    path: 'branding',
+    data: { module: 'branding' },
+    loadComponent: () => import('@mfe/business').then((m) => m.BusinessHubMfeComponent),
+  },
+  { path: '**', redirectTo: 'auto-apply' },
 ];

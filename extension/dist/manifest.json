@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "Ghost-Sourcing ATS Autofill",
+  "version": "1.0.0",
+  "description": "Human-in-the-loop candidate autofill for Greenhouse, Lever, and Ashby job applications. Always pauses before Submit.",
+  "permissions": ["activeTab", "storage", "scripting"],
+  "host_permissions": [
+    "https://job-boards.greenhouse.io/*",
+    "https://boards.greenhouse.io/*",
+    "https://jobs.lever.co/*",
+    "https://jobs.ashbyhq.com/*",
+    "http://localhost:4000/*",
+    "http://localhost:3001/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "action": {
+    "default_title": "Ghost-Sourcing ATS Autofill",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://job-boards.greenhouse.io/*",
+        "https://boards.greenhouse.io/*",
+        "https://jobs.lever.co/*",
+        "https://jobs.ashbyhq.com/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -6,6 +6,13 @@
 
 import { Injectable, computed, signal } from '@angular/core';
 import {
+  CORE_DEFAULT_FEATURES,
+  FeatureKey,
+  PlanTier,
+  detectPlanTier,
+  sanitizeFeatureList,
+} from './feature-flags';
+import {
   ApplicationLog,
   AuthUser,
   Candidate,
@@ -37,6 +44,14 @@ export class InstituteStore {
   readonly rechargeRequests = signal<TokenRechargeRequest[]>([]);
   readonly seatTopupRequests = signal<SeatTopupRequest[]>([]);
   readonly applications = signal<ApplicationLog[]>([]);
+  readonly orgBranding = signal<{
+    brandName?: string;
+    customDomain?: string;
+    logoUrl?: string;
+    accentColor?: string;
+    pdfHeaderNote?: string;
+    supportEmail?: string;
+  } | null>(null);
   readonly queuedRuns = signal<Record<string, boolean>>({});
   readonly lastRunResponses = signal<Record<string, Record<string, unknown>>>({});
   readonly loading = signal<boolean>(false);
@@ -54,6 +69,32 @@ export class InstituteStore {
   readonly instituteCount = computed(() => this.institutes().length);
   readonly interviewCount = computed(() => this.interviews().length);
   readonly logCount = computed(() => this.applications().length);
+
+  readonly institutePlanTier = computed<PlanTier>(() =>
+    detectPlanTier(this.institute()?.granted_modules)
+  );
+
+  /**
+   * Evaluates Super Admin module grants for the active workspace.
+   * Super Admin always sees all modules; legacy orgs with only `naukri`
+   * retain core defaults until Super Admin explicitly customizes them.
+   */
+  hasFeature(key: FeatureKey): boolean {
+    if (this.isFatherAdmin()) return true;
+    if (this.isPersonalUser()) {
+      return key === 'ai_interview_prep' || CORE_DEFAULT_FEATURES.includes(key);
+    }
+    const raw = this.institute()?.granted_modules;
+    if (!raw || raw.length === 0) {
+      return CORE_DEFAULT_FEATURES.includes(key);
+    }
+    const clean = sanitizeFeatureList(raw);
+    const hasExplicitMatrix = clean.some((m) => m !== 'naukri');
+    if (!hasExplicitMatrix && CORE_DEFAULT_FEATURES.includes(key)) {
+      return key === 'naukri' ? clean.includes('naukri') : true;
+    }
+    return clean.includes(key);
+  }
 
   // Institute Candidate Seat Quota & Flag
   readonly maxCandidates = computed(() => this.institute()?.max_candidates ?? 0);
@@ -118,7 +159,16 @@ export class InstituteStore {
     });
     const ct = res.headers.get('content-type') || '';
     if (!ct.includes('application/json')) {
-      throw new Error('Session mismatch — please refresh the page and try again.');
+      if (res.status === 404) {
+        throw new Error(`API endpoint not found (404): ${path}`);
+      }
+      if (res.status === 401 || res.status === 403) {
+        throw new Error(`Authentication required (${res.status}) — please sign in again.`);
+      }
+      if (!res.ok) {
+        throw new Error(`Server error (${res.status} ${res.statusText || 'Request failed'}) on ${path}`);
+      }
+      throw new Error(`Unexpected non-JSON response (${res.status}) from ${path}`);
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -143,7 +193,7 @@ export class InstituteStore {
   defaultRoute(): string {
     if (this.isFatherAdmin()) return '/super-admin';
     if (this.isPersonalUser()) return '/candidate';
-    return '/naukri';
+    return '/auto-apply';
   }
 
   async login(email: string, password: string): Promise<void> {
@@ -176,15 +226,11 @@ export class InstituteStore {
       list.some(
         (s) =>
           ['RUNNING', 'QUEUED', 'IN_PROGRESS'].includes(s.portalRuns?.naukri?.state || '') ||
-          ['RUNNING', 'QUEUED', 'IN_PROGRESS'].includes(s.portalRuns?.indeed?.state || '') ||
           s.globalStatus?.state === 'RUNNING'
       );
     for (const s of list) {
       if (s.portalRuns?.naukri?.state === 'RUNNING' && q[`${s.id}:naukri`]) {
         this.queuedRuns.update((cur) => ({ ...cur, [`${s.id}:naukri`]: false }));
-      }
-      if (s.portalRuns?.indeed?.state === 'RUNNING' && q[`${s.id}:indeed`]) {
-        this.queuedRuns.update((cur) => ({ ...cur, [`${s.id}:indeed`]: false }));
       }
     }
     if (this.pollTimer) clearTimeout(this.pollTimer);
@@ -226,6 +272,17 @@ export class InstituteStore {
       this.loading.set(false);
     }
     this.refreshInterviews();
+    this.refreshBranding();
+  }
+
+  async refreshBranding(): Promise<void> {
+    if (!this.isInstituteAdmin() && !this.isFatherAdmin()) return;
+    try {
+      const res = await this.api<{ branding: Record<string, string> | null }>('/api/business/branding');
+      this.orgBranding.set(res.branding || null);
+    } catch {
+      // ignore if branding not configured
+    }
   }
 
   async updateInstitute(id: string, patch: Record<string, unknown>): Promise<void> {
@@ -350,7 +407,7 @@ export class InstituteStore {
     }
   }
 
-  async createInvite(label: string, grantedModules: string[] = ['naukri', 'indeed']): Promise<string> {
+  async createInvite(label: string, grantedModules: string[] = ['naukri']): Promise<string> {
     const res = await this.api<{ invite: InviteRecord; invitePath: string }>('/api/institute/invites', {
       method: 'POST',
       body: JSON.stringify({ label, grantedModules }),
@@ -406,7 +463,7 @@ export class InstituteStore {
     await this.refreshOverview();
   }
 
-  async startPortalRun(id: string, module: 'naukri' | 'indeed'): Promise<Record<string, unknown> | null> {
+  async startPortalRun(id: string, module: 'naukri'): Promise<Record<string, unknown> | null> {
     const key = `${id}:${module}`;
     this.queuedRuns.update((cur) => ({ ...cur, [key]: true }));
     try {
@@ -418,7 +475,7 @@ export class InstituteStore {
         }
       );
       this.lastRunResponses.update((cur) => ({ ...cur, [key]: resp }));
-      this.showToast(`${module === 'naukri' ? 'Naukri' : 'Indeed'} queued (${resp['jobId'] || 'QUEUED'})!`);
+      this.showToast(`Naukri queued (${resp['jobId'] || 'QUEUED'})!`);
       await this.refreshOverview();
       return resp;
     } catch (err) {
@@ -441,7 +498,7 @@ export class InstituteStore {
     }
   }
 
-  async stopPortalRun(id: string, module: 'naukri' | 'indeed'): Promise<void> {
+  async stopPortalRun(id: string, module: 'naukri'): Promise<void> {
     const key = `${id}:${module}`;
     try {
       const resp = await this.api<Record<string, unknown>>(
@@ -512,7 +569,7 @@ export class InstituteStore {
   }
 
   /** Phase 1: Resumes a paused portal session after native verification. */
-  async resumePortalSession(portal: 'naukri' | 'indeed' | 'linkedin' | 'global', candidateId: string): Promise<void> {
+  async resumePortalSession(portal: 'naukri' | 'linkedin' | 'global', candidateId: string): Promise<void> {
     await this.api(`/api/portal/sessions/${encodeURIComponent(portal)}/${encodeURIComponent(candidateId)}/resume`, {
       method: 'POST',
     });

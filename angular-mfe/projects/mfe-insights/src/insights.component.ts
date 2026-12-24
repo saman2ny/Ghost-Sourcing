@@ -3,10 +3,10 @@
  * Micro-Frontend 8: `mfe-insights` (`insights.component.ts`)
  * ============================================================================
  * BUSINESS LOGIC:
- * - Uncluttered Placement & Skill-Gap Insights across all 3 portals
- *   (Naukri + Indeed + Global Search).
+ * - Uncluttered Placement & Skill-Gap Insights across Auto-Apply
+ *   and Industry Talent Markets.
  * - Missing Skill Radar (Groq AI) with 1-click "+ Add to Keywords".
- * - Top Keyword Demand bars from live Naukri `queryCursors`.
+ * - Top Keyword Demand bars from live Auto-Apply `queryCursors`.
  * - 1-click sanitized Placement CSV Report export for institutes/parents.
  * ============================================================================
  */
@@ -49,19 +49,19 @@ interface MissingSkillItem {
 
         <div class="kpi-grid">
           <div class="kpi-box">
-            <div class="kpi-label">APPLIED (ALL PORTALS)</div>
+            <div class="kpi-label">APPLIED (ALL CHANNELS)</div>
             <div class="kpi-val green">{{ totalAppliedAll() }}</div>
-            <div class="muted kpi-sub">Naukri + Indeed + Global</div>
+            <div class="muted kpi-sub">Auto-Apply + Talent Markets</div>
           </div>
           <div class="kpi-box">
             <div class="kpi-label">3-TICK VALIDATED</div>
             <div class="kpi-val blue">{{ totalThreeTick() }}</div>
-            <div class="muted kpi-sub">High-match Naukri roles</div>
+            <div class="muted kpi-sub">High-match Auto-Apply roles</div>
           </div>
           <div class="kpi-box">
-            <div class="kpi-label">PORTAL COVERAGE</div>
-            <div class="kpi-val">{{ activePortalsCount() }} / 3</div>
-            <div class="muted kpi-sub">Naukri &middot; Indeed &middot; Global</div>
+            <div class="kpi-label">CHANNEL COVERAGE</div>
+            <div class="kpi-val">{{ activePortalsCount() }} / 2</div>
+            <div class="muted kpi-sub">Auto-Apply &middot; Talent Markets</div>
           </div>
           <div class="kpi-box">
             <div class="kpi-label">TOP KEYWORD DEMAND</div>
@@ -131,47 +131,34 @@ interface MissingSkillItem {
             <div class="portal-list">
               <div class="portal-row">
                 <div>
-                  <strong>Naukri</strong>
+                  <strong>Auto-Apply Engine</strong>
                   <span class="badge" [class.badge-green]="cand.naukri_status === 'ACTIVE'" [class.badge-amber]="cand.naukri_status !== 'ACTIVE'">
                     {{ cand.naukri_status === 'ACTIVE' ? 'CONNECTED' : cand.naukri_status }}
                   </span>
                 </div>
                 <div class="portal-right">
                   <span class="muted">{{ cand.portalRuns.naukri.applied || 0 }} applied</span>
-                  <button type="button" class="btn btn-sm" (click)="go('/naukri')">Open</button>
+                  <button type="button" class="btn btn-sm" (click)="go('/auto-apply')">Open</button>
                 </div>
               </div>
 
               <div class="portal-row">
                 <div>
-                  <strong>Indeed</strong>
-                  <span class="badge" [class.badge-green]="cand.indeed_status === 'ACTIVE'" [class.badge-amber]="cand.indeed_status !== 'ACTIVE'">
-                    {{ cand.indeed_status === 'ACTIVE' ? 'CONNECTED' : (cand.indeed_status || 'NOT_CONNECTED') }}
-                  </span>
-                </div>
-                <div class="portal-right">
-                  <span class="muted">{{ cand.portalRuns.indeed.applied || 0 }} applied</span>
-                  <button type="button" class="btn btn-sm" (click)="go('/indeed')">Open</button>
-                </div>
-              </div>
-
-              <div class="portal-row">
-                <div>
-                  <strong>Global Remote Boards</strong>
+                  <strong>Industry Talent Markets</strong>
                   <span class="badge" [class.badge-green]="(cand.globalSummary?.total || 0) > 0" [class.badge-slate]="(cand.globalSummary?.total || 0) === 0">
                     {{ (cand.globalSummary?.total || 0) > 0 ? (cand.globalSummary?.total + ' matches') : 'READY' }}
                   </span>
                 </div>
                 <div class="portal-right">
                   <span class="muted">{{ cand.globalSummary?.applied || 0 }} applied</span>
-                  <button type="button" class="btn btn-sm" (click)="go('/global')">Open</button>
+                  <button type="button" class="btn btn-sm" (click)="go('/markets')">Open</button>
                 </div>
               </div>
             </div>
 
             @if (topKeywords(cand).length) {
               <div class="demand-section">
-                <div class="demand-title">Top Demand Keywords (Live Naukri Market)</div>
+                <div class="demand-title">Top Demand Keywords (Live Auto-Apply Market)</div>
                 @for (k of topKeywords(cand); track k.label) {
                   <div class="demand-item">
                     <div class="demand-head">
@@ -269,8 +256,8 @@ interface MissingSkillItem {
     .kpi-val.blue { color: #2563eb; }
     .kpi-sub { font-size: 11.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; }
-    .panel { display: flex; flex-direction: column; gap: 12px; }
+    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+    .panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
     .panel-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid #f1f5f9; }
     .panel-head h3 { margin: 0 0 2px; font-size: 15px; color: #0f172a; }
     .summary-pill { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; border-radius: 8px; padding: 8px 11px; font-size: 12.5px; }
@@ -333,7 +320,6 @@ export class InsightsMfeComponent {
         (acc, s) =>
           acc +
           (s.portalRuns?.naukri?.applied || 0) +
-          (s.portalRuns?.indeed?.applied || 0) +
           (s.globalSummary?.applied || 0),
         0
       )
@@ -348,16 +334,15 @@ export class InsightsMfeComponent {
     if (!c) return 0;
     let n = 0;
     if (c.naukri_status === 'ACTIVE') n++;
-    if (c.indeed_status === 'ACTIVE') n++;
     if ((c.globalSummary?.total || 0) > 0) n++;
     return n;
   });
 
   readonly topKeywordDemand = computed(() => {
     const c = this.activeCandidate();
-    if (!c) return { label: 'Run Naukri to measure', count: 0 };
+    if (!c) return { label: 'Run Auto-Apply to measure', count: 0 };
     const top = this.topKeywords(c)[0];
-    return top ? { label: top.label, count: top.count } : { label: 'Run Naukri to measure', count: 0 };
+    return top ? { label: top.label, count: top.count } : { label: 'Run Auto-Apply to measure', count: 0 };
   });
 
   onSelectCandidate(id: string): void {
@@ -412,7 +397,7 @@ export class InsightsMfeComponent {
   }
 
   exportCsv(): void {
-    const header = ['Name', 'Email', 'Location', 'Status', 'Naukri Applied', '3-Tick Validated', 'Indeed Applied', 'Global Matches', 'Keywords Count'];
+    const header = ['Name', 'Email', 'Location', 'Status', 'Auto-Apply Sent', '3-Tick Validated', 'Market Matches', 'Keywords Count'];
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const rows = this.store.students().map((s) =>
       [
@@ -422,7 +407,6 @@ export class InsightsMfeComponent {
         s.status,
         s.portalRuns?.naukri?.applied || 0,
         s.portalRuns?.naukri?.nativeReady || 0,
-        s.portalRuns?.indeed?.applied || 0,
         s.globalSummary?.total || 0,
         (s.approved_keywords || []).length,
       ]
@@ -445,8 +429,7 @@ export class InsightsMfeComponent {
     if ((c.approved_keywords || []).length >= 8) score += 20;
     else if ((c.approved_keywords || []).length >= 3) score += 10;
     if ((c.target_roles || []).length >= 1) score += 10;
-    if (c.naukri_status === 'ACTIVE') score += 15;
-    if (c.indeed_status === 'ACTIVE') score += 10;
+    if (c.naukri_status === 'ACTIVE') score += 25;
     if ((c.globalSummary?.total || 0) > 0) score += 10;
     return Math.min(100, score);
   }
@@ -461,17 +444,17 @@ export class InsightsMfeComponent {
         ok: kwCount >= 8,
       },
       {
-        label: 'Multi-Portal Active Coverage',
-        detail: c.naukri_status === 'ACTIVE' && c.indeed_status === 'ACTIVE'
-          ? 'Connected on both Naukri & Indeed plus Global Search.'
-          : 'Connect both Naukri & Indeed to maximize India + Global interview calls.',
-        ok: c.naukri_status === 'ACTIVE' && c.indeed_status === 'ACTIVE',
+        label: 'Multi-Channel Active Coverage',
+        detail: c.naukri_status === 'ACTIVE' && (c.globalSummary?.total || 0) > 0
+          ? 'Connected on Auto-Apply plus Industry Talent Markets.'
+          : 'Connect Auto-Apply and explore Industry Talent Markets to maximize India + Global interview calls.',
+        ok: c.naukri_status === 'ACTIVE' && (c.globalSummary?.total || 0) > 0,
       },
       {
-        label: `Global Search & Per-JD Tailored CV (${regions})`,
+        label: `Industry Talent Markets & Per-JD Tailored CV (${regions})`,
         detail: (c.globalSummary?.total || 0) > 0
-          ? `${c.globalSummary?.total} verified matches ready with bolded ATS Tailored CVs.`
-          : 'Run Global Search to generate JD-tailored CVs & gap reports for direct company careers.',
+          ? `${c.globalSummary?.total} verified matches ready with ATS Tailored CVs.`
+          : 'Use Industry Talent Markets & ATS CV Studio to generate JD-tailored CVs for direct company portals.',
         ok: (c.globalSummary?.total || 0) > 0,
       },
     ];
@@ -495,19 +478,19 @@ export class InsightsMfeComponent {
           : exp >= 2
             ? `Mid-Senior ${primaryRole}`
             : `Associate ${primaryRole}`;
-    const liftPct = (c.indeed_status !== 'ACTIVE' ? 25 : 10) + ((c.globalSummary?.total || 0) === 0 ? 20 : 10) + (this.gapSkills().length ? 15 : 10);
+    const liftPct = (c.naukri_status !== 'ACTIVE' ? 25 : 10) + ((c.globalSummary?.total || 0) === 0 ? 20 : 10) + (this.gapSkills().length ? 15 : 10);
     return {
       outlook: exp >= 10 ? 'High Enterprise Demand' : 'Strong Growth Market',
       nextRole,
       trajectoryNote: `Based on ${exp} yrs experience & ${(c.approved_keywords || []).length} verified skills across India + Global boards.`,
       interviewLift: `+${liftPct}% more calls`,
-      liftNote: 'Projected when combining 3-tick Naukri + Indeed + JD-tailored Global CVs.',
+      liftNote: 'Projected when combining 3-tick Auto-Apply + Industry Talent Markets + JD-tailored ATS CVs.',
       actions: [
         'Run Missing Skill Radar above and add top 2–3 high-impact skills you genuinely hold.',
-        'Use Global Search per-JD Tailored CVs (with exact Month/Year dates & bold metrics) for direct enterprise career portals.',
+        'Use Industry Talent Markets & ATS CV Studio for per-JD Tailored CVs on direct enterprise career portals.',
         exp >= 8
           ? 'Target Leadership / Architecture / Cloud Transformation roles in UK, Europe, UAE & India GCCs.'
-          : 'Keep Naukri & Indeed active daily (50/day quota) while targeting high-growth product companies on Global Search.',
+          : 'Keep Auto-Apply active daily (50/day quota) while targeting high-growth employers in Industry Talent Markets.',
       ],
     };
   }

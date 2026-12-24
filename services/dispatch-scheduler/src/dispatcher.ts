@@ -55,8 +55,7 @@ export async function runPermissionGatedDispatch(
     }
 
     for (const mod of effectiveModules) {
-      const modStatus =
-        mod === 'naukri' ? cand.naukri_status : mod === 'indeed' ? cand.indeed_status : cand.global_status;
+      const modStatus = mod === 'naukri' ? cand.naukri_status : cand.global_status;
       if (modStatus !== 'ACTIVE') continue;
 
       const targetQueue = queues[mod];

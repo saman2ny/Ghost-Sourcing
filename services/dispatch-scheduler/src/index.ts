@@ -10,7 +10,6 @@ async function start() {
   const dispatchQueue = new Queue('autoshortlist-dispatch', { connection: redis });
   const moduleQueues = {
     naukri: new Queue('worker-naukri', { connection: redis }),
-    indeed: new Queue('worker-indeed', { connection: redis }),
     global: new Queue('worker-global', { connection: redis }),
   };
 

@@ -26,7 +26,7 @@ struct GatewayState {
     auth_url: String,
     candidate_url: String,
     portal_url: String,
-    global_url: String,
+    markets_url: String,
     legacy_url: String,
 }
 
@@ -36,11 +36,11 @@ async fn health() -> impl IntoResponse {
 
 /// Routes each `/api/*` call to its dedicated microservice cleanly.
 fn pick_upstream<'a>(st: &'a GatewayState, method: &Method, path: &str) -> &'a str {
-    if path == "/api/auth/me" || path == "/api/auth/logout" || path == "/api/auth/login" {
+    if path == "/api/auth/me" || path == "/api/auth/logout" {
         return &st.auth_url;
     }
-    if path.contains("/global-search/") || path.contains("/global-matches") {
-        return &st.global_url;
+    if path.starts_with("/api/markets/") || path == "/api/markets" {
+        return &st.markets_url;
     }
     if path.starts_with("/api/portal/sessions/")
         || path.starts_with("/api/copilot/")
@@ -68,7 +68,7 @@ fn pick_upstream<'a>(st: &'a GatewayState, method: &Method, path: &str) -> &'a s
     {
         return &st.candidate_url;
     }
-    // Browser-worker triggers (login, portal-setup, Naukri/Indeed auto-apply, scout-counts)
+    // Browser-worker triggers (login, portal-setup, Naukri auto-apply, scout-counts)
     // route seamlessly to the live Playwright-sidecar gateway with zero disruption.
     &st.legacy_url
 }
@@ -134,7 +134,7 @@ async fn main() {
         auth_url: std::env::var("AUTH_SERVICE_URL").unwrap_or_else(|_| "http://auth-service:4001".into()),
         candidate_url: std::env::var("CANDIDATE_SERVICE_URL").unwrap_or_else(|_| "http://candidate-service:4002".into()),
         portal_url: std::env::var("PORTAL_SERVICE_URL").unwrap_or_else(|_| "http://portal-service:4003".into()),
-        global_url: std::env::var("GLOBAL_SERVICE_URL").unwrap_or_else(|_| "http://global-service:4004".into()),
+        markets_url: std::env::var("MARKETS_SERVICE_URL").unwrap_or_else(|_| "http://talent-markets-service:4005".into()),
         legacy_url: std::env::var("LEGACY_API_URL").unwrap_or_else(|_| "http://api-gateway:3001".into()),
     });
 

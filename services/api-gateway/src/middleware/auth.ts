@@ -4,7 +4,42 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { AppEnv, PlatformRole, PlatformUserRow } from '@autoshortlist/shared-core';
 
 export const SESSION_COOKIE_NAME = 'as_l5_session';
+export const JWT_COOKIE_NAME = 'as_token';
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Verifies an HS256 JWT (issued by auth-service in `as_token` cookie or Bearer header)
+ * using Node's built-in `crypto` with zero extra dependencies.
+ */
+function verifyHs256Jwt(token: string | undefined, secret: string): { id: string; role: PlatformRole } | null {
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [headerB64, payloadB64, sigB64] = parts;
+  const expected = crypto
+    .createHmac('sha256', secret)
+    .update(`${headerB64}.${payloadB64}`)
+    .digest('base64url');
+
+  const sigBuf = Buffer.from(sigB64);
+  const expBuf = Buffer.from(expected);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+
+  try {
+    const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
+      id?: string;
+      role?: PlatformRole;
+      exp?: number;
+    };
+    if (!payload.id) return null;
+    if (payload.exp && Date.now() / 1000 > payload.exp) return null;
+    return { id: payload.id, role: payload.role || 'INDIVIDUAL_USER' };
+  } catch {
+    return null;
+  }
+}
 
 export interface SessionPayload {
   uid: string;
@@ -55,11 +90,31 @@ export function parseCookies(header = ''): Record<string, string> {
 }
 
 export function createAuthMiddleware(env: AppEnv, supabase: SupabaseClient) {
+  const isApiReq = (req: Request): boolean =>
+    (req.originalUrl || '').startsWith('/api/') ||
+    (req.baseUrl || '').startsWith('/api/') ||
+    req.path.startsWith('/api/');
+
   const requireAuth = async (req: AuthedRequest, res: Response, next: NextFunction) => {
     const cookies = parseCookies(req.headers.cookie);
-    const session = verifySessionToken(cookies[SESSION_COOKIE_NAME], env.SESSION_SECRET);
+    const jwtSecret = process.env.JWT_SECRET || 'change-me-in-production';
+    const authHeader = String(req.headers.authorization || '').trim();
+    const bearer = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+
+    let session = verifySessionToken(cookies[SESSION_COOKIE_NAME], env.SESSION_SECRET);
     if (!session) {
-      if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Authentication required' });
+      const jwtClaims =
+        verifyHs256Jwt(cookies[JWT_COOKIE_NAME], jwtSecret) ||
+        verifyHs256Jwt(bearer, jwtSecret) ||
+        verifyHs256Jwt(cookies[JWT_COOKIE_NAME], env.SESSION_SECRET) ||
+        verifyHs256Jwt(bearer, env.SESSION_SECRET);
+      if (jwtClaims) {
+        session = { uid: jwtClaims.id, role: jwtClaims.role, exp: Date.now() + SESSION_TTL_MS };
+      }
+    }
+
+    if (!session) {
+      if (isApiReq(req)) return res.status(401).json({ error: 'Authentication required' });
       return res.redirect('/login');
     }
 
@@ -70,14 +125,14 @@ export function createAuthMiddleware(env: AppEnv, supabase: SupabaseClient) {
       .single();
 
     if (error || !user) {
-      if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Invalid session' });
+      if (isApiReq(req)) return res.status(401).json({ error: 'Invalid session' });
       return res.redirect('/login');
     }
 
     const row = user as PlatformUserRow;
     if (!row.is_active || row.is_login_revoked) {
       res.setHeader('Set-Cookie', `${SESSION_COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`);
-      if (req.path.startsWith('/api/')) return res.status(403).json({ error: 'Account revoked or inactive' });
+      if (isApiReq(req)) return res.status(403).json({ error: 'Account revoked or inactive' });
       return res.redirect('/login');
     }
 

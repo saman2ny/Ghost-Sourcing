@@ -8,7 +8,7 @@
  *   Individual/Personal Users, Active Runs, Token Consumption).
  * - Institute management: search, toggle ACTIVE / SUSPENDED, inline update
  *   seat limits (`max_candidates`), token limits (`token_limit`), and granted
- *   modules (`naukri`, `indeed`, `global`).
+ *   modules (`naukri`, `global`).
  * - Quick tabs to inspect Individual (Layman) users separately from Institute
  *   candidates.
  * ============================================================================
@@ -18,7 +18,16 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { InstituteRecord, InstituteStore } from '@mfe/shared-api';
+import {
+  FEATURE_CATALOG,
+  FeatureKey,
+  InstituteRecord,
+  InstituteStore,
+  PLAN_PRESETS,
+  PlanTier,
+  detectPlanTier,
+  sanitizeFeatureList,
+} from '@mfe/shared-api';
 
 @Component({
   selector: 'mfe-father',
@@ -67,6 +76,9 @@ import { InstituteRecord, InstituteStore } from '@mfe/shared-api';
             <button type="button" class="btn btn-sm" [class.btn-accent]="tab() === 'institutes'" (click)="tab.set('institutes')">
               Organizations ({{ store.institutes().length }})
             </button>
+            <button type="button" class="btn btn-sm" [class.btn-accent]="tab() === 'matrix'" (click)="tab.set('matrix')">
+              Feature Matrix
+            </button>
             <button type="button" class="btn btn-sm" [class.btn-accent]="tab() === 'requests'" (click)="tab.set('requests')">
               Recharge &amp; Seat Requests ({{ totalPendingRequests() }})
             </button>
@@ -98,6 +110,7 @@ import { InstituteRecord, InstituteStore } from '@mfe/shared-api';
                       >
                         {{ inst.status }}
                       </span>
+                      <span class="badge badge-blue">{{ planTierOf(inst) }}</span>
                       <span class="badge badge-slate">
                         Seats: {{ inst.candidates_created_count || 0 }} / {{ inst.max_candidates || 0 }}
                       </span>
@@ -106,14 +119,15 @@ import { InstituteRecord, InstituteStore } from '@mfe/shared-api';
                       </span>
                     </div>
                     <div class="mod-row">
-                      @for (m of allModules; track m) {
+                      @for (m of coreFeatures; track m.key) {
                         <button
                           type="button"
                           class="mod-pill"
-                          [class.active]="hasModule(inst, m)"
-                          (click)="toggleModule(inst, m)"
+                          [disabled]="savingOrgId() === inst.id"
+                          [class.active]="hasModule(inst, m.key)"
+                          (click)="toggleModule(inst, m.key)"
                         >
-                          {{ hasModule(inst, m) ? '✓ ' : '+ ' }}{{ m }}
+                          {{ hasModule(inst, m.key) ? '✓ ' : '+ ' }}{{ m.label }}
                         </button>
                       }
                     </div>
@@ -177,6 +191,75 @@ import { InstituteRecord, InstituteStore } from '@mfe/shared-api';
               </div>
             } @empty {
               <div class="muted empty">No matching institutes found.</div>
+            }
+          </div>
+        } @else if (tab() === 'matrix') {
+          <div class="matrix-stack">
+            <p class="muted matrix-note">
+              Control which Core and Business modules are enabled per organization. Changes apply immediately to each organization&rsquo;s sidebar and workspace.
+            </p>
+            @for (inst of filteredInstitutes(); track inst.id) {
+              <div class="inst-card">
+                <div class="matrix-head">
+                  <div class="title-row">
+                    <strong>{{ inst.name }}</strong>
+                    <span class="badge badge-blue">{{ planTierOf(inst) }}</span>
+                    @if (savingOrgId() === inst.id) {
+                      <span class="muted" style="font-size:12px">Saving&hellip;</span>
+                    }
+                  </div>
+                  <div class="preset-row">
+                    <span class="muted preset-lbl">Plan Preset:</span>
+                    @for (preset of planPresetNames; track preset) {
+                      <button
+                        type="button"
+                        class="btn btn-sm"
+                        [class.btn-accent]="planTierOf(inst) === preset"
+                        [disabled]="savingOrgId() === inst.id"
+                        (click)="applyPlanPreset(inst, preset)"
+                      >
+                        {{ preset }}
+                      </button>
+                    }
+                  </div>
+                </div>
+
+                <div class="matrix-group">
+                  <div class="group-lbl">CORE PLATFORM</div>
+                  <div class="mod-row">
+                    @for (m of coreFeatures; track m.key) {
+                      <button
+                        type="button"
+                        class="mod-pill"
+                        [disabled]="savingOrgId() === inst.id"
+                        [class.active]="hasModule(inst, m.key)"
+                        (click)="toggleModule(inst, m.key)"
+                      >
+                        {{ hasModule(inst, m.key) ? '✓ ' : '+ ' }}{{ m.label }}
+                      </button>
+                    }
+                  </div>
+                </div>
+
+                <div class="matrix-group">
+                  <div class="group-lbl">BUSINESS MODULES</div>
+                  <div class="mod-row">
+                    @for (m of businessFeatures; track m.key) {
+                      <button
+                        type="button"
+                        class="mod-pill"
+                        [disabled]="savingOrgId() === inst.id"
+                        [class.active]="hasModule(inst, m.key)"
+                        (click)="toggleModule(inst, m.key)"
+                      >
+                        {{ hasModule(inst, m.key) ? '✓ ' : '+ ' }}{{ m.label }}
+                      </button>
+                    }
+                  </div>
+                </div>
+              </div>
+            } @empty {
+              <div class="muted empty">No organizations match your search.</div>
             }
           </div>
         } @else if (tab() === 'requests') {
@@ -266,8 +349,8 @@ import { InstituteRecord, InstituteStore } from '@mfe/shared-api';
                     <div class="muted meta-line">{{ u.email }} &middot; {{ u.current_location || 'India' }}</div>
                   </div>
                   <div class="action-row">
-                    <button type="button" class="btn btn-sm" (click)="go('/naukri')">Naukri</button>
-                    <button type="button" class="btn btn-sm" (click)="go('/global')">Global</button>
+                    <button type="button" class="btn btn-sm" (click)="go('/auto-apply')">Auto-Apply</button>
+                    <button type="button" class="btn btn-sm" (click)="go('/markets')">Markets</button>
                     <button type="button" class="btn btn-sm" (click)="go('/logs')">Logs</button>
                   </div>
                 </div>
@@ -296,8 +379,16 @@ import { InstituteRecord, InstituteStore } from '@mfe/shared-api';
     .title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .meta-line { margin-top: 4px; }
     .mod-row { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
-    .mod-pill { border: 1px solid #e2e8f0; background: #f8fafc; color: #64748b; border-radius: 999px; padding: 2px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; text-transform: capitalize; }
+    .mod-pill { border: 1px solid #e2e8f0; background: #f8fafc; color: #64748b; border-radius: 999px; padding: 3px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; }
     .mod-pill.active { border-color: #86efac; background: #f0fdf4; color: #166534; }
+    .mod-pill:disabled { opacity: 0.6; cursor: wait; }
+    .matrix-stack { display: flex; flex-direction: column; gap: 12px; }
+    .matrix-note { margin: 0; font-size: 12.5px; }
+    .matrix-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid #f1f5f9; }
+    .preset-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .preset-lbl { font-size: 12px; font-weight: 600; }
+    .matrix-group { display: flex; flex-direction: column; gap: 4px; }
+    .group-lbl { font-size: 10.5px; font-weight: 700; color: #64748b; letter-spacing: 0.04em; }
     .action-row { display: flex; gap: 8px; flex-wrap: wrap; }
     .btn-recharge { border-color: #fed7aa; background: #fff7ed; color: #c2410c; font-weight: 600; }
     .req-alert { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; border-radius: 10px; padding: 11px 16px; font-size: 13px; }
@@ -313,14 +404,17 @@ export class FatherMfeComponent {
   readonly store = inject(InstituteStore);
   private readonly router = inject(Router);
 
-  readonly tab = signal<'institutes' | 'requests' | 'individuals'>('institutes');
+  readonly tab = signal<'institutes' | 'matrix' | 'requests' | 'individuals'>('institutes');
   readonly query = signal('');
   readonly editingId = signal<string | null>(null);
   readonly rechargingId = signal<string | null>(null);
+  readonly savingOrgId = signal<string | null>(null);
   readonly addTokensAmount = signal(500000);
   readonly editSeats = signal(10);
   readonly editTokens = signal(10000);
-  readonly allModules = ['naukri', 'indeed', 'global'];
+  readonly coreFeatures = FEATURE_CATALOG.filter((f) => f.group === 'core');
+  readonly businessFeatures = FEATURE_CATALOG.filter((f) => f.group === 'business');
+  readonly planPresetNames: Array<Exclude<PlanTier, 'Custom'>> = ['Starter', 'Growth', 'Enterprise'];
 
   readonly totalPendingRequests = computed(
     () => this.store.rechargeRequests().length + this.store.seatTopupRequests().length
@@ -346,16 +440,36 @@ export class FatherMfeComponent {
     );
   });
 
-  hasModule(inst: InstituteRecord, mod: string): boolean {
-    return (inst.granted_modules || []).some((m) => m.toLowerCase() === mod);
+  planTierOf(inst: InstituteRecord): PlanTier {
+    return detectPlanTier(inst.granted_modules);
   }
 
-  async toggleModule(inst: InstituteRecord, mod: string): Promise<void> {
-    const cur = [...(inst.granted_modules || [])];
-    const idx = cur.findIndex((m) => m.toLowerCase() === mod);
-    if (idx >= 0) cur.splice(idx, 1);
-    else cur.push(mod);
-    await this.store.updateInstitute(inst.id, { grantedModules: cur });
+  hasModule(inst: InstituteRecord, mod: FeatureKey): boolean {
+    return sanitizeFeatureList(inst.granted_modules).includes(mod);
+  }
+
+  async toggleModule(inst: InstituteRecord, mod: FeatureKey): Promise<void> {
+    if (this.savingOrgId()) return;
+    const cur = sanitizeFeatureList(inst.granted_modules);
+    const next = cur.includes(mod) ? cur.filter((m) => m !== mod) : [...cur, mod];
+    this.savingOrgId.set(inst.id);
+    try {
+      await this.store.updateInstitute(inst.id, { grantedModules: next });
+    } finally {
+      this.savingOrgId.set(null);
+    }
+  }
+
+  async applyPlanPreset(inst: InstituteRecord, preset: Exclude<PlanTier, 'Custom'>): Promise<void> {
+    if (this.savingOrgId()) return;
+    this.savingOrgId.set(inst.id);
+    try {
+      await this.store.updateInstitute(inst.id, {
+        grantedModules: [...PLAN_PRESETS[preset]],
+      });
+    } finally {
+      this.savingOrgId.set(null);
+    }
   }
 
   async toggleStatus(inst: InstituteRecord): Promise<void> {

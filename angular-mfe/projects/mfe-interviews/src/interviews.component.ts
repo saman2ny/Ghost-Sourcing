@@ -302,7 +302,7 @@ import { CandidateInterview, InstituteStore } from '@mfe/shared-api';
     .btn-danger { border-color: #fca5a5; color: #dc2626; background: #fef2f2; }
     .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
     .search-input { flex: 1; min-width: 210px; padding: 7px 11px; font-size: 12.5px; border: 1px solid #cbd5e1; border-radius: 8px; }
-    .filter-bar select { padding: 7px 10px; font-size: 12.5px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; }
+    .filter-bar select { padding: 7px 32px 7px 11px; font-size: 12.5px; border: 1px solid #cbd5e1; border-radius: 8px; background-color: #fff; }
     .table-wrap { overflow-x: auto; }
     .intv-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
     .intv-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; padding: 9px 10px; border-bottom: 1px solid #e2e8f0; background: #f8fafc; }
@@ -311,11 +311,11 @@ import { CandidateInterview, InstituteStore } from '@mfe/shared-api';
     .company-name { font-weight: 700; color: #0f172a; }
     .role-line { font-size: 12px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
     .src-chip { font-size: 10.5px; font-weight: 600; background: #f1f5f9; color: #475569; border-radius: 999px; padding: 1px 7px; }
-    .inline-select { padding: 5px 8px; font-size: 12px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; font-weight: 600; color: #1e293b; }
-    .status-sel.st-green { background: #f0fdf4; border-color: #86efac; color: #166534; }
-    .status-sel.st-blue { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
-    .status-sel.st-amber { background: #fffbeb; border-color: #fde68a; color: #92400e; }
-    .status-sel.st-rose { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+    .inline-select { padding: 5px 28px 5px 9px; font-size: 12px; border: 1px solid #cbd5e1; border-radius: 7px; background-color: #fff; font-weight: 600; color: #1e293b; }
+    .status-sel.st-green { background-color: #f0fdf4; border-color: #86efac; color: #166534; }
+    .status-sel.st-blue { background-color: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
+    .status-sel.st-amber { background-color: #fffbeb; border-color: #fde68a; color: #92400e; }
+    .status-sel.st-rose { background-color: #fef2f2; border-color: #fecaca; color: #b91c1c; }
     .date-text { font-weight: 600; color: #334155; margin-bottom: 3px; }
     .notes-cell { max-width: 220px; color: #475569; font-size: 12px; line-height: 1.4; }
     .empty-state { padding: 36px 20px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; }
@@ -327,7 +327,8 @@ import { CandidateInterview, InstituteStore } from '@mfe/shared-api';
     .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
     .three-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
     .field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: #334155; }
-    .field input, .field select, .field textarea { padding: 8px 10px; font-size: 13px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; font-family: inherit; }
+    .field input, .field textarea { padding: 8px 11px; font-size: 13px; border: 1px solid #cbd5e1; border-radius: 8px; background-color: #fff; font-family: inherit; }
+    .field select { padding: 8px 32px 8px 11px; font-size: 13px; border: 1px solid #cbd5e1; border-radius: 8px; background-color: #fff; font-family: inherit; }
     .req { color: #dc2626; font-style: normal; }
     .quick-fill { display: flex; flex-direction: column; gap: 5px; }
     .quick-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -349,7 +350,7 @@ export class InterviewsMfeComponent implements OnInit {
     'Final Round',
   ];
   readonly statuses = ['SCHEDULED', 'IN_PROGRESS', 'CLEARED', 'OFFERED', 'ON_HOLD', 'REJECTED'];
-  readonly sources = ['Naukri', 'Indeed', 'Global Search', 'Direct / Referral'];
+  readonly sources = ['Naukri', 'Greenhouse', 'Lever', 'Global Search', 'Direct / Referral'];
 
   readonly query = signal('');
   readonly filterInstitute = signal('');
@@ -460,7 +461,8 @@ export class InterviewsMfeComponent implements OnInit {
     this.fRole.set(role);
     const m = (mod || '').toLowerCase();
     if (m.includes('naukri')) this.fSource.set('Naukri');
-    else if (m.includes('indeed')) this.fSource.set('Indeed');
+    else if (m.includes('greenhouse')) this.fSource.set('Greenhouse');
+    else if (m.includes('lever')) this.fSource.set('Lever');
     else if (m.includes('global')) this.fSource.set('Global Search');
   }
 

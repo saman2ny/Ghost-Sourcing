@@ -29,11 +29,11 @@ export async function requestHumanRelay(
   supabase: SupabaseClient,
   sessionId: string,
   candidateId: string,
-  mod: 'naukri' | 'indeed',
+  mod: 'naukri',
   prompt: RelayPrompt,
   timeoutMs = 180000
 ): Promise<string> {
-  const statusCol = mod === 'naukri' ? 'naukri_status' : 'indeed_status';
+  const statusCol = 'naukri_status';
   await supabase.from('candidates').update({ [statusCol]: 'OTP_RELAY_PENDING' }).eq('id', candidateId);
 
   const payload = {

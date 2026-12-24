@@ -26,7 +26,6 @@ async function attachFastPageRouting(context: { route?: (url: string, handler: (
     if (
       url.includes('naukri.com') ||
       url.includes('static.naukimg.com') ||
-      url.includes('indeed.com') ||
       url.includes('akam')
     ) {
       return route.continue();

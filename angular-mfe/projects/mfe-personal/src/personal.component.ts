@@ -6,7 +6,7 @@
  * BUSINESS LOGIC: Clean self-service dashboard for Individual / Layman users:
  * - Own profile overview + editable location & target regions.
  * - Keyword chips + 1-click Groq AI Keyword Generator (`/api/personal/ai-keywords`).
- * - Naukri & Indeed portal status + Run / Resume / Stop controls + quota banner.
+ * - Naukri portal status + Run / Resume / Stop controls + quota banner.
  * - Quick link to Global Search & My Application Logs.
  * ============================================================================
  */
@@ -35,7 +35,7 @@ import { Candidate, InstituteStore } from '@mfe/shared-api';
               </p>
             </div>
             <div class="btn-row">
-              <button type="button" class="btn btn-sm btn-accent" (click)="go('/global')">
+              <button type="button" class="btn btn-sm btn-accent" (click)="go('/markets')">
                 Global Matches ({{ me.globalSummary?.total || 0 }})
               </button>
               <button type="button" class="btn btn-sm" (click)="go('/logs')">
@@ -48,10 +48,6 @@ import { Candidate, InstituteStore } from '@mfe/shared-api';
             <div class="metric-box">
               <div class="metric-label">NAUKRI APPLIED</div>
               <div class="metric-val green">{{ me.portalRuns.naukri.applied || 0 }}</div>
-            </div>
-            <div class="metric-box">
-              <div class="metric-label">INDEED APPLIED</div>
-              <div class="metric-val green">{{ me.portalRuns.indeed.applied || 0 }}</div>
             </div>
             <div class="metric-box">
               <div class="metric-label">GLOBAL MATCHES</div>
@@ -105,35 +101,6 @@ import { Candidate, InstituteStore } from '@mfe/shared-api';
               @if (me.naukriFlag?.message) {
                 <div class="notice">{{ me.naukriFlag?.message }}</div>
               }
-            </div>
-
-            <div class="portal-box">
-              <div class="portal-top">
-                <div class="title-row">
-                  <strong>Indeed</strong>
-                  <span class="badge" [class.badge-green]="me.indeed_status === 'ACTIVE'" [class.badge-amber]="me.indeed_status !== 'ACTIVE'">
-                    {{ me.indeed_status === 'ACTIVE' ? 'CONNECTED' : (me.indeed_status || 'NOT_CONNECTED') }}
-                  </span>
-                  @if (isRunning(me, 'indeed')) {
-                    <span class="badge badge-blue">RUNNING</span>
-                  }
-                </div>
-                <div class="btn-row">
-                  @if (me.indeed_status === 'ACTIVE') {
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-accent"
-                      [disabled]="isRunning(me, 'indeed')"
-                      (click)="store.startPortalRun(me.id, 'indeed')"
-                    >
-                      {{ isRunning(me, 'indeed') ? 'Running…' : 'Run Indeed' }}
-                    </button>
-                    @if (isRunning(me, 'indeed')) {
-                      <button type="button" class="btn btn-sm btn-danger" (click)="store.stopPortalRun(me.id, 'indeed')">Stop</button>
-                    }
-                  }
-                </div>
-              </div>
             </div>
           </div>
         </section>
@@ -246,7 +213,7 @@ export class PersonalMfeComponent {
     return c.portalRuns?.naukri?.state === 'QUOTA_PAUSED' || c.naukriFlag?.code === 'DAILY_LIMIT';
   }
 
-  isRunning(c: Candidate, mod: 'naukri' | 'indeed'): boolean {
+  isRunning(c: Candidate, mod: 'naukri'): boolean {
     return ['RUNNING', 'QUEUED', 'IN_PROGRESS'].includes(c.portalRuns?.[mod]?.state || '');
   }
 

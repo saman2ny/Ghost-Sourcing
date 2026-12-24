@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AutoShortlist — Placement &amp; Talent Markets Platform</title>
+    <meta
+      name="description"
+      content="Unified placement automation and real-time Industry Talent Markets for training institutes, staffing teams, and job seekers across India and worldwide."
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <a class="brand" href="#top">
+          <span class="brand-mark">AS</span>
+          <span class="brand-text">AutoShortlist</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#advantages">Why AutoShortlist</a>
+          <a href="#markets">Talent Markets</a>
+          <a href="#consoles">Consoles</a>
+          <a href="#pricing">Pricing</a>
+        </nav>
+        <div class="topbar-actions">
+          <a class="btn btn-ghost" data-portal-path="/candidate" href="/candidate">Sign In</a>
+          <a class="btn btn-primary" data-portal-path="/markets" href="/markets">Launch Portal</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- Hero -->
+      <section class="hero">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <div class="eyebrow">PLACEMENT EXECUTION + REAL-TIME TALENT MARKETS</div>
+            <h1>From live hiring signals to verified placements — in one console.</h1>
+            <p class="lead">
+              Most job-data tools stop at raw listings and burn search credits. AutoShortlist combines
+              sub-100ms Industry Talent Markets across 15+ direct ATS platforms with AI CV tailoring,
+              automated apply queues, duplicate guards, and round-by-round interview tracking.
+            </p>
+            <div class="hero-cta">
+              <a class="btn btn-primary btn-lg" data-portal-path="/markets" href="/markets">Open Talent Markets</a>
+              <a class="btn btn-outline btn-lg" href="#consoles">Choose Your Console</a>
+            </div>
+            <div class="trust-row">
+              <div class="stat">
+                <strong id="stat-jobs">27,700+</strong>
+                <span>Deduplicated Roles</span>
+              </div>
+              <div class="stat">
+                <strong id="stat-companies">3,080+</strong>
+                <span>Active Companies</span>
+              </div>
+              <div class="stat">
+                <strong>15+</strong>
+                <span>Direct ATS &amp; Boards</span>
+              </div>
+              <div class="stat">
+                <strong>&lt;70ms</strong>
+                <span>Rust Query Latency</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interactive Live Industry Showcase (Original Editorial Dark Card) -->
+          <div class="hero-panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-kicker">LIVE MARKET INDEX</div>
+                <div class="panel-title">Industry Talent Markets</div>
+              </div>
+              <span class="live-badge" id="live-indicator">Live Feed</span>
+            </div>
+
+            <div class="pillar-tabs" role="tablist" aria-label="Core capabilities">
+              <button type="button" class="p-tab active" data-pillar="execution">01 Execution</button>
+              <button type="button" class="p-tab" data-pillar="pricing">02 Zero Credit Burn</button>
+              <button type="button" class="p-tab" data-pillar="coverage">03 India + Global</button>
+              <button type="button" class="p-tab" data-pillar="freshness">04 Ghost Filter</button>
+              <button type="button" class="p-tab" data-pillar="workflow">05 Multi-Tenant</button>
+            </div>
+
+            <div class="pillar-card" id="pillar-detail">
+              <h3 id="pillar-heading">End-to-End Placement Execution</h3>
+              <p id="pillar-body">
+                Match candidates against live JDs, generate ATS-safe tailored CVs with Before/After diffs,
+                run the Auto-Apply Engine, and track every interview round to offer.
+              </p>
+            </div>
+
+            <div class="hub-list" id="live-hubs">
+              <!-- Populated live from /api/markets/summary with static fallback -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5 Advantages (Zero-Noise Flipped Pros) -->
+      <section class="section" id="advantages">
+        <div class="container">
+          <div class="section-head">
+            <div class="eyebrow">BUILT FOR PLACEMENT OUTCOMES</div>
+            <h2>Five structural advantages over credit-metered job boards</h2>
+          </div>
+
+          <div class="adv-grid">
+            <article class="adv-card">
+              <span class="adv-num">01</span>
+              <h3>End-to-End Placement Execution</h3>
+              <p>
+                Moves past discovery with candidate-to-JD keyword matching, 1-click AI CV tailoring,
+                ATS CV Studio, Auto-Apply Engine, and full interview round tracking.
+              </p>
+            </article>
+            <article class="adv-card">
+              <span class="adv-num">02</span>
+              <h3>Predictable Seat Pricing</h3>
+              <p>
+                Flat candidate-seat plans and a transparent AI token wallet replace per-search and
+                per-export credit meters that punish daily placement operations.
+              </p>
+            </article>
+            <article class="adv-card">
+              <span class="adv-num">03</span>
+              <h3>Deep India + Global Coverage</h3>
+              <p>
+                Unifies direct enterprise feeds (Workday, Oracle HCM, Phenom, Eightfold, SuccessFactors,
+                Greenhouse, Lever) with India-native career board coverage across Tier-1 to Tier-5 employers.
+              </p>
+            </article>
+            <article class="adv-card">
+              <span class="adv-num">04</span>
+              <h3>Freshness-First Ghost Filtering</h3>
+              <p>
+                Classifies every role into Early Applicant (&le;72h), Fresh (&le;35d), and Stale (&gt;35d)
+                so teams apply first instead of wasting effort on 90-day evergreen postings.
+              </p>
+            </article>
+            <article class="adv-card">
+              <span class="adv-num">05</span>
+              <h3>Accountable Multi-Tenant Workflow</h3>
+              <p>
+                Built-in cross-track duplicate-application guard, company hiring velocity rankings,
+                saved hiring signals, and CSV exports in one console.
+              </p>
+            </article>
+            <article class="adv-card adv-card-accent">
+              <span class="adv-num">06</span>
+              <h3>100% Web-Native — Zero Extensions</h3>
+              <p>
+                Full job descriptions hydrate directly inside the web drawer. Operators qualify roles,
+                tailor resumes, and track submissions without installing browser extensions.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Common Entry Hub for All 3 Dashboards -->
+      <section class="section section-muted" id="consoles">
+        <div class="container">
+          <div class="section-head">
+            <div class="eyebrow">ONE PLATFORM · THREE WORKSPACES</div>
+            <h2>Choose your console</h2>
+          </div>
+
+          <div class="console-grid">
+            <div class="console-card">
+              <div class="console-tag">B2B / INSTITUTES &amp; ACADEMIES</div>
+              <h3>Organization Console</h3>
+              <p>
+                Manage 25 to 500+ students, monitor seat &amp; AI token quotas, run Auto-Apply queues,
+                explore Industry Talent Markets, and track company-by-company interview rounds.
+              </p>
+              <ul class="check-list">
+                <li>Candidate Seats &amp; AI Token Recharge</li>
+                <li>Industry Talent Markets + Hiring Velocity</li>
+                <li>Cross-Track Dedupe Guard &amp; Interview Tracker</li>
+              </ul>
+              <a class="btn btn-primary" data-portal-path="/markets" href="/markets">Open Organization Console</a>
+            </div>
+
+            <div class="console-card">
+              <div class="console-tag">B2C / INDIVIDUAL CANDIDATES</div>
+              <h3>Candidate Portal</h3>
+              <p>
+                Build an ATS-ready master CV, tailor resumes per JD in seconds, discover early-applicant
+                roles across India and worldwide, and track your own applications.
+              </p>
+              <ul class="check-list">
+                <li>ATS CV Studio &amp; Fact-Locked AI Tailoring</li>
+                <li>Early Applicant (&le;72h) Direct Career Boards</li>
+                <li>Personal Interview &amp; Application History</li>
+              </ul>
+              <a class="btn btn-outline" data-portal-path="/candidate" href="/candidate">Open Candidate Portal</a>
+            </div>
+
+            <div class="console-card">
+              <div class="console-tag">PLATFORM OPERATIONS</div>
+              <h3>Super Admin Console</h3>
+              <p>
+                Provision new institutes, approve seat top-ups and AI token recharges, monitor platform-wide
+                sync health, and review global placement analytics.
+              </p>
+              <ul class="check-list">
+                <li>Multi-Tenant Institute Quota Management</li>
+                <li>AI Token Recharge Approvals &amp; Usage Ledger</li>
+                <li>System-Wide Logs &amp; Pipeline Visibility</li>
+              </ul>
+              <a class="btn btn-outline" data-portal-path="/super-admin" href="/super-admin">Open Super Admin</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Talent Markets Quick Jump -->
+      <section class="section" id="markets">
+        <div class="container">
+          <div class="section-head">
+            <div class="eyebrow">DIRECT HUB ROUTES</div>
+            <h2>Jump directly into any Industry Talent Market</h2>
+          </div>
+          <div class="market-grid" id="market-cards">
+            <!-- Populated live from /api/markets/summary -->
+          </div>
+        </div>
+      </section>
+
+      <!-- Transparent Seat-Based Pricing -->
+      <section class="section section-muted" id="pricing">
+        <div class="container">
+          <div class="section-head">
+            <div class="eyebrow">SIMPLE PRICING · ZERO SEARCH CREDITS</div>
+            <h2>Seat-based plans built for placement teams</h2>
+          </div>
+          <div class="pricing-grid">
+            <div class="price-card">
+              <div class="price-tier">Individual</div>
+              <div class="price-val">B2C Self-Serve</div>
+              <p class="muted">For active job seekers running their own search.</p>
+              <ul class="check-list">
+                <li>Unlimited Talent Markets search &amp; signals</li>
+                <li>ATS CV Studio + AI JD tailoring wallet</li>
+                <li>Personal interview &amp; application tracker</li>
+              </ul>
+              <a class="btn btn-outline" data-portal-path="/candidate" href="/candidate">Start as Candidate</a>
+            </div>
+
+            <div class="price-card price-featured">
+              <div class="price-tier">Institute / Academy</div>
+              <div class="price-val">25 – 250 Seats</div>
+              <p class="muted">For placement academies &amp; training institutes.</p>
+              <ul class="check-list">
+                <li>Full Organization Console + Seat Caps</li>
+                <li>Auto-Apply Engine + Industry Talent Markets</li>
+                <li>Hiring Companies Velocity + CSV Export</li>
+                <li>Pooled AI Token Wallet with Recharge</li>
+              </ul>
+              <a class="btn btn-primary" data-portal-path="/markets" href="/markets">Launch Institute Console</a>
+            </div>
+
+            <div class="price-card">
+              <div class="price-tier">Enterprise &amp; Staffing</div>
+              <div class="price-val">Custom Volume</div>
+              <p class="muted">For universities and high-volume staffing agencies.</p>
+              <ul class="check-list">
+                <li>Custom enterprise ATS board onboarding</li>
+                <li>Dedicated proxy lanes &amp; 2-hour sync SLA</li>
+                <li>Multi-branch Super Admin governance</li>
+              </ul>
+              <a class="btn btn-outline" data-portal-path="/super-admin" href="/super-admin">Open Super Admin</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <div class="brand">
+          <span class="brand-mark">AS</span>
+          <span class="brand-text">AutoShortlist</span>
+        </div>
+        <div class="footer-links">
+          <a data-portal-path="/markets" href="/markets">Talent Markets</a>
+          <a data-portal-path="/cv-builder" href="/cv-builder">ATS CV Studio</a>
+          <a data-portal-path="/candidate" href="/candidate">Candidate Portal</a>
+          <a data-portal-path="/super-admin" href="/super-admin">Super Admin</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

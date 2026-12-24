@@ -11,7 +11,7 @@ const RECHARGE_REQUESTS_KEY = 'autoshortlist:token_recharge_requests';
 export function createIndividualRoutes(
   supabase: SupabaseClient,
   redis: Redis,
-  queues?: { naukri: Queue; indeed: Queue }
+  queues?: { naukri: Queue }
 ): Router {
   const router = Router();
 
@@ -102,9 +102,6 @@ export function createIndividualRoutes(
     if (queues && updated) {
       if (updated.naukri_status === 'ACTIVE') {
         await queues.naukri.add('profile-sync', { candidateId }, { removeOnComplete: { count: 20 } }).catch(() => {});
-      }
-      if (updated.indeed_status === 'ACTIVE') {
-        await queues.indeed.add('profile-sync', { candidateId }, { removeOnComplete: { count: 20 } }).catch(() => {});
       }
     }
 

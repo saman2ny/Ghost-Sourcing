@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Router, Response } from 'express';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { AppEnv, PlatformUserRow, hashPassword, verifyPassword } from '@autoshortlist/shared-core';
@@ -10,19 +11,48 @@ export function createAuthRoutes(
 ): Router {
   const router = Router();
 
+  // Sliding-window brute-force guard: max 10 failed logins per (IP + email) per 15 min.
+  const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+  const MAX_LOGIN_FAILURES = 10;
+  const loginFailures = new Map<string, { count: number; resetAt: number }>();
+
+  const getRateKey = (req: AuthedRequest, email: string) => {
+    const ip = String(req.headers['x-forwarded-for'] || req.ip || 'unknown').split(',')[0].trim();
+    return `${ip}:${email}`;
+  };
+
   router.post('/login', async (req, res) => {
     const { email, password } = (req.body || {}) as { email?: string; password?: string };
     if (!email || !password) {
       return res.status(400).json({ error: 'Email and password are required' });
     }
 
+    const normEmail = email.trim().toLowerCase();
+    const rateKey = getRateKey(req as AuthedRequest, normEmail);
+    const now = Date.now();
+    const bucket = loginFailures.get(rateKey);
+    if (bucket && bucket.resetAt > now && bucket.count >= MAX_LOGIN_FAILURES) {
+      return res.status(429).json({ error: 'Too many login attempts. Please try again in 15 minutes.' });
+    }
+
+    const recordFailure = () => {
+      const cur = loginFailures.get(rateKey);
+      if (!cur || cur.resetAt <= now) {
+        loginFailures.set(rateKey, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+      } else {
+        cur.count += 1;
+      }
+      if (loginFailures.size > 5000) loginFailures.clear();
+    };
+
     const { data, error } = await supabase
       .from('platform_users')
       .select('*')
-      .eq('email', email.trim().toLowerCase())
+      .eq('email', normEmail)
       .single();
 
     if (error || !data) {
+      recordFailure();
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
@@ -33,14 +63,38 @@ export function createAuthRoutes(
 
     const valid = await verifyPassword(password, user.password_hash);
     if (!valid) {
+      recordFailure();
       return res.status(401).json({ error: 'Invalid credentials' });
     }
+    loginFailures.delete(rateKey);
 
     const token = signSessionToken({ uid: user.id, role: user.role }, env.SESSION_SECRET);
-    res.setHeader(
-      'Set-Cookie',
-      `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=86400`
-    );
+
+    // Issue HS256 `as_token` JWT alongside `as_l5_session` so Rust microservices
+    // (auth-service, portal-service, candidate-service) verify the exact same login session.
+    const jwtSecret = process.env.JWT_SECRET || 'change-me-in-production';
+    const b64u = (obj: unknown) =>
+      Buffer.from(JSON.stringify(obj)).toString('base64url');
+    const jwtHeader = b64u({ alg: 'HS256', typ: 'JWT' });
+    const jwtPayload = b64u({
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      institute_id: user.institute_id ?? null,
+      candidate_id: user.candidate_id ?? null,
+      must_change_password: Boolean(user.must_reset_password),
+      exp: Math.floor(Date.now() / 1000) + 7 * 86400,
+    });
+    const jwtSig = crypto
+      .createHmac('sha256', jwtSecret)
+      .update(`${jwtHeader}.${jwtPayload}`)
+      .digest('base64url');
+    const rustJwt = `${jwtHeader}.${jwtPayload}.${jwtSig}`;
+
+    res.setHeader('Set-Cookie', [
+      `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=86400`,
+      `as_token=${rustJwt}; HttpOnly; Path=/; SameSite=Lax; Max-Age=604800`,
+    ]);
 
     return res.json({
       ok: true,
@@ -71,7 +125,10 @@ export function createAuthRoutes(
   });
 
   router.post('/logout', (_req, res) => {
-    res.setHeader('Set-Cookie', `${SESSION_COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`);
+    res.setHeader('Set-Cookie', [
+      `${SESSION_COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`,
+      `as_token=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`,
+    ]);
     return res.json({ ok: true });
   });
 

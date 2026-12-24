@@ -2,7 +2,7 @@ services:
   redis:
     image: redis:7-alpine
     container_name: autoshortlist-redis
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--save", "60", "1", "--maxmemory-policy", "noeviction"]
     restart: unless-stopped
     volumes:
       - redis_data:/data
@@ -45,31 +45,14 @@ services:
       redis:
         condition: service_healthy
 
-  worker-naukri:
+  worker-auto-apply:
     build:
       context: .
       dockerfile: Dockerfile
-    command: ["node", "services/worker-naukri/dist/index.js"]
+    command: ["node", "services/worker-auto-apply/dist/index.js"]
     init: true
     ipc: host
     shm_size: "2gb"
-    restart: unless-stopped
-    env_file: .env
-    environment:
-      REDIS_URL: redis://redis:6379
-    volumes:
-      - scratch_tmp:/tmp
-    depends_on:
-      redis:
-        condition: service_healthy
-
-  worker-indeed:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    command: ["node", "services/worker-indeed/dist/index.js"]
-    init: true
-    ipc: host
     restart: unless-stopped
     env_file: .env
     environment:
@@ -125,16 +108,17 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  global-service:
+  talent-markets-service:
     build:
       context: ./rust-workspace
       dockerfile: Dockerfile
       args:
-        SERVICE: global-service
+        SERVICE: talent-markets-service
     env_file: .env
     environment:
-      PORT: 4004
+      PORT: 4005
       REDIS_URL: redis://redis:6379
+      LEGACY_API_URL: http://api-gateway:3001
     depends_on:
       redis:
         condition: service_healthy
@@ -152,7 +136,7 @@ services:
       AUTH_SERVICE_URL: http://auth-service:4001
       CANDIDATE_SERVICE_URL: http://candidate-service:4002
       PORTAL_SERVICE_URL: http://portal-service:4003
-      GLOBAL_SERVICE_URL: http://global-service:4004
+      MARKETS_SERVICE_URL: http://talent-markets-service:4005
       LEGACY_API_URL: http://api-gateway:3001
     ports:
       - "4000:4000"
@@ -160,7 +144,7 @@ services:
       - auth-service
       - candidate-service
       - portal-service
-      - global-service
+      - talent-markets-service
       - api-gateway
     restart: unless-stopped
 
@@ -173,6 +157,40 @@ services:
     depends_on:
       - bff-gateway
     restart: unless-stopped
+
+  landing-web:
+    build:
+      context: ./landing-web
+      dockerfile: Dockerfile
+    ports:
+      - "4100:80"
+    depends_on:
+      - bff-gateway
+    restart: unless-stopped
+
+  jobspy-worker:
+    build:
+      context: ./services/jobspy-worker
+      dockerfile: Dockerfile
+    env_file: .env
+    environment:
+      API_GATEWAY_URL: http://api-gateway:3001
+      JOB_INGEST_SECRET: ${JOB_INGEST_SECRET:-}
+      JOBSPY_SITES: ${JOBSPY_SITES:-indeed,naukri,linkedin,glassdoor}
+      JOBSPY_HOURS_OLD: ${JOBSPY_HOURS_OLD:-72}
+      JOBSPY_RESULTS_WANTED: ${JOBSPY_RESULTS_WANTED:-50}
+      JOBSPY_HUBS: ${JOBSPY_HUBS:-Chennai,Bengaluru,Hyderabad,Pune,Mumbai}
+      JOBSPY_PROXIES: ${JOBSPY_PROXIES:-}
+      JOBSPY_CRON: ${JOBSPY_CRON:-0 */6 * * *}
+    depends_on:
+      - api-gateway
+    restart: unless-stopped
+    mem_limit: 512m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   redis_data:

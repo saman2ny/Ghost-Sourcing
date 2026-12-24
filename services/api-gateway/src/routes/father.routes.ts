@@ -9,6 +9,7 @@ import {
   hashPassword,
 } from '@autoshortlist/shared-core';
 import { MailerService } from '../services/mailer.service';
+import { listAtsBoards, upsertAtsBoard, validateAtsBoard } from '../services/atsRegistry';
 
 const RECHARGE_REQUESTS_KEY = 'autoshortlist:token_recharge_requests';
 const SEAT_TOPUP_REQUESTS_KEY = 'autoshortlist:seat_topup_requests';
@@ -44,7 +45,6 @@ export function createFatherRoutes(
   queues: {
     dispatch: Queue;
     naukri: Queue;
-    indeed: Queue;
     global: Queue;
   },
   redis: Redis
@@ -208,7 +208,7 @@ export function createFatherRoutes(
   });
 
   router.get('/overview', async (_req, res) => {
-    const [institutesRes, individualsRes, mismatchRes, appsRes, dispatchCounts, naukriCounts, indeedCounts, globalCounts] = await Promise.all([
+    const [institutesRes, individualsRes, mismatchRes, appsRes, dispatchCounts, naukriCounts, globalCounts] = await Promise.all([
       supabase.from('institutes').select('*').order('created_at', { ascending: false }),
       supabase
         .from('candidates')
@@ -226,7 +226,6 @@ export function createFatherRoutes(
         .limit(40),
       queues.dispatch.getJobCounts('active', 'waiting', 'completed', 'failed', 'delayed'),
       queues.naukri.getJobCounts('active', 'waiting', 'completed', 'failed', 'delayed'),
-      queues.indeed.getJobCounts('active', 'waiting', 'completed', 'failed', 'delayed'),
       queues.global.getJobCounts('active', 'waiting', 'completed', 'failed', 'delayed'),
     ]);
 
@@ -250,7 +249,6 @@ export function createFatherRoutes(
       queueStats: {
         dispatch: dispatchCounts,
         naukri: naukriCounts,
-        indeed: indeedCounts,
         global: globalCounts,
       },
     });
@@ -269,7 +267,7 @@ export function createFatherRoutes(
     }
 
     const targetKeys = queueKey === 'all'
-      ? (['dispatch', 'naukri', 'indeed', 'global'] as const)
+      ? (['dispatch', 'naukri', 'global'] as const)
       : ([queueKey] as Array<keyof typeof queues>);
 
     const allJobs: Array<{
@@ -365,12 +363,92 @@ export function createFatherRoutes(
     return res.json({ ok: true });
   });
 
-  router.patch('/institutes/:id', async (req, res) => {
-    const allowed = ['status', 'granted_modules', 'granted_regions', 'max_candidates', 'token_limit', 'daily_apply_cap_per_candidate'];
-    const patch: Record<string, unknown> = {};
-    for (const key of allowed) {
-      if (key in (req.body || {})) patch[key] = req.body[key];
+  // Strict allowlist of core + business modules Super Admin can grant per organization.
+  const ALLOWED_FEATURE_MODULES = new Set([
+    'naukri',
+    'markets',
+    'cv_studio',
+    'interviews',
+    'insights',
+    'batches_outcomes',
+    'ai_interview_prep',
+    'billing_credits',
+    'offers_fees',
+    'team_permissions',
+    'candidate_alerts',
+    'white_label',
+  ]);
+  const ALLOWED_ORG_STATUSES = new Set(['ACTIVE', 'SUSPENDED', 'PAUSED', 'INACTIVE', 'REVOKED']);
+
+  const sanitizeModules = (raw: unknown): string[] => {
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set<string>();
+    for (const item of raw) {
+      if (typeof item !== 'string') continue;
+      const key = item.trim().toLowerCase();
+      if (ALLOWED_FEATURE_MODULES.has(key)) seen.add(key);
     }
+    return Array.from(seen);
+  };
+
+  router.patch('/institutes/:id', async (req, res) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const patch: Record<string, unknown> = {};
+
+    const rawStatus = body.status;
+    if (typeof rawStatus === 'string') {
+      const upper = rawStatus.trim().toUpperCase();
+      if (!ALLOWED_ORG_STATUSES.has(upper)) {
+        return res.status(400).json({ error: 'Invalid organization status' });
+      }
+      patch.status = upper;
+    }
+
+    const rawModules = 'granted_modules' in body ? body.granted_modules : body.grantedModules;
+    if (rawModules !== undefined) {
+      if (!Array.isArray(rawModules)) {
+        return res.status(400).json({ error: 'grantedModules must be an array' });
+      }
+      patch.granted_modules = sanitizeModules(rawModules);
+    }
+
+    const rawMaxCand = 'max_candidates' in body ? body.max_candidates : body.maxCandidates;
+    if (rawMaxCand !== undefined) {
+      const n = Number(rawMaxCand);
+      if (!Number.isFinite(n) || n < 0 || n > 100000) {
+        return res.status(400).json({ error: 'Invalid maxCandidates' });
+      }
+      patch.max_candidates = Math.floor(n);
+    }
+
+    const rawTokenLimit = 'token_limit' in body ? body.token_limit : body.tokenLimit;
+    if (rawTokenLimit !== undefined) {
+      const n = Number(rawTokenLimit);
+      if (!Number.isFinite(n) || n < 0 || n > 1_000_000_000) {
+        return res.status(400).json({ error: 'Invalid tokenLimit' });
+      }
+      patch.token_limit = Math.floor(n);
+    }
+
+    if ('granted_regions' in body && Array.isArray(body.granted_regions)) {
+      patch.granted_regions = body.granted_regions
+        .filter((r): r is string => typeof r === 'string')
+        .map((r) => r.trim().slice(0, 60))
+        .filter(Boolean)
+        .slice(0, 20);
+    }
+
+    if ('daily_apply_cap_per_candidate' in body) {
+      const n = Number(body.daily_apply_cap_per_candidate);
+      if (Number.isFinite(n) && n >= 1 && n <= 200) {
+        patch.daily_apply_cap_per_candidate = Math.floor(n);
+      }
+    }
+
+    if (Object.keys(patch).length === 0) {
+      return res.status(400).json({ error: 'No valid fields to update' });
+    }
+
     const { data, error } = await supabase
       .from('institutes')
       .update(patch)
@@ -504,6 +582,46 @@ export function createFatherRoutes(
   router.post('/dispatch', async (_req, res) => {
     const job = await queues.dispatch.add('manual-dispatch', { triggeredAt: new Date().toISOString() });
     return res.json({ ok: true, dispatchJobId: job.id });
+  });
+
+  router.get('/ats-boards', async (_req, res) => {
+    const boards = await listAtsBoards({ supabase, redis });
+    return res.json({ boards });
+  });
+
+  router.post('/ats-boards', async (req, res) => {
+    const body = (req.body || {}) as {
+      company?: string;
+      ats?: 'greenhouse' | 'lever' | 'ashby';
+      slug?: string;
+      enabled?: boolean;
+      validate?: boolean;
+    };
+    const ats =
+      body.ats === 'lever' ? 'lever' : body.ats === 'ashby' ? 'ashby' : body.ats === 'greenhouse' ? 'greenhouse' : null;
+    if (!body.company || !ats || !body.slug) {
+      return res.status(400).json({ error: 'company, ats (greenhouse|lever|ashby), and slug are required' });
+    }
+    try {
+      const result = await upsertAtsBoard(
+        { supabase, redis },
+        { company: body.company, ats, slug: body.slug, enabled: body.enabled, validate: body.validate }
+      );
+      return res.status(201).json({ ok: true, ...result });
+    } catch (err) {
+      return res.status(400).json({ error: err instanceof Error ? err.message : 'Board validation failed' });
+    }
+  });
+
+  router.post('/ats-boards/validate', async (req, res) => {
+    const body = (req.body || {}) as { ats?: 'greenhouse' | 'lever' | 'ashby'; slug?: string };
+    const ats =
+      body.ats === 'lever' ? 'lever' : body.ats === 'ashby' ? 'ashby' : body.ats === 'greenhouse' ? 'greenhouse' : null;
+    if (!ats || !body.slug) {
+      return res.status(400).json({ error: 'ats (greenhouse|lever|ashby) and slug are required' });
+    }
+    const validation = await validateAtsBoard({ ats, slug: body.slug });
+    return res.json(validation);
   });
 
   return router;

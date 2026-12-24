@@ -114,7 +114,6 @@ export interface Candidate {
   approved_keywords: string[];
   status: string;
   naukri_status: string;
-  indeed_status: string;
   auto_apply_paused?: boolean;
   naukriFlag?: PortalFlag | null;
   scoutCounts?: {
@@ -127,7 +126,6 @@ export interface Candidate {
   globalSummary?: { total: number; applied: number; topScore: number };
   portalRuns: {
     naukri: PortalRunState;
-    indeed: PortalRunState;
   };
 }
 

@@ -1,0 +1,658 @@
+"""
+Secondary Discovery Worker powered by python-jobspy.
+
+Responsibility: periodically query configured regional searches across Indeed,
+Naukri, LinkedIn, Glassdoor (and opt-in regional boards), sanitize rows, and
+POST chunks of up to 100 rows to API_GATEWAY_URL/api/jobs/ingest using
+X-Ingest-Secret.
+
+Failure behavior: logs structured site errors and warnings separately without
+crashing the scheduler; applies exponential backoff on LinkedIn HTTP 429 and
+paces Glassdoor requests at <= 2 req/s.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hmac
+import json
+import logging
+import os
+import re
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+import requests
+from apscheduler.schedulers.blocking import BlockingScheduler
+from apscheduler.triggers.cron import CronTrigger
+
+from sanitize import sanitize_jobspy_row
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s [jobspy-worker] %(message)s",
+)
+logger = logging.getLogger("jobspy-worker")
+
+DEFAULT_SITES = ["indeed", "naukri", "linkedin", "glassdoor"]
+SUPPORTED_SITES = {
+    "indeed",
+    "naukri",
+    "linkedin",
+    "glassdoor",
+    "seek",
+    "bayt",
+    "bdjobs",
+    "hellowork",
+    "zip_recruiter",
+}
+DEFAULT_INDIA_HUBS = ["Chennai", "Bengaluru", "Hyderabad", "Pune", "Mumbai"]
+DEFAULT_DEPARTMENT_MATRIX: dict[str, list[str]] = {
+    "HR & Recruiting": ["HR", "Talent Acquisition", "HRBP"],
+    "Tech & Engineering": ["Software Engineer", "Java", "DevOps", "Data Engineer"],
+    "Finance & Operations": ["Accountant", "Finance", "Operations", "Supply Chain"],
+    "Sales & Marketing": ["Business Development", "Marketing", "Sales"],
+}
+CHUNK_SIZE = 50
+
+
+def _load_sites() -> list[str]:
+    raw = os.getenv("JOBSPY_SITES", "")
+    if not raw.strip():
+        sites = list(DEFAULT_SITES)
+    else:
+        parsed = [s.strip().lower() for s in raw.split(",") if s.strip()]
+        # Exclude "google" intentionally because JobSpy's Google backend is currently unavailable.
+        sites = [s for s in parsed if s in SUPPORTED_SITES] or list(DEFAULT_SITES)
+    # Always prioritize Indeed first (lowest rate-limit friction) ahead of stricter boards.
+    if "indeed" in sites:
+        sites = ["indeed"] + [s for s in sites if s != "indeed"]
+    return sites
+
+
+def _load_hubs() -> list[str]:
+    raw = os.getenv("JOBSPY_HUBS", "").strip()
+    if not raw:
+        return list(DEFAULT_INDIA_HUBS)
+    hubs = [h.strip() for h in raw.split(",") if h.strip()]
+    return hubs or list(DEFAULT_INDIA_HUBS)
+
+
+def _build_default_matrix_queries() -> list[dict[str, Any]]:
+    """
+    Build the structured multi-department x India-hub query matrix.
+    Each entry carries `department` and `primary_for_dept` so Indeed covers every
+    term/city while stricter unproxied boards (LinkedIn/Naukri/Glassdoor) stay
+    paced on the primary representative term per department/hub to avoid IP blocks.
+    """
+    hubs = _load_hubs()
+    queries: list[dict[str, Any]] = []
+    for dept, terms in DEFAULT_DEPARTMENT_MATRIX.items():
+        for idx, term in enumerate(terms):
+            for city in hubs:
+                queries.append(
+                    {
+                        "department": dept,
+                        "term": term,
+                        "location": city,
+                        "country_indeed": "India",
+                        "primary_for_dept": idx == 0,
+                    }
+                )
+    return queries
+
+
+def _load_queries() -> list[dict[str, Any]]:
+    raw = os.getenv("JOBSPY_QUERIES", "").strip()
+    if not raw:
+        return _build_default_matrix_queries()
+    try:
+        data = json.loads(raw)
+        if isinstance(data, list) and data:
+            out: list[dict[str, Any]] = []
+            for q in data:
+                if isinstance(q, dict) and q.get("term"):
+                    item = dict(q)
+                    item.setdefault("department", "General")
+                    item.setdefault("primary_for_dept", True)
+                    out.append(item)
+            if out:
+                return out
+    except Exception:
+        logger.warning("Invalid JOBSPY_QUERIES JSON; falling back to multi-department India matrix")
+    return _build_default_matrix_queries()
+
+
+def _load_proxies() -> list[str] | None:
+    raw = os.getenv("JOBSPY_PROXIES", "").strip()
+    if not raw:
+        return None
+    items = [p.strip() for p in raw.split(",") if p.strip()]
+    return items or None
+
+
+_PROXY_ROTATION_IDX = 0
+_PROXY_LOCK = threading.Lock()
+
+
+def _rotated_proxies(proxies: list[str] | None) -> list[str] | None:
+    """Rotate proxy order across consecutive scrapes so LinkedIn/WAF boards don't burn a single IP."""
+    global _PROXY_ROTATION_IDX
+    if not proxies or len(proxies) <= 1:
+        return proxies
+    with _PROXY_LOCK:
+        offset = _PROXY_ROTATION_IDX % len(proxies)
+        _PROXY_ROTATION_IDX += 1
+    return proxies[offset:] + proxies[:offset]
+
+
+def _scrape_single_query(
+    query: dict[str, str],
+    sites: list[str],
+    hours_old: int,
+    results_wanted: int,
+    proxies: list[str] | None,
+) -> tuple[list[dict[str, Any]], dict[str, str], dict[str, str]]:
+    from jobspy import scrape_jobs
+
+    term = str(query.get("term", "")).strip()
+    raw_location = str(query.get("location", "India")).strip()
+    # Explicit country_indeed is required for accurate regional routing (especially when seek is enabled).
+    country_indeed = str(query.get("country_indeed", "India")).strip()
+
+    # Naukri treats commas in `location` as OR ("Chennai, India" returns all-India jobs).
+    # Strip any trailing country/state suffix so Naukri always receives city-only (e.g. "Chennai").
+    if "naukri" in sites and "," in raw_location:
+        location = raw_location.split(",")[0].strip() or raw_location
+    else:
+        location = raw_location
+
+    # Always disable fetch_description when LinkedIn is included to prevent burst HTTP 429 blocks.
+    fetch_description = (bool(proxies) or results_wanted <= 15) and ("linkedin" not in sites)
+
+    # Never combine mutually exclusive filters in one call (e.g., hours_old + easy_apply on LinkedIn,
+    # or mixing hours_old with job_type+is_remote / easy_apply on Indeed). We only pass hours_old here.
+    max_attempts = 3
+    for attempt in range(1, max_attempts + 1):
+        try:
+            # Pace Glassdoor requests to <= 2 req/s max to reduce 429 blocks
+            if "glassdoor" in sites:
+                time.sleep(0.55)
+
+            scrape_kwargs: dict[str, Any] = {
+                "site_name": sites,
+                "search_term": term,
+                "location": location,
+                "results_wanted": results_wanted,
+                "hours_old": hours_old,
+                "country_indeed": country_indeed,
+                "proxies": _rotated_proxies(proxies),
+                "description_format": "markdown",
+                "verbose": 0,
+            }
+            if fetch_description:
+                scrape_kwargs["fetch_description"] = True
+            elif "linkedin" in sites:
+                scrape_kwargs["linkedin_fetch_description"] = False
+
+            df = scrape_jobs(**scrape_kwargs)
+
+            # Log JobSpy site errors and warnings separately so blocked/429 sites are never mistaken for 0 jobs.
+            attrs = getattr(df, "attrs", {}) or {}
+            raw_errors = attrs.get("errors") or {}
+            raw_warnings = attrs.get("warnings") or {}
+            errors_by_site = {str(k): str(v)[:240] for k, v in raw_errors.items()} if isinstance(raw_errors, dict) else {}
+            warnings_by_site = {str(k): str(v)[:240] for k, v in raw_warnings.items()} if isinstance(raw_warnings, dict) else {}
+
+            if errors_by_site:
+                logger.warning("Site errors for term=%s: %s", term, json.dumps(errors_by_site))
+            if warnings_by_site:
+                logger.info("Site warnings for term=%s: %s", term, json.dumps(warnings_by_site))
+
+            if any("429" in msg for msg in errors_by_site.values()) and attempt < max_attempts:
+                backoff = 2 ** attempt
+                logger.warning("Detected HTTP 429 backoff (%ss) on attempt %s", backoff, attempt)
+                time.sleep(backoff)
+                continue
+
+            if df is None or getattr(df, "empty", True):
+                return [], errors_by_site, warnings_by_site
+
+            sanitized: list[dict[str, Any]] = []
+            for row in df.to_dict(orient="records"):
+                clean = sanitize_jobspy_row(row, default_country=country_indeed)
+                if clean:
+                    if not fetch_description and len(clean.get("description", "")) > 50_000:
+                        clean["description"] = clean["description"][:50_000]
+                    sanitized.append(clean)
+
+            return sanitized, errors_by_site, warnings_by_site
+        except Exception as exc:
+            err_msg = str(exc)
+            if "429" in err_msg and attempt < max_attempts:
+                backoff = 2 ** attempt
+                logger.warning("Rate-limited (429) scraping term=%s; retrying in %ss", term, backoff)
+                time.sleep(backoff)
+                continue
+            logger.error("Scrape failed for term=%s (%s)", term, type(exc).__name__)
+            return [], {"worker": type(exc).__name__}, {}
+
+    return [], {}, {}
+
+
+def _post_chunks(
+    api_base: str,
+    secret: str,
+    jobs: list[dict[str, Any]],
+    counts_by_department: dict[str, int],
+    errors_by_site: dict[str, str],
+    warnings_by_site: dict[str, str],
+    preserve_sync_status: bool = False,
+    error_counts_by_site: dict[str, int] | None = None,
+) -> tuple[int, int]:
+    if not secret:
+        logger.error("JOB_INGEST_SECRET is unset; skipping ingest POST")
+        return 0, 0
+
+    url = f"{api_base.rstrip('/')}/api/jobs/ingest"
+    headers = {
+        "Content-Type": "application/json",
+        "X-Ingest-Secret": secret,
+    }
+    total_added = 0
+    total_updated = 0
+
+    for idx in range(0, len(jobs), CHUNK_SIZE):
+        chunk = jobs[idx : idx + CHUNK_SIZE]
+        payload: dict[str, Any] = {
+            "source": "jobspy",
+            "jobs": chunk,
+            "countsByDepartment": counts_by_department,
+            "errorCountsBySite": error_counts_by_site or {},
+            "errorsBySite": errors_by_site,
+            "warningsBySite": warnings_by_site,
+        }
+        if preserve_sync_status:
+            payload["preserveSyncStatus"] = True
+        try:
+            resp = requests.post(url, json=payload, headers=headers, timeout=60)
+            if resp.ok:
+                data = resp.json()
+                total_added += int(data.get("added", 0))
+                total_updated += int(data.get("updated", 0))
+            else:
+                logger.warning("Ingest chunk %s rejected: HTTP %s", idx // CHUNK_SIZE + 1, resp.status_code)
+        except Exception as exc:
+            logger.error("Ingest POST failed: %s", type(exc).__name__)
+
+    return total_added, total_updated
+
+
+def run_sync_once() -> None:
+    api_base = os.getenv("API_GATEWAY_URL", "http://api-gateway:3001").strip()
+    secret = os.getenv("JOB_INGEST_SECRET", "").strip()
+    sites = _load_sites()
+    queries = _load_queries()
+    proxies = _load_proxies()
+    hours_old = int(os.getenv("JOBSPY_HOURS_OLD", "72") or "72")
+    results_wanted = int(os.getenv("JOBSPY_RESULTS_WANTED", "50") or "50")
+
+    # Pre-seed every configured department with 0 so any department that drops to 0 is visible in Sync Details.
+    counts_by_department: dict[str, int] = {}
+    for q in queries:
+        dept = str(q.get("department", "General")).strip() or "General"
+        counts_by_department.setdefault(dept, 0)
+
+    all_jobs: list[dict[str, Any]] = []
+    agg_errors: dict[str, str] = {}
+    agg_warnings: dict[str, str] = {}
+    error_counts_by_site: dict[str, int] = {}
+
+    primary_sites = ["indeed"] if "indeed" in sites else sites[:1]
+    secondary_sites = [s for s in sites if s not in primary_sites]
+    linkedin_429_streak = 0
+
+    for query in queries:
+        dept = str(query.get("department", "General")).strip() or "General"
+        # Pass 1: Indeed first (lowest rate-limit friction) across every term and India hub.
+        rows, errs, warns = _scrape_single_query(query, primary_sites, hours_old, results_wanted, proxies)
+        all_jobs.extend(rows)
+        counts_by_department[dept] = counts_by_department.get(dept, 0) + len(rows)
+        agg_errors.update(errs)
+        agg_warnings.update(warns)
+        for site_name in errs:
+            error_counts_by_site[site_name] = error_counts_by_site.get(site_name, 0) + 1
+
+        # Pass 2: Secondary boards (Naukri / LinkedIn / Glassdoor) paced with retry/backoff.
+        # Without proxies, restrict secondary boards to the primary term per department/hub
+        # and cool down LinkedIn after consecutive 429s to prevent IP blocks.
+        if secondary_sites and (proxies or bool(query.get("primary_for_dept", False))):
+            active_secondary = [
+                s for s in secondary_sites if not (s == "linkedin" and linkedin_429_streak >= 2)
+            ]
+            if active_secondary:
+                time.sleep(0.8)
+                sec_rows, sec_errs, sec_warns = _scrape_single_query(
+                    query,
+                    active_secondary,
+                    hours_old,
+                    min(results_wanted, 25) if not proxies else results_wanted,
+                    proxies,
+                )
+                all_jobs.extend(sec_rows)
+                counts_by_department[dept] = counts_by_department.get(dept, 0) + len(sec_rows)
+                agg_errors.update(sec_errs)
+                agg_warnings.update(sec_warns)
+                for site_name in sec_errs:
+                    error_counts_by_site[site_name] = error_counts_by_site.get(site_name, 0) + 1
+                if "429" in str(sec_errs.get("linkedin", "")):
+                    linkedin_429_streak += 1
+                elif "linkedin" in active_secondary:
+                    linkedin_429_streak = 0
+
+    logger.info("Per-department fetched counts: %s", json.dumps(counts_by_department))
+    if error_counts_by_site:
+        logger.warning("Per-site error counts: %s", json.dumps(error_counts_by_site))
+
+    if not all_jobs:
+        logger.info(
+            "Sync completed with 0 scraped jobs (errors=%s, warnings=%s)",
+            len(agg_errors),
+            len(agg_warnings),
+        )
+        return
+
+    added, updated = _post_chunks(
+        api_base,
+        secret,
+        all_jobs,
+        counts_by_department,
+        agg_errors,
+        agg_warnings,
+        error_counts_by_site=error_counts_by_site,
+    )
+    logger.info(
+        "Sync complete: scraped=%s added=%s updated=%s departments=%s site_errors=%s site_warnings=%s",
+        len(all_jobs),
+        added,
+        updated,
+        json.dumps(counts_by_department),
+        len(agg_errors),
+        len(agg_warnings),
+    )
+
+
+_INFLIGHT_LOCK = threading.Lock()
+_INFLIGHT_KEYS: set[str] = set()
+_CACHE_KEY_RE = re.compile(r"^[a-f0-9]{16,64}$")
+
+
+def _notify_ondemand_complete(api_base: str, secret: str, cache_key: str) -> None:
+    if not secret or not cache_key:
+        return
+    try:
+        requests.post(
+            f"{api_base.rstrip('/')}/api/jobs/ondemand-complete",
+            json={"cacheKey": cache_key},
+            headers={"Content-Type": "application/json", "X-Ingest-Secret": secret},
+            timeout=15,
+        )
+    except Exception as exc:
+        logger.warning("Failed to mark on-demand cooldown for key=%s (%s)", cache_key, type(exc).__name__)
+
+
+def _run_ondemand_task(
+    cache_key: str,
+    search_term: str,
+    location: str,
+    country_indeed: str,
+    results_wanted: int,
+    sites: list[str],
+) -> None:
+    """
+    Executes a single filter-agnostic on-demand JobSpy enrichment in a background thread
+    without blocking the 6-hour cron schedule. Prioritizes Indeed first, paces secondary
+    boards with backoff, posts in 50-row chunks via /api/jobs/ingest, and flips the
+    Redis key to 6-hour cooldown upon completion.
+    """
+    api_base = os.getenv("API_GATEWAY_URL", "http://api-gateway:3001").strip()
+    secret = os.getenv("JOB_INGEST_SECRET", "").strip()
+    proxies = _load_proxies()
+    hours_old = int(os.getenv("JOBSPY_HOURS_OLD", "72") or "72")
+
+    # Normalize and prioritize Indeed first (lowest rate-limit friction).
+    clean_sites = [s for s in sites if s in SUPPORTED_SITES] or list(DEFAULT_SITES)
+    if "indeed" in clean_sites:
+        clean_sites = ["indeed"] + [s for s in clean_sites if s != "indeed"]
+
+    primary_sites = ["indeed"] if "indeed" in clean_sites else clean_sites[:1]
+    secondary_sites = [s for s in clean_sites if s not in primary_sites]
+    query = {"term": search_term, "location": location, "country_indeed": country_indeed}
+
+    all_jobs: list[dict[str, Any]] = []
+    agg_errors: dict[str, str] = {}
+    agg_warnings: dict[str, str] = {}
+
+    try:
+        rows, errs, warns = _scrape_single_query(query, primary_sites, hours_old, results_wanted, proxies)
+        all_jobs.extend(rows)
+        agg_errors.update(errs)
+        agg_warnings.update(warns)
+
+        if secondary_sites:
+            time.sleep(0.8)
+            sec_rows, sec_errs, sec_warns = _scrape_single_query(
+                query,
+                secondary_sites,
+                hours_old,
+                min(results_wanted, 25) if not proxies else results_wanted,
+                proxies,
+            )
+            all_jobs.extend(sec_rows)
+            agg_errors.update(sec_errs)
+            agg_warnings.update(sec_warns)
+
+        added, updated = (0, 0)
+        if all_jobs:
+            added, updated = _post_chunks(
+                api_base,
+                secret,
+                all_jobs,
+                {},
+                agg_errors,
+                agg_warnings,
+                preserve_sync_status=True,
+            )
+
+        logger.info(
+            "On-demand sync complete: key=%s term=%r location=%r scraped=%s added=%s updated=%s",
+            cache_key,
+            search_term,
+            location,
+            len(all_jobs),
+            added,
+            updated,
+        )
+    except Exception as exc:
+        logger.error("On-demand task failed for key=%s (%s)", cache_key, type(exc).__name__)
+    finally:
+        _notify_ondemand_complete(api_base, secret, cache_key)
+        with _INFLIGHT_LOCK:
+            _INFLIGHT_KEYS.discard(cache_key)
+
+
+def _start_internal_server() -> ThreadingHTTPServer:
+    port = int(os.getenv("JOBSPY_INTERNAL_PORT", "8090") or "8090")
+
+    class InternalHandler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:
+            # Suppress noisy default HTTP access logs
+            return
+
+        def _send_json(self, status: int, body: dict[str, Any]) -> None:
+            raw = json.dumps(body).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self) -> None:
+            if self.path == "/health":
+                self._send_json(200, {"ok": True})
+                return
+            self._send_json(404, {"error": "Not found"})
+
+        def do_POST(self) -> None:
+            if self.path != "/on-demand":
+                self._send_json(404, {"error": "Not found"})
+                return
+
+            expected = os.getenv("JOB_INGEST_SECRET", "").strip()
+            if not expected:
+                self._send_json(503, {"error": "JOB_INGEST_SECRET is not configured"})
+                return
+            provided = str(self.headers.get("X-Ingest-Secret", "")).strip()
+            if not hmac.compare_digest(provided, expected):
+                self._send_json(401, {"error": "Unauthorized"})
+                return
+
+            try:
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                if length <= 0 or length > 65_536:
+                    self._send_json(400, {"error": "Invalid payload size"})
+                    return
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+            except Exception:
+                self._send_json(400, {"error": "Malformed JSON payload"})
+                return
+
+            cache_key = str(body.get("cacheKey", "")).strip().lower()
+            search_term = str(body.get("searchTerm", "")).strip()[:120]
+            location = str(body.get("location", "India")).strip()[:120] or "India"
+            country_indeed = str(body.get("countryIndeed", "India")).strip()[:60] or "India"
+            results_wanted = max(10, min(int(body.get("resultsWanted", 50) or 50), 100))
+            raw_sites = body.get("sites")
+            sites = (
+                [str(s).strip().lower() for s in raw_sites if isinstance(s, str)]
+                if isinstance(raw_sites, list) and raw_sites
+                else _load_sites()
+            )
+
+            if not _CACHE_KEY_RE.match(cache_key) or not search_term:
+                self._send_json(400, {"error": "Valid cacheKey and searchTerm are required"})
+                return
+
+            # Deduplicate in-flight requests for the same normalized filter key.
+            with _INFLIGHT_LOCK:
+                if cache_key in _INFLIGHT_KEYS:
+                    self._send_json(202, {"ok": True, "status": "running", "cacheKey": cache_key})
+                    return
+                _INFLIGHT_KEYS.add(cache_key)
+
+            t = threading.Thread(
+                target=_run_ondemand_task,
+                args=(cache_key, search_term, location, country_indeed, results_wanted, sites),
+                daemon=True,
+            )
+            t.start()
+            self._send_json(202, {"ok": True, "status": "queued", "cacheKey": cache_key})
+
+    server = ThreadingHTTPServer(("0.0.0.0", port), InternalHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    logger.info("Internal on-demand HTTP server listening on port %s", port)
+    return server
+
+
+def run_chennai_sweep() -> None:
+    """
+    Dedicated Chennai volume sweep with city-only location="Chennai" (critical for Naukri
+    so it never treats commas as OR), country_indeed="India", results_wanted=100 for
+    Indeed & Naukri, and linkedin_fetch_description=False to avoid 429 bursts.
+    """
+    api_base = os.getenv("API_GATEWAY_URL", "http://api-gateway:3001").strip()
+    secret = os.getenv("JOB_INGEST_SECRET", "").strip()
+    proxies = _load_proxies()
+    hours_old = int(os.getenv("JOBSPY_HOURS_OLD", "72") or "72")
+
+    terms = [
+        ("HR & Recruiting", "HR"),
+        ("HR & Recruiting", "Recruiter"),
+        ("Tech & Engineering", "Software Engineer"),
+        ("Tech & Engineering", "Java"),
+        ("Finance & Operations", "Finance"),
+        ("Finance & Operations", "Accountant"),
+        ("BPO & Support", "Voice Process"),
+        ("Sales & Marketing", "Business Development"),
+    ]
+    all_jobs: list[dict[str, Any]] = []
+    agg_errors: dict[str, str] = {}
+    agg_warnings: dict[str, str] = {}
+    per_source: dict[str, int] = {"indeed": 0, "naukri": 0, "linkedin": 0, "glassdoor": 0}
+    linkedin_429_streak = 0
+
+    for dept, term in terms:
+        q = {"term": term, "location": "Chennai", "country_indeed": "India"}
+        # Indeed + Naukri at results_wanted=100 (location="Chennai" only)
+        rows, errs, warns = _scrape_single_query(q, ["indeed", "naukri"], hours_old, 100, proxies)
+        all_jobs.extend(rows)
+        agg_errors.update(errs)
+        agg_warnings.update(warns)
+
+        # Paced LinkedIn (description disabled) + Glassdoor at results_wanted=25
+        sec_sites = ["glassdoor"] if linkedin_429_streak >= 2 else ["linkedin", "glassdoor"]
+        time.sleep(0.8)
+        sec_rows, sec_errs, sec_warns = _scrape_single_query(q, sec_sites, hours_old, 25, proxies)
+        all_jobs.extend(sec_rows)
+        agg_errors.update(sec_errs)
+        agg_warnings.update(sec_warns)
+        if "429" in str(sec_errs.get("linkedin", "")):
+            linkedin_429_streak += 1
+        elif "linkedin" in sec_sites:
+            linkedin_429_streak = 0
+
+    for r in all_jobs:
+        src = str(r.get("source", "")).replace("_jobspy", "")
+        if src in per_source:
+            per_source[src] += 1
+
+    added, updated = _post_chunks(
+        api_base, secret, all_jobs, {}, agg_errors, agg_warnings, preserve_sync_status=True
+    )
+    logger.info(
+        "Chennai sweep complete: scraped=%s added=%s updated=%s per_source=%s errors=%s",
+        len(all_jobs),
+        added,
+        updated,
+        json.dumps(per_source),
+        json.dumps(agg_errors),
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Direct Career Boards JobSpy worker")
+    parser.add_argument("--once", action="store_true", help="Run a single sync and exit")
+    parser.add_argument("--chennai-sweep", action="store_true", help="Run dedicated Chennai volume sweep and exit")
+    args = parser.parse_args()
+
+    if args.chennai_sweep:
+        run_chennai_sweep()
+        return 0
+    if args.once:
+        run_sync_once()
+        return 0
+
+    _start_internal_server()
+    cron_expr = os.getenv("JOBSPY_CRON", "0 */6 * * *").strip()
+    scheduler = BlockingScheduler(timezone="UTC")
+    scheduler.add_job(run_sync_once, CronTrigger.from_crontab(cron_expr), id="jobspy-sync")
+    logger.info("Scheduled JobSpy worker with cron='%s'", cron_expr)
+    scheduler.start()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

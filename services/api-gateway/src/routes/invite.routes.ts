@@ -30,7 +30,7 @@ export function createInviteRoutes(
   env: AppEnv,
   supabase: SupabaseClient,
   redis: Redis,
-  queues: { naukri: Queue; indeed: Queue }
+  queues: { naukri: Queue }
 ): Router {
   const router = Router();
 
@@ -61,7 +61,7 @@ export function createInviteRoutes(
     if (invite.candidateId) {
       const { data } = await supabase
         .from('candidates')
-        .select('id, locked_full_name, email, phone, current_location, target_roles, approved_keywords, naukri_status, indeed_status')
+        .select('id, locked_full_name, email, phone, current_location, target_roles, approved_keywords, naukri_status')
         .eq('id', invite.candidateId)
         .single();
       candidate = data || null;
@@ -132,7 +132,7 @@ export function createInviteRoutes(
             approved_keywords: approvedKeywords,
           })
           .eq('id', invite.candidateId)
-          .select('id, locked_full_name, email, phone, current_location, target_roles, approved_keywords, naukri_status, indeed_status')
+          .select('id, locked_full_name, email, phone, current_location, target_roles, approved_keywords, naukri_status')
           .single();
         if (error) return res.status(400).json({ error: error.message });
         invite.candidateName = fullName;
@@ -142,7 +142,7 @@ export function createInviteRoutes(
 
       const institute = await assertInstituteCanCreateCandidate(supabase, invite.instituteId);
 
-      const portalMods = invite.grantedModules.filter((m) => m === 'naukri' || m === 'indeed');
+      const portalMods = invite.grantedModules.filter((m) => m === 'naukri');
       const { data: created, error } = await supabase
         .from('candidates')
         .insert({
@@ -154,14 +154,13 @@ export function createInviteRoutes(
           current_location: currentLocation,
           target_roles: targetRoles,
           approved_keywords: approvedKeywords,
-          granted_modules: portalMods.length ? portalMods : ['naukri', 'indeed'],
+          granted_modules: portalMods.length ? portalMods : ['naukri'],
           daily_apply_cap: 25,
           status: 'ACTIVE',
           naukri_status: 'NOT_CONNECTED',
-          indeed_status: 'NOT_CONNECTED',
           auto_apply_paused: false,
         })
-        .select('id, locked_full_name, email, phone, current_location, target_roles, approved_keywords, naukri_status, indeed_status')
+        .select('id, locked_full_name, email, phone, current_location, target_roles, approved_keywords, naukri_status')
         .single();
 
       if (error || !created) {
@@ -190,8 +189,8 @@ export function createInviteRoutes(
     }
 
     const mod = String(req.params.module || '').toLowerCase();
-    if (mod !== 'naukri' && mod !== 'indeed') {
-      return res.status(400).json({ error: 'module must be naukri or indeed' });
+    if (mod !== 'naukri') {
+      return res.status(400).json({ error: 'module must be naukri' });
     }
     if (!invite.grantedModules.includes(mod)) {
       return res.status(403).json({ error: `${mod} is not enabled on this invite` });
@@ -223,15 +222,9 @@ export function createInviteRoutes(
 
     const patch: Record<string, unknown> = {};
     if (body.phone?.trim()) patch.phone = body.phone.trim();
-    if (mod === 'naukri') {
-      patch.naukri_email = portalEmail;
-      if (encryptedPortalPassword) patch.encrypted_naukri_password = encryptedPortalPassword;
-      patch.naukri_status = 'SETUP_IN_PROGRESS';
-    } else {
-      patch.indeed_email = portalEmail;
-      if (encryptedPortalPassword) patch.encrypted_indeed_password = encryptedPortalPassword;
-      patch.indeed_status = 'SETUP_IN_PROGRESS';
-    }
+    patch.naukri_email = portalEmail;
+    if (encryptedPortalPassword) patch.encrypted_naukri_password = encryptedPortalPassword;
+    patch.naukri_status = 'SETUP_IN_PROGRESS';
 
     const { error: updErr } = await supabase
       .from('candidates')
@@ -252,8 +245,8 @@ export function createInviteRoutes(
     };
     await redis.set(`setup:session:${sessionId}`, JSON.stringify(sessionState), 'EX', 900);
 
-    const targetQueue = mod === 'naukri' ? queues.naukri : queues.indeed;
-    const jobName = mod === 'naukri' ? 'setup-naukri' : 'setup-indeed';
+    const targetQueue = queues.naukri;
+    const jobName = 'setup-naukri';
     await targetQueue.add(
       jobName,
       {
@@ -289,13 +282,13 @@ export function createInviteRoutes(
 
     const { data: cand } = await supabase
       .from('candidates')
-      .select('naukri_status, indeed_status')
+      .select('naukri_status')
       .eq('id', invite.candidateId)
       .single();
 
     return res.json({
       ...session,
-      portalStatus: session.module === 'naukri' ? cand?.naukri_status : cand?.indeed_status,
+      portalStatus: cand?.naukri_status,
     });
   });
 

@@ -13,7 +13,7 @@ members = [
     "services/auth-service",
     "services/candidate-service",
     "services/portal-service",
-    "services/global-service",
+    "services/talent-markets-service",
     "services/bff-gateway",
 ]
 

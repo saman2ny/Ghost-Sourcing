@@ -20,12 +20,14 @@
       "@mfe/father": ["./projects/mfe-father/src/public-api.ts"],
       "@mfe/personal": ["./projects/mfe-personal/src/public-api.ts"],
       "@mfe/candidates": ["./projects/mfe-candidates/src/public-api.ts"],
-      "@mfe/naukri": ["./projects/mfe-naukri/src/public-api.ts"],
-      "@mfe/indeed": ["./projects/mfe-indeed/src/public-api.ts"],
-      "@mfe/global": ["./projects/mfe-global/src/public-api.ts"],
+      "@mfe/auto-apply": ["./projects/mfe-auto-apply/src/public-api.ts"],
+      "@mfe/ats": ["./projects/mfe-ats/src/public-api.ts"],
+      "@mfe/talent-markets": ["./projects/mfe-talent-markets/src/public-api.ts"],
+      "@mfe/cv-studio": ["./projects/mfe-cv-studio/src/public-api.ts"],
       "@mfe/insights": ["./projects/mfe-insights/src/public-api.ts"],
       "@mfe/interviews": ["./projects/mfe-interviews/src/public-api.ts"],
-      "@mfe/logs": ["./projects/mfe-logs/src/public-api.ts"]
+      "@mfe/logs": ["./projects/mfe-logs/src/public-api.ts"],
+      "@mfe/business": ["./projects/mfe-business/src/public-api.ts"]
     }
   },
   "angularCompilerOptions": {

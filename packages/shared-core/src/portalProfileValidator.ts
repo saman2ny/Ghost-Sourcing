@@ -7,8 +7,6 @@ export const PORTAL_LIMITS = {
   NAUKRI_KEY_SKILLS_MAX: 40,
   NAUKRI_PREFERRED_ROLES_MAX: 3,
   NAUKRI_WORK_LOCATIONS_MAX: 10,
-  INDEED_SUMMARY_MAX: 1500,
-  INDEED_BULLET_MAX: 1000,
   MASTER_CV_MAX_BYTES: 2 * 1024 * 1024,
 } as const;
 
@@ -97,37 +95,6 @@ export function validateNaukriProfile(input: {
     preferredWorkLocations,
     projectTitle: truncateSentenceSafe(input.projectTitle || `${role} Core Platform`, PORTAL_LIMITS.NAUKRI_PROJECT_TITLE_MAX),
     projectDetails: truncateSentenceSafe(rawProjDetails, projectMax),
-  };
-}
-
-export interface IndeedProfilePayload {
-  summary: string;
-  experienceBullet: string;
-  skills: string[];
-}
-
-export function validateIndeedProfile(input: {
-  targetRoles: string[];
-  approvedKeywords: string[];
-  currentLocation?: string | null;
-  summary?: string;
-  experienceBullet?: string;
-}): IndeedProfilePayload {
-  const role = input.targetRoles[0] || 'Software Engineer';
-  const loc = input.currentLocation || 'India';
-  const skills = Array.from(new Set(input.approvedKeywords.map((k) => k.trim()).filter(Boolean)));
-
-  const rawSummary =
-    input.summary?.trim() ||
-    `${role} based in ${loc} with hands-on expertise across ${skills.slice(0, 12).join(', ')}.`;
-  const rawBullet =
-    input.experienceBullet?.trim() ||
-    `Delivered scalable ${role} features with ${skills.slice(0, 8).join(', ')}, maintaining clean architecture and high production uptime.`;
-
-  return {
-    summary: truncateSentenceSafe(rawSummary, PORTAL_LIMITS.INDEED_SUMMARY_MAX),
-    experienceBullet: truncateSentenceSafe(rawBullet, PORTAL_LIMITS.INDEED_BULLET_MAX),
-    skills,
   };
 }
 

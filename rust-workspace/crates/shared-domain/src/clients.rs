@@ -5,7 +5,7 @@
 //! and `RedisPool` wraps `redis::aio::ConnectionManager` (auto-reconnecting).
 //! BUSINESS LOGIC: Gives every Rust microservice fast, zero-overhead access to
 //! the exact same Supabase tables and Redis keys (`autoshortlist:*`) used by
-//! the Playwright browser sidecars (`worker-naukri` & `worker-indeed`).
+//! the Playwright browser sidecar (`worker-naukri`).
 //! ============================================================================
 
 use redis::{aio::ConnectionManager, AsyncCommands};

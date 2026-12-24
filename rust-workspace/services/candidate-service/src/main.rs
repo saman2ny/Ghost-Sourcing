@@ -68,11 +68,11 @@ async fn list_candidates(
 ) -> Result<impl IntoResponse, ApiError> {
     let claims = verify_request_auth(&headers, &st.cfg.jwt_secret)?;
     let q = if is_father_admin(&claims) {
-        "select=id,institute_id,locked_full_name,email,phone,current_location,total_experience_years,target_roles,target_regions,approved_keywords,naukri_status,indeed_status,status,created_at&order=created_at.desc&limit=500".to_string()
+        "select=id,institute_id,locked_full_name,email,phone,current_location,total_experience_years,target_roles,target_regions,approved_keywords,naukri_status,status,created_at&order=created_at.desc&limit=500".to_string()
     } else {
         let inst_id = require_institute_id(&claims)?;
         format!(
-            "select=id,institute_id,locked_full_name,email,phone,current_location,total_experience_years,target_roles,target_regions,approved_keywords,naukri_status,indeed_status,status,created_at&institute_id=eq.{}&order=created_at.desc",
+            "select=id,institute_id,locked_full_name,email,phone,current_location,total_experience_years,target_roles,target_regions,approved_keywords,naukri_status,status,created_at&institute_id=eq.{}&order=created_at.desc",
             urlencoding::encode(&inst_id)
         )
     };

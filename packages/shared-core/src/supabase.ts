@@ -2,7 +2,7 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import Redis from 'ioredis';
 import { AppEnv } from './env';
 
-export type ModuleName = 'naukri' | 'indeed' | 'global';
+export type ModuleName = 'naukri' | 'global';
 export type TenantType = 'INSTITUTE' | 'INDIVIDUAL';
 export type PlatformRole = 'FATHER_ADMIN' | 'INSTITUTE_ADMIN' | 'INDIVIDUAL_USER' | 'OPS_SUPPORT';
 export type PortalStatus =
@@ -56,10 +56,6 @@ export interface CandidateRow {
   encrypted_naukri_password?: string | null;
   encrypted_naukri_storage_state?: string | null;
   naukri_status?: PortalStatus;
-  indeed_email?: string | null;
-  encrypted_indeed_password?: string | null;
-  encrypted_indeed_storage_state?: string | null;
-  indeed_status?: PortalStatus;
   global_status?: string;
   encrypted_password: string | null;
   encrypted_storage_state: string | null;

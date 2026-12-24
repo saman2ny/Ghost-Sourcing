@@ -11,7 +11,7 @@ import { AuthedRequest } from '../middleware/auth';
 export interface SetupSessionState {
   sessionId: string;
   candidateId: string;
-  module: 'naukri' | 'indeed';
+  module: 'naukri';
   mode: 'CREATE_NEW_ACCOUNT' | 'CONNECT_EXISTING_ACCOUNT';
   status: string;
   prompt: {
@@ -30,14 +30,14 @@ export function createPortalSetupRoutes(
   env: AppEnv,
   supabase: SupabaseClient,
   redis: Redis,
-  queues: { naukri: Queue; indeed: Queue }
+  queues: { naukri: Queue }
 ): Router {
   const router = Router();
 
   router.post('/:module/start', async (req: AuthedRequest, res) => {
     const mod = String(req.params.module || '').toLowerCase();
-    if (mod !== 'naukri' && mod !== 'indeed') {
-      return res.status(400).json({ error: 'module must be naukri or indeed' });
+    if (mod !== 'naukri') {
+      return res.status(400).json({ error: 'module must be naukri' });
     }
 
     const body = (req.body || {}) as {
@@ -93,8 +93,7 @@ export function createPortalSetupRoutes(
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(portalEmail)) {
         return res.status(400).json({ error: 'A valid Email ID is required' });
       }
-      const derivedName = portalEmail.split('@')[0].replace(/[^a-zA-Z.\s'-]/g, ' ').trim();
-      const fullName = body.lockedFullName?.trim() || (mod === 'indeed' ? (derivedName.length >= 2 ? derivedName : 'Indeed Candidate') : '');
+      const fullName = body.lockedFullName?.trim() || '';
       if (fullName.length < 2 || !/^[a-zA-Z.\s'-]+$/.test(fullName)) {
         return res.status(400).json({ error: 'Student Full Name must be at least 2 letters' });
       }
@@ -110,9 +109,9 @@ export function createPortalSetupRoutes(
         const targetRegions = Array.isArray(body.targetRegions) && body.targetRegions.length
           ? body.targetRegions.map((r) => String(r).trim()).filter(Boolean)
           : institute.granted_regions || ['India'];
-        const grantedModules = (institute.granted_modules || []).includes(mod as 'naukri' | 'indeed')
+        const grantedModules = (institute.granted_modules || []).includes('naukri')
           ? institute.granted_modules
-          : [...(institute.granted_modules || []), mod];
+          : [...(institute.granted_modules || []), 'naukri'];
 
         const { data: created, error: createErr } = await supabase
           .from('candidates')
@@ -219,15 +218,9 @@ export function createPortalSetupRoutes(
     if (body.expectedCtc !== undefined) patch.expected_ctc = body.expectedCtc.trim() || null;
     if (body.noticePeriod !== undefined) patch.notice_period = body.noticePeriod.trim() || null;
 
-    if (mod === 'naukri') {
-      patch.naukri_email = portalEmail;
-      patch.encrypted_naukri_password = encryptedPortalPassword;
-      patch.naukri_status = 'SETUP_IN_PROGRESS';
-    } else {
-      patch.indeed_email = portalEmail;
-      patch.encrypted_indeed_password = encryptedPortalPassword;
-      patch.indeed_status = 'SETUP_IN_PROGRESS';
-    }
+    patch.naukri_email = portalEmail;
+    patch.encrypted_naukri_password = encryptedPortalPassword;
+    patch.naukri_status = 'SETUP_IN_PROGRESS';
 
     const { error: updErr } = await supabase
       .from('candidates')
@@ -248,8 +241,8 @@ export function createPortalSetupRoutes(
     };
     await redis.set(`setup:session:${sessionId}`, JSON.stringify(sessionState), 'EX', 900);
 
-    const targetQueue = mod === 'naukri' ? queues.naukri : queues.indeed;
-    const jobName = mod === 'naukri' ? 'setup-naukri' : 'setup-indeed';
+    const targetQueue = queues.naukri;
+    const jobName = 'setup-naukri';
     await targetQueue.add(
       jobName,
       {
@@ -297,7 +290,7 @@ export function createPortalSetupRoutes(
 
     const { data: cand } = await supabase
       .from('candidates')
-      .select('id, institute_id, naukri_status, indeed_status')
+      .select('id, institute_id, naukri_status')
       .eq('id', session.candidateId)
       .single();
 
@@ -312,7 +305,7 @@ export function createPortalSetupRoutes(
 
     return res.json({
       ...session,
-      portalStatus: session.module === 'naukri' ? cand?.naukri_status : cand?.indeed_status,
+      portalStatus: cand?.naukri_status,
     });
   });
 
@@ -495,94 +488,6 @@ export function createPortalSetupRoutes(
     }
 
     return res.json({ ok: true, naukriProfile: body.naukriProfile });
-  });
-
-  router.get('/indeed/profile/:candidateId', async (req: AuthedRequest, res) => {
-    const candidateId =
-      req.user?.role === 'INDIVIDUAL_USER' ? req.user.candidate_id : req.params.candidateId;
-    if (!candidateId) return res.status(400).json({ error: 'candidateId is required' });
-
-    const { data: cand, error } = await supabase
-      .from('candidates')
-      .select('id, institute_id, locked_full_name, email, phone, current_location, target_roles, target_regions, approved_keywords, indeed_status, base_cv_html, cv_rating_breakdown')
-      .eq('id', candidateId)
-      .single();
-
-    if (error || !cand) return res.status(404).json({ error: 'Candidate not found' });
-    if (req.user?.role === 'INSTITUTE_ADMIN' && cand.institute_id !== req.user.institute_id) {
-      return res.status(403).json({ error: 'Forbidden' });
-    }
-    return res.json({
-      candidate: cand,
-      indeedProfile: (cand.cv_rating_breakdown as Record<string, unknown>)?.indeedProfile || null,
-    });
-  });
-
-  router.post('/indeed/profile-save', async (req: AuthedRequest, res) => {
-    const body = (req.body || {}) as {
-      candidateId?: string;
-      indeedProfile?: {
-        contact?: Record<string, unknown>;
-        sourcingStatus?: 'OPT_IN' | 'OPT_OUT';
-        preferences?: {
-          jobTitles?: string[];
-          minBasePay?: string;
-          payPeriod?: string;
-          commute?: string;
-          remote?: string;
-          jobTypes?: string[];
-          workScheduleDays?: string;
-          workScheduleShift?: string;
-          relocation?: string;
-          availableImmediately?: boolean;
-        };
-      };
-    };
-
-    const candidateId =
-      req.user?.role === 'INDIVIDUAL_USER' ? req.user.candidate_id : body.candidateId;
-    if (!candidateId || !body.indeedProfile) {
-      return res.status(400).json({ error: 'candidateId and indeedProfile are required' });
-    }
-
-    const { data: cand, error: fetchErr } = await supabase
-      .from('candidates')
-      .select('id, institute_id, indeed_status, cv_rating_breakdown, target_roles')
-      .eq('id', candidateId)
-      .single();
-
-    if (fetchErr || !cand) return res.status(404).json({ error: 'Candidate not found' });
-    if (req.user?.role === 'INSTITUTE_ADMIN' && cand.institute_id !== req.user.institute_id) {
-      return res.status(403).json({ error: 'Forbidden' });
-    }
-    if (cand.indeed_status !== 'ACTIVE') {
-      return res.status(400).json({ error: 'Complete Indeed Stage 1 sign-in & verification before editing Stage 2 profile' });
-    }
-
-    const nextBreakdown = {
-      ...((cand.cv_rating_breakdown as Record<string, unknown>) || {}),
-      indeedProfile: body.indeedProfile,
-    };
-
-    const nextRoles = Array.isArray(body.indeedProfile.preferences?.jobTitles) && body.indeedProfile.preferences.jobTitles.length
-      ? body.indeedProfile.preferences.jobTitles.slice(0, 10)
-      : cand.target_roles;
-
-    const { error: updErr } = await supabase
-      .from('candidates')
-      .update({
-        cv_rating_breakdown: nextBreakdown,
-        target_roles: nextRoles,
-      })
-      .eq('id', candidateId);
-
-    if (updErr) return res.status(500).json({ error: updErr.message });
-
-    if (cand.indeed_status === 'ACTIVE') {
-      await queues.indeed.add('profile-sync', { candidateId }, { removeOnComplete: { count: 20 } }).catch(() => {});
-    }
-
-    return res.json({ ok: true, indeedProfile: body.indeedProfile });
   });
 
   return router;

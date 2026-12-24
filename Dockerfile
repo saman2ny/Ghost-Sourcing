@@ -6,8 +6,7 @@ COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/shared-core/package.json packages/shared-core/
 COPY services/api-gateway/package.json services/api-gateway/
 COPY services/dispatch-scheduler/package.json services/dispatch-scheduler/
-COPY services/worker-naukri/package.json services/worker-naukri/
-COPY services/worker-indeed/package.json services/worker-indeed/
+COPY services/worker-auto-apply/package.json services/worker-auto-apply/
 
 RUN npm install
 RUN npx playwright install chrome || true
