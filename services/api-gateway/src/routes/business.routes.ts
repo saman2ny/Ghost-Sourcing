@@ -158,6 +158,37 @@ export function createBusinessRoutes(
     };
   };
 
+  // Public Business Enquiry / Demo Booking / Careers intake (strictly sanitized, Redis AOF persisted)
+  router.post('/public/enquiry', async (req, res) => {
+    const b = (req.body || {}) as Record<string, unknown>;
+    const name = cleanText(b.name, 120);
+    const email = cleanEmail(b.email);
+    const phone = cleanText(b.phone, 24).replace(/[^\d+\-\s]/g, '');
+    const organization = cleanText(b.organization, 140);
+    const interest = cleanText(b.interest, 60) || 'Demo';
+    const volume = cleanText(b.volume, 40);
+    const message = cleanText(b.message, 800);
+    if (!name || !email) {
+      return res.status(400).json({ error: 'Name and valid email are required' });
+    }
+    const lead = {
+      id: newId('enq'),
+      name,
+      email,
+      phone,
+      organization,
+      interest,
+      volume,
+      message,
+      createdAt: new Date().toISOString(),
+    };
+    const raw = await redis.get('autoshortlist:public:enquiries');
+    const list = raw ? (JSON.parse(raw) as unknown[]) : [];
+    list.unshift(lead);
+    await redis.set('autoshortlist:public:enquiries', JSON.stringify(list.slice(0, 500)));
+    return res.status(201).json({ ok: true, id: lead.id });
+  });
+
   // All routes below require authenticated session.
   router.use(requireAuth);
 
