@@ -65,7 +65,39 @@
     "originUrl": "https://careers.ey.com",
     "countryFilter": "India",
     "pageSize": 25,
-    "maxPages": 8
+    "maxPages": 10
+  },
+  {
+    "company": "Capgemini",
+    "slug": "capgemini",
+    "portalType": "successfactors",
+    "source": "successfactors_direct",
+    "status": "active",
+    "enabled": true,
+    "industry": "IT Services & Consulting",
+    "tier": "Tier-1 (Enterprise / Big Tech)",
+    "portalUrl": "https://careers.capgemini.com/search/",
+    "searchUrl": "https://careers.capgemini.com/search/",
+    "originUrl": "https://careers.capgemini.com",
+    "countryFilter": "India",
+    "pageSize": 25,
+    "maxPages": 12
+  },
+  {
+    "company": "HCLTech",
+    "slug": "hcltech",
+    "portalType": "successfactors",
+    "source": "successfactors_direct",
+    "status": "active",
+    "enabled": true,
+    "industry": "IT Services & Consulting",
+    "tier": "Tier-1 (Enterprise / Big Tech)",
+    "portalUrl": "https://careers.hcltech.com/search/",
+    "searchUrl": "https://careers.hcltech.com/search/",
+    "originUrl": "https://careers.hcltech.com",
+    "countryFilter": "India",
+    "pageSize": 25,
+    "maxPages": 12
   },
   {
     "company": "Wipro",

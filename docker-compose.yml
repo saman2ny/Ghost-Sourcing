@@ -195,8 +195,10 @@ services:
       JOBSPY_HOURS_OLD: ${JOBSPY_HOURS_OLD:-72}
       JOBSPY_RESULTS_WANTED: ${JOBSPY_RESULTS_WANTED:-50}
       JOBSPY_HUBS: ${JOBSPY_HUBS:-Chennai,Bengaluru,Hyderabad,Pune,Mumbai}
+      JOBSPY_ENABLE_GLOBAL: ${JOBSPY_ENABLE_GLOBAL:-true}
       JOBSPY_PROXIES: ${JOBSPY_PROXIES:-}
-      JOBSPY_CRON: ${JOBSPY_CRON:-0 */6 * * *}
+      JOBSPY_CRON: ${JOBSPY_CRON:-0 */2 * * *}
+      JOBSPY_FRESH_CRON: ${JOBSPY_FRESH_CRON:-*/30 * * * *}
     depends_on:
       - api-gateway
     restart: unless-stopped

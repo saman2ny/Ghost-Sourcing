@@ -50,6 +50,45 @@ SUPPORTED_SITES = {
     "zip_recruiter",
 }
 DEFAULT_INDIA_HUBS = ["Chennai", "Bengaluru", "Hyderabad", "Pune", "Mumbai"]
+DEFAULT_GLOBAL_HUBS: list[tuple[str, str]] = [
+    ("New York, NY", "USA"),
+    ("San Francisco, CA", "USA"),
+    ("Austin, TX", "USA"),
+    ("London", "UK"),
+    ("Berlin", "Germany"),
+    ("Amsterdam", "Netherlands"),
+    ("Toronto", "Canada"),
+    ("Dubai", "United Arab Emirates"),
+    ("Singapore", "Singapore"),
+    ("Sydney", "Australia"),
+]
+DEFAULT_GLOBAL_TERMS: list[tuple[str, str]] = [
+    ("Tech & Engineering", "Software Engineer"),
+    ("Tech & Engineering", "Data Engineer"),
+    ("Product & Design", "Product Manager"),
+    ("Finance & Operations", "Finance"),
+    ("Sales & Marketing", "Sales"),
+]
+FRESH_24H_DOMAIN_MATRIX: list[tuple[str, str, str, str]] = [
+    # (industry, term, location, country_indeed)
+    ("Product & Cloud SaaS", "SaaS Product Manager", "Bengaluru", "India"),
+    ("Product & Cloud SaaS", "Cloud Engineer", "San Francisco, CA", "USA"),
+    ("Product & Cloud SaaS", "Full Stack Engineer", "London", "UK"),
+    ("Enterprise GCC", "Enterprise Architect", "Bengaluru", "India"),
+    ("Enterprise GCC", "Java Lead", "Hyderabad", "India"),
+    ("Enterprise GCC", "SAP Consultant", "Chennai", "India"),
+    ("IT Services & Consulting", "Software Engineer", "Chennai", "India"),
+    ("IT Services & Consulting", "DevOps Engineer", "Pune", "India"),
+    ("FinTech & Banking", "FinTech Engineer", "Mumbai", "India"),
+    ("FinTech & Banking", "Risk Analyst", "New York, NY", "USA"),
+    ("AI & Data", "AI Engineer", "Bengaluru", "India"),
+    ("AI & Data", "Machine Learning Engineer", "San Francisco, CA", "USA"),
+    ("Healthcare & Life Sciences", "Healthcare Data", "Hyderabad", "India"),
+    ("Healthcare & Life Sciences", "Clinical Research", "London", "UK"),
+    ("E-Commerce & Consumer", "Ecommerce Manager", "Bengaluru", "India"),
+    ("E-Commerce & Consumer", "Supply Chain Analyst", "Dubai", "United Arab Emirates"),
+]
+_SWEEP_LOCK = threading.Lock()
 DEFAULT_DEPARTMENT_MATRIX: dict[str, list[str]] = {
     "HR & Recruiting": ["HR", "Talent Acquisition", "HRBP"],
     "Tech & Engineering": ["Software Engineer", "Java", "DevOps", "Data Engineer"],
@@ -83,10 +122,9 @@ def _load_hubs() -> list[str]:
 
 def _build_default_matrix_queries() -> list[dict[str, Any]]:
     """
-    Build the structured multi-department x India-hub query matrix.
-    Each entry carries `department` and `primary_for_dept` so Indeed covers every
-    term/city while stricter unproxied boards (LinkedIn/Naukri/Glassdoor) stay
-    paced on the primary representative term per department/hub to avoid IP blocks.
+    Build the structured multi-department x India-hub + Global-hub query matrix.
+    Indeed covers every term/city while stricter unproxied boards stay paced on
+    primary terms; non-India global hubs skip Naukri automatically.
     """
     hubs = _load_hubs()
     queries: list[dict[str, Any]] = []
@@ -99,6 +137,18 @@ def _build_default_matrix_queries() -> list[dict[str, Any]]:
                         "term": term,
                         "location": city,
                         "country_indeed": "India",
+                        "primary_for_dept": idx == 0,
+                    }
+                )
+    if os.getenv("JOBSPY_ENABLE_GLOBAL", "true").strip().lower() != "false":
+        for city, country in DEFAULT_GLOBAL_HUBS:
+            for idx, (dept, term) in enumerate(DEFAULT_GLOBAL_TERMS):
+                queries.append(
+                    {
+                        "department": dept,
+                        "term": term,
+                        "location": city,
+                        "country_indeed": country,
                         "primary_for_dept": idx == 0,
                     }
                 )
@@ -162,6 +212,10 @@ def _scrape_single_query(
     raw_location = str(query.get("location", "India")).strip()
     # Explicit country_indeed is required for accurate regional routing (especially when seek is enabled).
     country_indeed = str(query.get("country_indeed", "India")).strip()
+
+    # Never query Naukri (India-only board) for non-India global hubs.
+    if country_indeed.lower() != "india" and "naukri" in sites:
+        sites = [s for s in sites if s != "naukri"] or ["indeed"]
 
     # Naukri treats commas in `location` as OR ("Chennai, India" returns all-India jobs).
     # Strip any trailing country/state suffix so Naukri always receives city-only (e.g. "Chennai").
@@ -632,12 +686,106 @@ def run_chennai_sweep() -> None:
     )
 
 
+def run_global_sweep() -> None:
+    """
+    Incremental worldwide sweep across 10 major international hubs (US, UK, EU, Canada,
+    UAE, Singapore, Australia) using Indeed with per-country routing and polite pacing.
+    Preserves all existing India boards/jobs and increments worldwide company coverage.
+    """
+    api_base = os.getenv("API_GATEWAY_URL", "http://api-gateway:3001").strip()
+    secret = os.getenv("JOB_INGEST_SECRET", "").strip()
+    proxies = _load_proxies()
+    hours_old = int(os.getenv("JOBSPY_HOURS_OLD", "72") or "72")
+    results_per_query = int(os.getenv("JOBSPY_GLOBAL_RESULTS", "35") or "35")
+
+    all_jobs: list[dict[str, Any]] = []
+    per_country: dict[str, int] = {}
+    agg_errors: dict[str, str] = {}
+    agg_warnings: dict[str, str] = {}
+
+    for city, country in DEFAULT_GLOBAL_HUBS:
+        for _dept, term in DEFAULT_GLOBAL_TERMS:
+            q = {"term": term, "location": city, "country_indeed": country}
+            rows, errs, warns = _scrape_single_query(q, ["indeed"], hours_old, results_per_query, proxies)
+            all_jobs.extend(rows)
+            per_country[country] = per_country.get(country, 0) + len(rows)
+            agg_errors.update(errs)
+            agg_warnings.update(warns)
+            time.sleep(0.35)
+
+    added, updated = _post_chunks(
+        api_base, secret, all_jobs, {}, agg_errors, agg_warnings, preserve_sync_status=True
+    )
+    logger.info(
+        "Global sweep complete: scraped=%s added=%s updated=%s per_country=%s errors=%s",
+        len(all_jobs),
+        added,
+        updated,
+        json.dumps(per_country),
+        json.dumps(agg_errors),
+    )
+
+
+def run_fresh_24h_sweep() -> None:
+    """
+    Lightweight Hot <24h domain-targeted sweep scheduled every 30 minutes.
+    Refreshes fresh openings across all 8 industry hubs (India + Global) with polite
+    pacing and zero overlap via _SWEEP_LOCK.
+    """
+    if not _SWEEP_LOCK.acquire(blocking=False):
+        logger.info("Skipping 30m fresh-24h sweep because another sweep is currently running")
+        return
+    try:
+        api_base = os.getenv("API_GATEWAY_URL", "http://api-gateway:3001").strip()
+        secret = os.getenv("JOB_INGEST_SECRET", "").strip()
+        proxies = _load_proxies()
+        results_per_query = int(os.getenv("JOBSPY_FRESH_RESULTS", "25") or "25")
+
+        all_jobs: list[dict[str, Any]] = []
+        per_industry: dict[str, int] = {}
+        agg_errors: dict[str, str] = {}
+        agg_warnings: dict[str, str] = {}
+
+        for industry, term, city, country in FRESH_24H_DOMAIN_MATRIX:
+            q = {"term": term, "location": city, "country_indeed": country}
+            rows, errs, warns = _scrape_single_query(q, ["indeed"], 24, results_per_query, proxies)
+            for r in rows:
+                r["industry"] = industry
+            all_jobs.extend(rows)
+            per_industry[industry] = per_industry.get(industry, 0) + len(rows)
+            agg_errors.update(errs)
+            agg_warnings.update(warns)
+            time.sleep(0.35)
+
+        added, updated = _post_chunks(
+            api_base, secret, all_jobs, {}, agg_errors, agg_warnings, preserve_sync_status=True
+        )
+        logger.info(
+            "Fresh-24h sweep complete: scraped=%s added=%s updated=%s per_industry=%s errors=%s",
+            len(all_jobs),
+            added,
+            updated,
+            json.dumps(per_industry),
+            json.dumps(agg_errors),
+        )
+    finally:
+        _SWEEP_LOCK.release()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Direct Career Boards JobSpy worker")
     parser.add_argument("--once", action="store_true", help="Run a single sync and exit")
     parser.add_argument("--chennai-sweep", action="store_true", help="Run dedicated Chennai volume sweep and exit")
+    parser.add_argument("--global-sweep", action="store_true", help="Run incremental Global Hubs sweep and exit")
+    parser.add_argument("--fresh-24h", action="store_true", help="Run Hot <24h domain sweep and exit")
     args = parser.parse_args()
 
+    if args.fresh_24h:
+        run_fresh_24h_sweep()
+        return 0
+    if args.global_sweep:
+        run_global_sweep()
+        return 0
     if args.chennai_sweep:
         run_chennai_sweep()
         return 0
@@ -646,10 +794,12 @@ def main() -> int:
         return 0
 
     _start_internal_server()
-    cron_expr = os.getenv("JOBSPY_CRON", "0 */6 * * *").strip()
+    cron_expr = os.getenv("JOBSPY_CRON", "0 */2 * * *").strip()
+    fresh_cron = os.getenv("JOBSPY_FRESH_CRON", "*/30 * * * *").strip()
     scheduler = BlockingScheduler(timezone="UTC")
     scheduler.add_job(run_sync_once, CronTrigger.from_crontab(cron_expr), id="jobspy-sync")
-    logger.info("Scheduled JobSpy worker with cron='%s'", cron_expr)
+    scheduler.add_job(run_fresh_24h_sweep, CronTrigger.from_crontab(fresh_cron), id="jobspy-fresh-24h")
+    logger.info("Scheduled JobSpy worker: full='%s', hot-24h='%s'", cron_expr, fresh_cron)
     scheduler.start()
     return 0
 
