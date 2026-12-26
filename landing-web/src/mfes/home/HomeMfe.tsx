@@ -20,7 +20,7 @@ export default function HomeMfe() {
           Place candidates faster across <span>live enterprise &amp; portal markets</span>
         </h1>
         <p>
-          JobScout brings verified direct enterprise career boards, AI-tailored ATS resumes, and guided multi-portal execution into one worldwide workspace built for academies, staffing teams, and job seekers.
+          JobScout brings verified direct enterprise career boards, AI-tailored ATS resumes, guided multi-portal execution, and an open MCP Server &amp; AI Agent API into one worldwide workspace.
         </p>
         <div className="hero-actions">
           <Link to="/enquiry" className="btn btn-primary">Book a Live Demo</Link>

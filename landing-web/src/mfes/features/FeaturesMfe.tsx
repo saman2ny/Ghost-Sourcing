@@ -47,8 +47,8 @@ export default function FeaturesMfe() {
             <ul className="check-list">
               <li>Instant ATS keyword gap analysis &amp; Missing Skill Radar</li>
               <li>Role-tailored bullet rewrites powered by tracked AI token wallets</li>
+              <li>Built-in Tool-Calling AI Placement Agent &amp; JobScout MCP Server</li>
               <li>Structured technical &amp; HR mock interview question banks</li>
-              <li>12–24 month career trajectory &amp; skill demand insights</li>
             </ul>
           </div>
 

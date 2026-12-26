@@ -25,6 +25,7 @@ export default function RoadmapMfe() {
               <li>Global &amp; regional multi-portal apply queues</li>
               <li>AI ATS CV Studio &amp; Missing Skill Radar</li>
               <li>Super Admin Feature-Flag &amp; Plan Matrix</li>
+              <li>JobScout MCP Server &amp; Tool-Calling AI Agent</li>
               <li>Batches &amp; Outcomes, Offers &amp; Fees, Billing</li>
               <li>Paginated Application Logs &amp; Audit Trail</li>
             </ul>

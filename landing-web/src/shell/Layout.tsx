@@ -105,7 +105,8 @@ export function Layout({ children }: { children: ReactNode }) {
               <h4>Developers</h4>
               <ul>
                 <li><Link to="/developers">REST API Reference</Link></li>
-                <li><Link to="/developers#playground">Live API Playground</Link></li>
+                <li><Link to="/developers#mcp">JobScout MCP Server</Link></li>
+                <li><Link to="/developers#playground">Live AI Agent &amp; Sandbox</Link></li>
                 <li><Link to="/developers#webhooks">Webhooks &amp; Ingest</Link></li>
               </ul>
             </div>

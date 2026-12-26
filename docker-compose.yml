@@ -158,6 +158,20 @@ services:
       - bff-gateway
     restart: unless-stopped
 
+  mcp-server:
+    build:
+      context: ./services/mcp-server
+      dockerfile: Dockerfile
+    env_file: .env
+    environment:
+      PORT: 4010
+      MARKETS_SERVICE_URL: http://talent-markets-service:4005
+    ports:
+      - "4010:4010"
+    depends_on:
+      - talent-markets-service
+    restart: unless-stopped
+
   landing-web:
     build:
       context: ./landing-web
@@ -166,6 +180,7 @@ services:
       - "4100:80"
     depends_on:
       - bff-gateway
+      - mcp-server
     restart: unless-stopped
 
   jobspy-worker:

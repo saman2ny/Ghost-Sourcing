@@ -28,13 +28,13 @@ export class MailerService {
 
     try {
       await this.transporter.sendMail({
-        from: this.env.SMTP_USER || 'no-reply@autoshortlist.local',
+        from: this.env.SMTP_USER || 'no-reply@jobscout.app',
         to: params.to,
-        subject: '[AutoShortlist] Your Account Credentials',
+        subject: '[JobScout] Your Account Credentials',
         text: [
           `Hello ${params.fullName},`,
           '',
-          'Your AutoShortlist account has been provisioned.',
+          'Your JobScout account has been provisioned.',
           `Login URL: ${this.env.WEB_BASE_URL}/login`,
           `Email: ${params.to}`,
           `Temporary Password: ${params.tempPassword}`,
@@ -64,9 +64,9 @@ export class MailerService {
     if (!this.transporter) return;
 
     await this.transporter.sendMail({
-      from: this.env.SMTP_USER || 'no-reply@autoshortlist.local',
+      from: this.env.SMTP_USER || 'no-reply@jobscout.app',
       to: params.to,
-      subject: `[AutoShortlist] Applied: ${params.jobTitle} at ${params.companyName} (Fit: ${params.fitScore}%)`,
+      subject: `[JobScout] Applied: ${params.jobTitle} at ${params.companyName} (Fit: ${params.fitScore}%)`,
       text: [
         `Candidate: ${params.candidateName}`,
         `Company: ${params.companyName}`,
