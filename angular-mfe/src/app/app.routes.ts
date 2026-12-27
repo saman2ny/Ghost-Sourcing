@@ -47,6 +47,12 @@ export const APP_ROUTES: Routes = [
   { path: 'father', redirectTo: 'super-admin', pathMatch: 'full' },
   {
     path: 'candidate',
+    data: { section: 'dashboard' },
+    loadComponent: () => import('@mfe/personal').then((m) => m.PersonalMfeComponent),
+  },
+  {
+    path: 'candidate/usage',
+    data: { section: 'usage' },
     loadComponent: () => import('@mfe/personal').then((m) => m.PersonalMfeComponent),
   },
   { path: 'personal', redirectTo: 'candidate', pathMatch: 'full' },

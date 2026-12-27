@@ -112,7 +112,7 @@ import { InstituteStore } from '@mfe/shared-api';
                 <span class="badge badge-slate">{{ store.logCount() }}</span>
               </a>
             } @else if (store.isPersonalUser()) {
-              <a routerLink="/candidate" routerLinkActive="active" class="nav-link">
+              <a routerLink="/candidate" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="nav-link">
                 <span>My Dashboard</span>
               </a>
               <a routerLink="/markets" routerLinkActive="active" class="nav-link">
@@ -136,6 +136,10 @@ import { InstituteStore } from '@mfe/shared-api';
               <a routerLink="/logs" routerLinkActive="active" class="nav-link">
                 <span>My Logs</span>
                 <span class="badge badge-slate">{{ store.logCount() }}</span>
+              </a>
+              <div class="nav-divider">WORKSPACE</div>
+              <a routerLink="/candidate/usage" routerLinkActive="active" class="nav-link">
+                <span>Seats &amp; Token Usage</span>
               </a>
             } @else {
               <a routerLink="/candidates" routerLinkActive="active" class="nav-link">
@@ -246,22 +250,15 @@ import { InstituteStore } from '@mfe/shared-api';
                 <span>All Logs</span>
                 <span class="badge badge-slate">{{ store.logCount() }}</span>
               </a>
-              @if (
-                store.hasFeature('candidate_alerts') ||
-                store.hasFeature('team_permissions') ||
-                store.hasFeature('billing_credits') ||
-                store.hasFeature('white_label')
-              ) {
-                <div class="nav-divider">WORKSPACE</div>
-              }
+              <div class="nav-divider">WORKSPACE</div>
+              <a routerLink="/billing" routerLinkActive="active" class="nav-link">
+                <span>Seats &amp; Token Usage</span>
+              </a>
               @if (store.hasFeature('candidate_alerts')) {
                 <a routerLink="/alerts" routerLinkActive="active" class="nav-link"><span>Candidate Alerts</span></a>
               }
               @if (store.hasFeature('team_permissions')) {
                 <a routerLink="/team" routerLinkActive="active" class="nav-link"><span>Team &amp; Permissions</span></a>
-              }
-              @if (store.hasFeature('billing_credits')) {
-                <a routerLink="/billing" routerLinkActive="active" class="nav-link"><span>Billing &amp; Credits</span></a>
               }
               @if (store.hasFeature('white_label')) {
                 <a routerLink="/branding" routerLinkActive="active" class="nav-link"><span>White-Label</span></a>

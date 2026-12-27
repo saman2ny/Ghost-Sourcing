@@ -221,12 +221,14 @@ const ROUTE_TO_FEATURE: Record<BizModuleRoute, FeatureKey> = {
             <div class="kpi-box">
               <div class="kpi-lbl">CANDIDATE SEATS</div>
               <div class="kpi-val">{{ store.createdCandidates() }} / {{ store.maxCandidates() }}</div>
-              <div class="muted sub">{{ store.remainingSeats() }} remaining</div>
+              <div class="muted sub">{{ store.remainingSeats() }} remaining ({{ seatPct() }}% used)</div>
+              <div class="u-bar"><div class="u-fill" [style.width.%]="seatPct()" style="background:#0071e3"></div></div>
             </div>
             <div class="kpi-box">
               <div class="kpi-lbl">AI TOKEN USAGE</div>
               <div class="kpi-val green">{{ store.remainingTokens().toLocaleString() }} left</div>
-              <div class="muted sub">{{ store.tokensUsed().toLocaleString() }} / {{ store.tokenLimit().toLocaleString() }} used</div>
+              <div class="muted sub">{{ store.tokensUsed().toLocaleString() }} / {{ store.tokenLimit().toLocaleString() }} used ({{ tokenPct() }}%)</div>
+              <div class="u-bar"><div class="u-fill" [style.width.%]="tokenPct()" style="background:#059669"></div></div>
             </div>
             <div class="kpi-box">
               <div class="kpi-lbl">ACTIVE PLAN</div>
@@ -530,6 +532,8 @@ const ROUTE_TO_FEATURE: Record<BizModuleRoute, FeatureKey> = {
     .kpi-lbl { font-size: 10.5px; font-weight: 700; color: #64748b; letter-spacing: 0.04em; }
     .kpi-val { font-size: 20px; font-weight: 700; color: #0f172a; margin-top: 2px; }
     .kpi-val.green { color: #059669; }
+    .u-bar { height: 6px; border-radius: 999px; background: rgba(15, 23, 42, 0.08); overflow: hidden; margin-top: 8px; }
+    .u-fill { height: 100%; border-radius: 999px; transition: width 300ms ease; }
     .kpi-val.blue { color: #2563eb; }
     .table-wrap { overflow-x: auto; }
     .act-cell { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
@@ -607,7 +611,19 @@ export class BusinessHubMfeComponent implements OnInit {
   readonly brSupport = signal('');
   readonly brPdfNote = signal('');
 
-  readonly isEnabled = computed(() => this.store.hasFeature(ROUTE_TO_FEATURE[this.activeModule()]));
+  readonly isEnabled = computed(() =>
+    this.activeModule() === 'billing' || this.store.hasFeature(ROUTE_TO_FEATURE[this.activeModule()])
+  );
+
+  readonly seatPct = computed(() => {
+    const cap = this.store.maxCandidates() || 0;
+    return cap > 0 ? Math.min(100, Math.round((this.store.createdCandidates() / cap) * 100)) : 0;
+  });
+
+  readonly tokenPct = computed(() => {
+    const lim = this.store.tokenLimit() || 0;
+    return lim > 0 ? Math.min(100, Math.round((this.store.tokensUsed() / lim) * 100)) : 0;
+  });
 
   readonly batchStats = computed(() => {
     const list = this.batchList();

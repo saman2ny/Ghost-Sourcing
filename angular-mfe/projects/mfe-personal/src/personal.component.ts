@@ -11,10 +11,10 @@
  * ============================================================================
  */
 
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Candidate, InstituteStore } from '@mfe/shared-api';
 
 @Component({
@@ -23,6 +23,134 @@ import { Candidate, InstituteStore } from '@mfe/shared-api';
   imports: [CommonModule, FormsModule],
   template: `
     @if (store.personalCandidate(); as me) {
+      @if (section() === 'usage') {
+        <div class="personal-stack">
+          <div class="usage-head">
+            <div>
+              <h2 class="u-title">Seats &amp; AI Token Usage</h2>
+              <p class="muted">Track your active seat allocation, AI token consumption, and request top-ups directly from Super Admin.</p>
+            </div>
+            <button type="button" class="btn btn-sm" (click)="go('/candidate')">&larr; Back to Dashboard</button>
+          </div>
+
+          <section class="usage-grid">
+            <div class="saas-card u-card">
+              <div class="u-top">
+                <div>
+                  <div class="metric-label">SEAT ALLOCATION</div>
+                  <div class="u-sub">Active workspace seat assigned to your account</div>
+                </div>
+                <span class="badge badge-green">ACTIVE</span>
+              </div>
+              <div class="ring-row">
+                <svg viewBox="0 0 42 42" class="donut">
+                  <circle class="donut-bg" cx="21" cy="21" r="15.915" />
+                  <circle class="donut-seg" cx="21" cy="21" r="15.915" stroke="#0071e3" stroke-dasharray="100 0" stroke-dashoffset="25" />
+                  <text x="21" y="23.5" class="donut-txt">1/1</text>
+                </svg>
+                <div class="ring-stats">
+                  <div class="rs-val">1 / 1 Seat Active</div>
+                  <div class="muted">{{ me.institute_id ? 'Institute-Sponsored Seat' : 'Direct Candidate (Job Seeker Pro)' }}</div>
+                  <div class="muted">{{ me.email }}</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="saas-card u-card">
+              <div class="u-top">
+                <div>
+                  <div class="metric-label">AI TOKEN CONSUMPTION</div>
+                  <div class="u-sub">CV tailoring, AI keyword generation &amp; interview prep</div>
+                </div>
+                <span class="badge" [class.badge-green]="tokenPct() < 80" [class.badge-amber]="tokenPct() >= 80 && tokenPct() < 95" [class.badge-rose]="tokenPct() >= 95">
+                  {{ tokenPct() }}% Used
+                </span>
+              </div>
+              <div class="ring-row">
+                <svg viewBox="0 0 42 42" class="donut">
+                  <circle class="donut-bg" cx="21" cy="21" r="15.915" />
+                  <circle class="donut-seg" cx="21" cy="21" r="15.915" [attr.stroke]="tokenPct() >= 90 ? '#dc2626' : '#059669'" [attr.stroke-dasharray]="tokenPct() + ' ' + (100 - tokenPct())" stroke-dashoffset="25" />
+                  <text x="21" y="23.5" class="donut-txt">{{ tokenPct() }}%</text>
+                </svg>
+                <div class="ring-stats">
+                  <div class="rs-val">{{ tokensUsed().toLocaleString() }} / {{ tokenLimit().toLocaleString() }}</div>
+                  <div class="muted">{{ tokensRemaining().toLocaleString() }} tokens remaining</div>
+                  <div class="bar-track" style="margin-top:6px">
+                    <div class="bar-fill" [style.width.%]="tokenPct()" [style.background]="tokenPct() >= 90 ? '#dc2626' : '#059669'"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="saas-card">
+            <div class="section-head">
+              <h3>Usage Breakdown</h3>
+              <p class="muted">Real-time activity across your allocated seat and AI quota.</p>
+            </div>
+            <div class="metrics-grid">
+              <div class="metric-box">
+                <div class="metric-label">SEATS CONSUMED</div>
+                <div class="metric-val">1 / 1</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">TOKENS CONSUMED</div>
+                <div class="metric-val">{{ tokensUsed().toLocaleString() }}</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">TOKENS REMAINING</div>
+                <div class="metric-val green">{{ tokensRemaining().toLocaleString() }}</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">PORTAL APPLIES</div>
+                <div class="metric-val">{{ me.portalRuns.naukri.applied || 0 }}</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">AI MATCHES SCORED</div>
+                <div class="metric-val">{{ me.globalSummary?.total || 0 }}</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="saas-card">
+            <div class="section-head">
+              <h3>Request AI Token Recharge</h3>
+              <p class="muted">Running low on AI tokens? Send a recharge request directly to Platform Super Admin.</p>
+            </div>
+            <div class="plan-chips">
+              @for (amt of [250000, 500000, 1000000]; track amt) {
+                <button
+                  type="button"
+                  class="reg-pill"
+                  [class.active]="rechargeAmt() === amt"
+                  (click)="rechargeAmt.set(amt)"
+                >
+                  +{{ (amt / 1000).toLocaleString() }}K tokens
+                </button>
+              }
+            </div>
+            <div class="ai-row" style="margin-top:10px;margin-bottom:0">
+              <input
+                type="number"
+                min="50000"
+                step="50000"
+                style="max-width:170px"
+                [ngModel]="rechargeAmt()"
+                (ngModelChange)="rechargeAmt.set(+$event)"
+              />
+              <input
+                type="text"
+                placeholder="Optional note (e.g. Tailoring CVs for upcoming interviews)"
+                [ngModel]="rechargeNote()"
+                (ngModelChange)="rechargeNote.set($event)"
+              />
+              <button type="button" class="btn btn-sm btn-accent" [disabled]="requesting()" (click)="submitRecharge()">
+                {{ requesting() ? 'Sending...' : 'Request Recharge' }}
+              </button>
+            </div>
+          </section>
+        </div>
+      } @else {
       <div class="personal-stack">
         <section class="saas-card">
           <div class="head-row">
@@ -56,6 +184,10 @@ import { Candidate, InstituteStore } from '@mfe/shared-api';
             <div class="metric-box">
               <div class="metric-label">TOP AI FIT</div>
               <div class="metric-val">{{ me.globalSummary?.topScore || 0 }}%</div>
+            </div>
+            <div class="metric-box clickable" (click)="go('/candidate/usage')">
+              <div class="metric-label">SEAT &amp; AI TOKENS</div>
+              <div class="metric-val">{{ tokenPct() }}% used</div>
             </div>
           </div>
         </section>
@@ -163,6 +295,7 @@ import { Candidate, InstituteStore } from '@mfe/shared-api';
           </div>
         </section>
       </div>
+      }
     } @else {
       <section class="saas-card">
         <div class="muted empty">Loading your personal profile...</div>
@@ -171,6 +304,24 @@ import { Candidate, InstituteStore } from '@mfe/shared-api';
   `,
   styles: [`
     .personal-stack { display: flex; flex-direction: column; gap: 16px; }
+    .usage-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; }
+    .u-title { margin: 0 0 3px; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; color: #0b0f19; }
+    .usage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+    .u-card { display: flex; flex-direction: column; gap: 14px; }
+    .u-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .u-sub { font-size: 12px; color: #64748b; margin-top: 2px; }
+    .ring-row { display: flex; align-items: center; gap: 16px; }
+    .ring-stats { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+    .rs-val { font-size: 16px; font-weight: 800; color: #0b0f19; }
+    .donut { width: 76px; height: 76px; flex-shrink: 0; }
+    .donut-bg { fill: none; stroke: rgba(15, 23, 42, 0.08); stroke-width: 4; }
+    .donut-seg { fill: none; stroke-width: 4; stroke-linecap: round; transition: stroke-dasharray 300ms ease; }
+    .donut-txt { font-size: 8.5px; font-weight: 800; fill: #0b0f19; text-anchor: middle; }
+    .bar-track { height: 7px; border-radius: 999px; background: rgba(15, 23, 42, 0.08); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 300ms ease; }
+    .plan-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .clickable { cursor: pointer; transition: border-color 150ms ease; }
+    .clickable:hover { border-color: #0071e3; }
     .head-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
     .head-row h2, .section-head h3 { margin: 0; font-size: 16px; color: #0f172a; }
     .section-head { margin-bottom: 12px; }
@@ -200,14 +351,48 @@ import { Candidate, InstituteStore } from '@mfe/shared-api';
     .empty { padding: 24px; text-align: center; }
   `],
 })
-export class PersonalMfeComponent {
+export class PersonalMfeComponent implements OnInit {
   readonly store = inject(InstituteStore);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
+  readonly section = signal<'dashboard' | 'usage'>('dashboard');
   readonly rolePrompt = signal('');
   readonly newKw = signal('');
   readonly generating = signal(false);
+  readonly rechargeAmt = signal(500000);
+  readonly rechargeNote = signal('');
+  readonly requesting = signal(false);
   readonly regionPresets = ['Worldwide Remote', 'USA', 'UK', 'Europe', 'UAE', 'Singapore', 'Canada', 'Australia', 'India'];
+
+  ngOnInit(): void {
+    const sec = this.route.snapshot.data['section'] as 'dashboard' | 'usage' | undefined;
+    if (sec) this.section.set(sec);
+    this.route.data.subscribe((d) => {
+      if (d['section']) this.section.set(d['section']);
+    });
+  }
+
+  readonly tokensUsed = computed(() => this.store.personalTokenUsage()?.used || 0);
+  readonly tokenLimit = computed(() => this.store.personalTokenUsage()?.limit || 250000);
+  readonly tokensRemaining = computed(() => Math.max(0, this.tokenLimit() - this.tokensUsed()));
+  readonly tokenPct = computed(() => {
+    const lim = this.tokenLimit();
+    return lim > 0 ? Math.min(100, Math.round((this.tokensUsed() / lim) * 100)) : 0;
+  });
+
+  async submitRecharge(): Promise<void> {
+    if (this.rechargeAmt() <= 0) return;
+    this.requesting.set(true);
+    try {
+      await this.store.requestTokenRecharge(this.rechargeAmt(), this.rechargeNote().trim());
+      this.rechargeNote.set('');
+    } catch (err) {
+      this.store.showToast(err instanceof Error ? err.message : 'Recharge request failed');
+    } finally {
+      this.requesting.set(false);
+    }
+  }
 
   isQuotaPaused(c: Candidate): boolean {
     return c.portalRuns?.naukri?.state === 'QUOTA_PAUSED' || c.naukriFlag?.code === 'DAILY_LIMIT';

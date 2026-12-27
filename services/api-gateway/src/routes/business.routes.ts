@@ -433,15 +433,15 @@ export function createBusinessRoutes(
   });
 
   // =========================================================================
-  // 4. BILLING, CREDITS & INVOICE LEDGER
+  // 4. BILLING, CREDITS & INVOICE LEDGER (Always accessible to every org)
   // =========================================================================
-  router.get('/billing', requireFeature('billing_credits'), async (req: AuthedRequest, res) => {
+  router.get('/billing', async (req: AuthedRequest, res) => {
     const orgId = resolveOrgId(req);
     const ledger = await readList(orgId, 'billing_ledger');
     return res.json({ ledger });
   });
 
-  router.post('/billing/ledger', requireFeature('billing_credits'), async (req: AuthedRequest, res) => {
+  router.post('/billing/ledger', async (req: AuthedRequest, res) => {
     const orgId = resolveOrgId(req);
     const b = (req.body || {}) as Record<string, unknown>;
     const description = cleanText(b.description, 160);
@@ -449,7 +449,7 @@ export function createBusinessRoutes(
 
     const entry = {
       id: newId('inv'),
-      invoiceNo: `AS-${new Date().getFullYear()}-${String(Math.floor(1000 + Math.random() * 9000))}`,
+      invoiceNo: `JS-${new Date().getFullYear()}-${String(Math.floor(1000 + Math.random() * 9000))}`,
       type: cleanEnum(b.type, ['SEAT_TOPUP', 'TOKEN_RECHARGE', 'PLAN_SUBSCRIPTION'] as const, 'TOKEN_RECHARGE'),
       description,
       amountInr: cleanNum(b.amountInr, 0, 10_000_000),
