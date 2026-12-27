@@ -52,6 +52,20 @@ export function createInstituteRoutes(
         .order('created_at', { ascending: false }),
     ]);
 
+    // Auto-expire 7-day Free Pilot organizations on Day 8
+    if (
+      instRes.data &&
+      instRes.data.status === 'ACTIVE' &&
+      instRes.data.trial_ends_at &&
+      new Date(instRes.data.trial_ends_at).getTime() < Date.now()
+    ) {
+      await supabase
+        .from('institutes')
+        .update({ status: 'TRIAL_EXPIRED' })
+        .eq('id', instituteId);
+      instRes.data.status = 'TRIAL_EXPIRED';
+    }
+
     let studentsData = studentsPrimary.data;
     if (studentsPrimary.error) {
       const fallback = await supabase

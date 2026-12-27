@@ -62,6 +62,8 @@ export function createFatherRoutes(
       grantedRegions?: string[];
       maxCandidates?: number;
       tokenLimit?: number;
+      isPilot?: boolean;
+      trialDays?: number;
     };
 
     const tenantType = body.tenantType;
@@ -85,6 +87,9 @@ export function createFatherRoutes(
         const instituteName = body.name?.trim();
         if (!instituteName) return res.status(400).json({ error: 'Institute name is required' });
 
+        const trialDays = body.isPilot ? Math.max(1, Number(body.trialDays || 7)) : (body.trialDays ? Number(body.trialDays) : 0);
+        const trialEndsAt = trialDays > 0 ? new Date(Date.now() + trialDays * 86400_000).toISOString() : null;
+
         const { data: inst, error: instErr } = await supabase
           .from('institutes')
           .insert({
@@ -95,6 +100,7 @@ export function createFatherRoutes(
             granted_regions: grantedRegions,
             max_candidates: Number(body.maxCandidates || 20),
             token_limit: Number(body.tokenLimit || 1000000),
+            trial_ends_at: trialEndsAt,
           })
           .select('*')
           .single();
@@ -455,6 +461,11 @@ export function createFatherRoutes(
       if (Number.isFinite(n) && n >= 1 && n <= 200) {
         patch.daily_apply_cap_per_candidate = Math.floor(n);
       }
+    }
+
+    if ('trial_ends_at' in body || 'trialEndsAt' in body) {
+      const rawTrial = 'trial_ends_at' in body ? body.trial_ends_at : body.trialEndsAt;
+      patch.trial_ends_at = rawTrial === null || rawTrial === '' ? null : String(rawTrial);
     }
 
     if (Object.keys(patch).length === 0) {

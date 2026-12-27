@@ -139,6 +139,25 @@ export class InstituteStore {
     return 'OK';
   });
 
+  // 7-Day Free Pilot Trial State
+  readonly trialEndsAt = computed(() => this.institute()?.trial_ends_at || null);
+  readonly trialDaysLeft = computed<number | null>(() => {
+    const ends = this.trialEndsAt();
+    if (!ends) return null;
+    const ms = new Date(ends).getTime() - Date.now();
+    return Math.max(0, Math.ceil(ms / 86400_000));
+  });
+  readonly isTrialExpired = computed(() => {
+    const inst = this.institute();
+    if (!inst) return false;
+    if (inst.status === 'TRIAL_EXPIRED') return true;
+    const ends = inst.trial_ends_at;
+    return Boolean(ends && new Date(ends).getTime() < Date.now());
+  });
+  readonly isTrialActive = computed(() =>
+    Boolean(this.trialEndsAt()) && !this.isTrialExpired()
+  );
+
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 

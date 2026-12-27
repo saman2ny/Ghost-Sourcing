@@ -76,6 +76,24 @@ const ROUTE_TO_FEATURE: Record<BizModuleRoute, FeatureKey> = {
             <button type="button" class="btn btn-sm" [disabled]="!batchList().length" (click)="exportBatchesCsv()">Export CSV</button>
           </div>
 
+          @if (store.isTrialExpired()) {
+            <div class="trial-card expired">
+              <div>
+                <strong>7-Day Free Pilot Expired</strong>
+                <div class="muted">Automation and new candidate seats are paused. Request a paid plan upgrade below so Super Admin can unlock Starter ($99/mo) or Growth ($249/mo).</div>
+              </div>
+              <button type="button" class="btn btn-sm btn-accent" (click)="requestSeats()">Request Paid Upgrade</button>
+            </div>
+          } @else if (store.isTrialActive()) {
+            <div class="trial-card">
+              <div>
+                <strong>7-Day Free Pilot &middot; {{ store.trialDaysLeft() }} day(s) remaining</strong>
+                <div class="muted">Trial ends on {{ store.trialEndsAt() | date: 'mediumDate' }}. On Day 8, automation pauses until upgraded to a paid plan.</div>
+              </div>
+              <span class="badge badge-blue">Free Pilot</span>
+            </div>
+          }
+
           <div class="kpi-grid">
             <div class="kpi-box"><div class="kpi-lbl">TOTAL BATCHES</div><div class="kpi-val">{{ batchList().length }}</div></div>
             <div class="kpi-box"><div class="kpi-lbl">ENROLLED</div><div class="kpi-val">{{ batchStats().enrolled }}</div></div>
@@ -217,6 +235,24 @@ const ROUTE_TO_FEATURE: Record<BizModuleRoute, FeatureKey> = {
             </div>
           </div>
 
+          @if (store.isTrialExpired()) {
+            <div class="trial-card expired">
+              <div>
+                <strong>7-Day Free Pilot Expired</strong>
+                <div class="muted">Automation and new candidate seats are paused. Request a paid plan upgrade below so Super Admin can unlock Starter ($99/mo) or Growth ($249/mo).</div>
+              </div>
+              <button type="button" class="btn btn-sm btn-accent" (click)="requestSeats()">Request Paid Upgrade</button>
+            </div>
+          } @else if (store.isTrialActive()) {
+            <div class="trial-card">
+              <div>
+                <strong>7-Day Free Pilot &middot; {{ store.trialDaysLeft() }} day(s) remaining</strong>
+                <div class="muted">Trial ends on {{ store.trialEndsAt() | date: 'mediumDate' }}. On Day 8, automation pauses until upgraded to a paid plan.</div>
+              </div>
+              <span class="badge badge-blue">Free Pilot</span>
+            </div>
+          }
+
           <div class="kpi-grid">
             <div class="kpi-box">
               <div class="kpi-lbl">CANDIDATE SEATS</div>
@@ -279,6 +315,24 @@ const ROUTE_TO_FEATURE: Record<BizModuleRoute, FeatureKey> = {
               <p class="muted">Track candidate offers, joining dates, and placement fee / ISA collections.</p>
             </div>
           </div>
+
+          @if (store.isTrialExpired()) {
+            <div class="trial-card expired">
+              <div>
+                <strong>7-Day Free Pilot Expired</strong>
+                <div class="muted">Automation and new candidate seats are paused. Request a paid plan upgrade below so Super Admin can unlock Starter ($99/mo) or Growth ($249/mo).</div>
+              </div>
+              <button type="button" class="btn btn-sm btn-accent" (click)="requestSeats()">Request Paid Upgrade</button>
+            </div>
+          } @else if (store.isTrialActive()) {
+            <div class="trial-card">
+              <div>
+                <strong>7-Day Free Pilot &middot; {{ store.trialDaysLeft() }} day(s) remaining</strong>
+                <div class="muted">Trial ends on {{ store.trialEndsAt() | date: 'mediumDate' }}. On Day 8, automation pauses until upgraded to a paid plan.</div>
+              </div>
+              <span class="badge badge-blue">Free Pilot</span>
+            </div>
+          }
 
           <div class="kpi-grid">
             <div class="kpi-box"><div class="kpi-lbl">TOTAL OFFERS</div><div class="kpi-val">{{ offerList().length }}</div></div>
@@ -534,6 +588,8 @@ const ROUTE_TO_FEATURE: Record<BizModuleRoute, FeatureKey> = {
     .kpi-val.green { color: #059669; }
     .u-bar { height: 6px; border-radius: 999px; background: rgba(15, 23, 42, 0.08); overflow: hidden; margin-top: 8px; }
     .u-fill { height: 100%; border-radius: 999px; transition: width 300ms ease; }
+    .trial-card { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; background: rgba(239, 246, 255, 0.85); border: 1px solid rgba(0, 113, 227, 0.25); font-size: 13px; color: #0f172a; }
+    .trial-card.expired { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
     .kpi-val.blue { color: #2563eb; }
     .table-wrap { overflow-x: auto; }
     .act-cell { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }

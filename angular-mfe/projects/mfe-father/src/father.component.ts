@@ -343,6 +343,11 @@ import {
                       >
                         {{ inst.status }}
                       </span>
+                      @if (inst.trial_ends_at) {
+                        <span class="badge" [class.badge-amber]="trialDaysOf(inst) > 0" [class.badge-rose]="trialDaysOf(inst) <= 0">
+                          {{ trialDaysOf(inst) > 0 ? ('Pilot: ' + trialDaysOf(inst) + 'd left') : 'Trial Expired' }}
+                        </span>
+                      }
                       <span class="badge badge-blue">{{ planTierOf(inst) }}</span>
                       <span class="badge badge-slate">
                         Seats: {{ inst.candidates_created_count || 0 }} / {{ inst.max_candidates || 0 }}
@@ -372,6 +377,11 @@ import {
                   </div>
 
                   <div class="action-row">
+                    @if (inst.trial_ends_at) {
+                      <button type="button" class="btn btn-sm btn-accent" (click)="convertPilotToPaid(inst)">
+                        Convert to Paid
+                      </button>
+                    }
                     <button
                       type="button"
                       class="btn btn-sm btn-recharge"
@@ -981,6 +991,8 @@ export class FatherMfeComponent implements OnInit {
           grantedRegions: [this.orgRegion()],
           maxCandidates: this.orgSeats(),
           tokenLimit: this.orgTokens(),
+          isPilot: plan === 'Pilot',
+          trialDays: plan === 'Pilot' ? 7 : 0,
         }),
       });
       this.orgModalOpen.set(false);
@@ -1244,6 +1256,22 @@ export class FatherMfeComponent implements OnInit {
 
   planTierOf(inst: InstituteRecord): PlanTier {
     return detectPlanTier(inst.granted_modules);
+  }
+
+  trialDaysOf(inst: InstituteRecord): number {
+    if (!inst.trial_ends_at) return 0;
+    const ms = new Date(inst.trial_ends_at).getTime() - Date.now();
+    return Math.max(0, Math.ceil(ms / 86400_000));
+  }
+
+  async convertPilotToPaid(inst: InstituteRecord): Promise<void> {
+    await this.store.updateInstitute(inst.id, {
+      status: 'ACTIVE',
+      trial_ends_at: null,
+      maxCandidates: Math.max(25, inst.max_candidates || 25),
+      tokenLimit: Math.max(500000, inst.token_limit || 500000),
+      grantedModules: [...PLAN_PRESETS.Starter],
+    });
   }
 
   hasModule(inst: InstituteRecord, mod: FeatureKey): boolean {

@@ -166,7 +166,7 @@ import { InstituteStore } from '@mfe/shared-api';
                   >
                     <span>Naukri</span>
                     <span class="nav-right">
-                      <span class="badge badge-slate">3</span>
+                      <span class="badge badge-slate">{{ store.candidateCount() }}</span>
                       <span class="chev" [class.chev-open]="autoApplyExpanded()">▸</span>
                     </span>
                   </button>
@@ -190,7 +190,7 @@ import { InstituteStore } from '@mfe/shared-api';
                   >
                     <span>Indeed</span>
                     <span class="nav-right">
-                      <span class="badge badge-slate">3</span>
+                      <span class="badge badge-slate">{{ store.candidateCount() }}</span>
                       <span class="chev" [class.chev-open]="copilotExpanded()">▸</span>
                     </span>
                   </button>
@@ -214,7 +214,7 @@ import { InstituteStore } from '@mfe/shared-api';
                   >
                     <span>Shine</span>
                     <span class="nav-right">
-                      <span class="badge badge-slate">3</span>
+                      <span class="badge badge-slate">{{ store.candidateCount() }}</span>
                       <span class="chev" [class.chev-open]="fasttrackExpanded()">▸</span>
                     </span>
                   </button>
@@ -274,6 +274,22 @@ import { InstituteStore } from '@mfe/shared-api';
         </aside>
 
         <main class="main">
+          @if (store.isInstituteAdmin() && store.isTrialExpired()) {
+            <div class="limit-banner">
+              <strong>7-Day Free Pilot Expired:</strong>
+              Portal automation and adding new candidates are paused. Contact Super Admin or visit
+              <a routerLink="/billing" style="color:inherit;text-decoration:underline;font-weight:700">Seats &amp; Token Usage</a>
+              to upgrade to a paid plan.
+            </div>
+          } @else if (store.isInstituteAdmin() && store.isTrialActive()) {
+            <div class="trial-banner">
+              <span>
+                <strong>7-Day Free Pilot Active</strong> &mdash; {{ store.trialDaysLeft() }} day(s) remaining
+                (ends {{ store.trialEndsAt() | date: 'mediumDate' }})
+              </span>
+              <a routerLink="/billing" class="btn btn-sm btn-accent">View Usage &amp; Upgrade</a>
+            </div>
+          }
           @if (store.seatLimitReached()) {
             <div class="limit-banner">
               <strong>Candidate Seat Limit Reached ({{ store.createdCandidates() }} / {{ store.maxCandidates() }}):</strong>
@@ -432,6 +448,7 @@ import { InstituteStore } from '@mfe/shared-api';
     .plan-chip { border: 1px solid rgba(15,23,42,0.12); background: rgba(255,255,255,0.8); color: #334155; border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
     .plan-chip.active { border-color: #0071e3; background: rgba(0, 113, 227, 0.1); color: #005bb5; }
     .limit-banner { margin-bottom: 16px; padding: 11px 14px; border-radius: 12px; background: rgba(254, 242, 242, 0.92); border: 1px solid #fecaca; color: #991b1b; font-size: 12.5px; }
+    .trial-banner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 16px; padding: 10px 14px; border-radius: 12px; background: rgba(239, 246, 255, 0.92); border: 1px solid rgba(0, 113, 227, 0.25); color: #1e3a8a; font-size: 12.5px; }
     .login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
     .login-card { width: min(420px, 100%); padding: 32px 30px; border-radius: 24px; display: flex; flex-direction: column; gap: 16px; }
     .field { display: flex; flex-direction: column; gap: 6px; font-size: 12.8px; font-weight: 700; color: #0b0f19; }
