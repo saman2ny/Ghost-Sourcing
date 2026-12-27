@@ -1791,6 +1791,63 @@ async function fetchAggregatorJobs(
         hiringContacts: [],
       });
     }
+  } else if (board.slug === 'weworkremotely') {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const resp = await fetch('https://weworkremotely.com/remote-jobs.rss', {
+        headers: { 'User-Agent': 'JobScoutBot/1.0 (+https://jobscout.ai)' },
+        signal: controller.signal,
+      });
+      if (resp.ok) {
+        const xml = await resp.text();
+        const itemMatches = xml.match(/<item>[\s\S]*?<\/item>/gi) || [];
+        fetchedTotal = itemMatches.length;
+        const extractTag = (block: string, tag: string): string => {
+          const m = block.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i'));
+          return (m?.[1] || '').replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/i, '$1').trim();
+        };
+        for (const block of itemMatches) {
+          const rawTitle = extractTag(block, 'title');
+          const link = extractTag(block, 'link');
+          const guid = extractTag(block, 'guid') || link;
+          const pubDate = extractTag(block, 'pubDate');
+          const region = extractTag(block, 'region') || 'Worldwide Remote';
+          const descHtml = extractTag(block, 'description');
+          if (!rawTitle || !link) continue;
+          const colonIdx = rawTitle.indexOf(':');
+          const company = colonIdx > 0 ? rawTitle.slice(0, colonIdx).trim() : 'WeWorkRemotely Employer';
+          const title = colonIdx > 0 ? rawTitle.slice(colonIdx + 1).trim() : rawTitle;
+          const meta = parseLocationMeta(region, null, true);
+          const text = stripHtmlToText(descHtml);
+          const salary = normalizeIndiaCtc(`${title} ${text}`);
+          results.push({
+            source: 'aggregator',
+            externalId: `weworkremotely:${guid}`,
+            boardSlug: 'weworkremotely',
+            company,
+            title,
+            location: region,
+            country: meta.country,
+            city: meta.city,
+            isRemote: true,
+            descriptionHtml: descHtml,
+            descriptionText: text,
+            applyUrl: link,
+            hostedUrl: link,
+            postedAt: pubDate && !Number.isNaN(Date.parse(pubDate)) ? new Date(pubDate).toISOString() : null,
+            lastSeenAt: nowIso,
+            status: 'active',
+            salaryMinInrLpa: salary.salaryMinInrLpa,
+            salaryMaxInrLpa: salary.salaryMaxInrLpa,
+            salarySource: salary.salarySource,
+            hiringContacts: [],
+          });
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   return { fetchedTotal, jobs: results };

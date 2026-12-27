@@ -1,13 +1,14 @@
 /**
  * ============================================================================
- * Micro-Frontend 7: `mfe-personal` (`personal.component.ts`) — Personal Console
+ * Micro-Frontend 7: `mfe-personal` (`personal.component.ts`) — Candidate Portal
  * ============================================================================
- * SYNTAX: Standalone Angular 19 component lazily loaded at `/personal`.
- * BUSINESS LOGIC: Clean self-service dashboard for Individual / Layman users:
- * - Own profile overview + editable location & target regions.
- * - Keyword chips + 1-click Groq AI Keyword Generator (`/api/personal/ai-keywords`).
- * - Naukri portal status + Run / Resume / Stop controls + quota banner.
- * - Quick link to Global Search & My Application Logs.
+ * SYNTAX: Standalone Angular 19 component lazily loaded at `/candidate` and
+ * `/candidate/usage` (driven by `ActivatedRoute.data['section']`).
+ * BUSINESS LOGIC:
+ * - `dashboard`: Profile overview, Groq AI keyword generator, Naukri automation
+ *   controls, and target region selectors.
+ * - `usage`: Dedicated Seats & AI Token Consumption rings + self-service
+ *   token recharge requests to Super Admin.
  * ============================================================================
  */
 

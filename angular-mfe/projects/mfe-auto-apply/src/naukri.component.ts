@@ -140,13 +140,31 @@ type NaukriTab = 'queue' | 'signup' | 'invite';
                   <div class="muted meta-line">
                     {{ s.email }} &middot; {{ s.current_location || 'India' }}
                   </div>
+                  <div class="gate-strip">
+                    <span class="gate-step done">1. Profile &#10003;</span>
+                    <button
+                      type="button"
+                      class="gate-step"
+                      [class.done]="hasMasterCv(s)"
+                      (click)="go('/cv-builder')"
+                    >
+                      2. Master CV &amp; Keywords {{ hasMasterCv(s) ? '&#10003;' : '(Required)' }}
+                    </button>
+                    <span class="gate-step" [class.done]="s.naukri_status === 'ACTIVE'">
+                      3. Portal {{ s.naukri_status === 'ACTIVE' ? '&#10003;' : 'Pending' }}
+                    </span>
+                  </div>
                 </div>
 
                 <div class="btn-row">
                   <button type="button" class="btn btn-sm" (click)="openLogsDrawer(s)">
                     Logs ({{ candidateLogsCount(s.id) }})
                   </button>
-                  @if (s.naukri_status !== 'ACTIVE' || needsResignIn(s)) {
+                  @if (!hasMasterCv(s)) {
+                    <button type="button" class="btn btn-sm btn-accent" (click)="go('/cv-builder')">
+                      Prepare Master CV &rarr;
+                    </button>
+                  } @else if (s.naukri_status !== 'ACTIVE' || needsResignIn(s)) {
                     <button type="button" class="btn btn-sm btn-setup" (click)="jumpToConnectExisting(s)">
                       Connect / Re-Sign In
                     </button>
@@ -988,6 +1006,9 @@ type NaukriTab = 'queue' | 'signup' | 'invite';
     .pager-size { display: inline-flex; align-items: center; gap: 6px; }
     .pager-size select { width: auto; min-width: 64px; padding: 4px 8px; font-size: 12px; }
     .pager-page { font-weight: 600; color: #334155; padding: 0 4px; }
+    .gate-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+    .gate-step { font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; border: 1px solid #fcd34d; background: #fffbeb; color: #92400e; cursor: pointer; font-family: inherit; }
+    .gate-step.done { border-color: #86efac; background: #f0fdf4; color: #166534; }
   `],
 })
 export class NaukriMfeComponent implements OnInit, OnDestroy {
@@ -1232,6 +1253,16 @@ export class NaukriMfeComponent implements OnInit, OnDestroy {
       return [all[activeIdx], ...all.slice(0, 7)];
     }
     return sliced;
+  }
+
+  hasMasterCv(s: Candidate): boolean {
+    const hasCv = s.master_cv_score != null || s.existing_cv_score != null || Boolean(s.base_cv_html);
+    const hasKw = (s.approved_keywords?.length || 0) > 0;
+    return hasCv && hasKw;
+  }
+
+  go(path: string): void {
+    this.router.navigateByUrl(path);
   }
 
   isQuotaPaused(s: Candidate): boolean {

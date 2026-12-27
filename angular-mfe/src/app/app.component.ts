@@ -2,10 +2,12 @@
  * ============================================================================
  * Angular Host Shell (`app.component.ts`)
  * ============================================================================
- * SYNTAX: Standalone root component with `RouterOutlet` & `RouterLinkActive`.
- * Checks auth via `InstituteStore.checkSession()` on startup (`ngOnInit`) and
- * routes Father Admin -> `/father`, Personal User -> `/personal`, Institute
- * Admin -> `/naukri`.
+ * SYNTAX: Standalone root shell with `RouterOutlet`, `RouterLinkActive`, and
+ * signal-driven auth + TOTP 2FA verification.
+ * BUSINESS LOGIC:
+ * - Verifies session on startup via `InstituteStore.checkSession()`.
+ * - Routes Super Admin -> `/super-admin`, Candidate -> `/candidate`, and
+ *   Organization Admin -> `/candidates` / `/naukri` with live trial & quota banners.
  * ============================================================================
  */
 

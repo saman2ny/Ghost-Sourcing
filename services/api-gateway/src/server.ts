@@ -20,6 +20,7 @@ import { createExtensionRoutes } from './routes/extension.routes';
 import { createAtsJobsRoutes } from './routes/atsJobs.routes';
 import { createBusinessRoutes } from './routes/business.routes';
 import { createMultiChannelApplyRoutes } from './routes/indeedShine.routes';
+import { createGeoRoutes } from './routes/geo.routes';
 import { startAtsSyncScheduler } from './workers/atsSyncScheduler';
 
 const WEB_CONSOLE_DIR = path.resolve(__dirname, '../../../apps/web-console');
@@ -172,6 +173,8 @@ async function start() {
     return res.redirect('/individual-dashboard');
   });
 
+  // Global Country -> State -> City directory (all 250 countries, 150K+ cities)
+  app.use('/api/geo', createGeoRoutes());
   // Direct Career Boards, JobSpy Ingest, Lazy Detail Hydration & Candidate Apply Defaults Vault
   app.use('/api', createAtsJobsRoutes(supabase, redis, requireAuth));
   // Super Admin feature-gated Business Modules

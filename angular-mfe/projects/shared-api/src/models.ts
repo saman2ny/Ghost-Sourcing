@@ -112,6 +112,9 @@ export interface Candidate {
   target_roles: string[];
   target_regions: string[];
   approved_keywords: string[];
+  existing_cv_score?: number | null;
+  master_cv_score?: number | null;
+  base_cv_html?: string | null;
   status: string;
   naukri_status: string;
   auto_apply_paused?: boolean;

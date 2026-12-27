@@ -1,16 +1,14 @@
 /**
  * ============================================================================
- * Micro-Frontend 6: `mfe-father` (`father.component.ts`) — Father Admin Console
+ * Micro-Frontend 6: `mfe-father` (`father.component.ts`) — Super Admin Console
  * ============================================================================
- * SYNTAX: Standalone Angular 19 component lazily loaded at `/father`.
+ * SYNTAX: Standalone Angular 19 component lazily loaded across 6 dedicated
+ * `/super-admin/*` routes driven by `ActivatedRoute.data['section']`.
  * BUSINESS LOGIC:
- * - Platform-wide KPIs (Institutes, Active Institutes, Total Candidates,
- *   Individual/Personal Users, Active Runs, Token Consumption).
- * - Institute management: search, toggle ACTIVE / SUSPENDED, inline update
- *   seat limits (`max_candidates`), token limits (`token_limit`), and granted
- *   modules (`naukri`, `global`).
- * - Quick tabs to inspect Individual (Layman) users separately from Institute
- *   candidates.
+ * - `analytics`: KPIs + 6 executive charts (Plan Mix/MRR, Capacity Donuts,
+ *   Regional Coverage, Module Adoption, Lead Pipeline, Top Org Utilization).
+ * - `institutes`: Filter/sort/paginate 100+ orgs, CSV export, trial conversion.
+ * - `matrix`, `requests`, `individuals`, `leads`: Isolated admin modules.
  * ============================================================================
  */
 
@@ -923,10 +921,6 @@ export class FatherMfeComponent implements OnInit {
     } catch {
       // Non-fatal if endpoint unavailable
     }
-  }
-
-  openLeadsTab(): void {
-    this.router.navigateByUrl('/super-admin/leads');
   }
 
   applyOrgPlanTemplate(plan: 'Pilot' | 'Starter' | 'Growth' | 'Enterprise'): void {

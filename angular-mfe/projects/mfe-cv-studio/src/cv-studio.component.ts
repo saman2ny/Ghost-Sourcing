@@ -148,7 +148,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
             </div>
           </div>
 
-          <div class="score-pill" [class.score-good]="atsScore() >= 75" [class.score-mid]="atsScore() < 75">
+          <div class="score-pill" [class.score-good]="atsScore() >= 75" [class.score-mid]="atsScore() >= 40 && atsScore() < 75" [class.score-low]="atsScore() < 40">
             <span>ATS Readiness</span>
             <strong>{{ atsScore() }} / 100</strong>
           </div>
@@ -159,6 +159,33 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
             <span class="badge badge-amber">Unsaved Draft</span>
           }
         </div>
+
+        @if (selectedCandidateId()) {
+          <div class="ats-diag">
+            <div class="diag-pills">
+              <span class="diag-item" [class.ok]="atsReport().domainPts >= 14">
+                Domain Fit: <strong>{{ atsReport().domainPts }}/20</strong>
+              </span>
+              <span class="diag-item" [class.ok]="atsReport().keywordPts >= 26">
+                Keywords: <strong>{{ atsReport().matchedKeywords.length }}/{{ atsReport().targetKeywords.length || skillsList().length }}</strong> ({{ atsReport().keywordPts }}/35)
+              </span>
+              <span class="diag-item" [class.ok]="atsReport().impactPts >= 18">
+                Impact &amp; Bullets: <strong>{{ atsReport().impactPts }}/25</strong>
+              </span>
+              <span class="diag-item" [class.ok]="atsReport().profilePts + atsReport().eduPts >= 16">
+                Profile &amp; Edu: <strong>{{ atsReport().profilePts + atsReport().eduPts }}/20</strong>
+              </span>
+            </div>
+            @if (atsReport().missingKeywords.length) {
+              <div class="missing-row">
+                <span class="muted" style="font-size:11.5px;font-weight:700">Missing target keywords (click to add):</span>
+                @for (kw of atsReport().missingKeywords; track kw) {
+                  <button type="button" class="miss-chip" (click)="addMissingKeyword(kw)">+ {{ kw }}</button>
+                }
+              </div>
+            }
+          </div>
+        }
 
         @if (importOpen()) {
           <div class="import-box">
@@ -468,10 +495,18 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
     .ctrl-field { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; font-weight: 600; color: #475569; }
     .seg-row { display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; }
     .seg-btn { border: none; background: #f8fafc; color: #475569; padding: 7px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
-    .seg-btn.active { background: #ea580c; color: #fff; }
+    .seg-btn.active { background: #0071e3; color: #fff; }
     .score-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 8px; font-size: 12px; border: 1px solid #cbd5e1; background: #f8fafc; }
     .score-pill.score-good { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
     .score-pill.score-mid { background: #fffbeb; border-color: #fde68a; color: #b45309; }
+    .score-pill.score-low { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+    .ats-diag { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; display: flex; flex-direction: column; gap: 8px; }
+    .diag-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .diag-item { font-size: 11.5px; padding: 3px 10px; border-radius: 999px; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+    .diag-item.ok { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+    .missing-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .miss-chip { border: 1px solid #fca5a5; background: #fef2f2; color: #b91c1c; border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 700; cursor: pointer; font-family: inherit; }
+    .miss-chip:hover { background: #dc2626; color: #fff; border-color: #dc2626; }
     .import-box { margin-top: 12px; padding: 12px; background: #f8fafc; border: 1px solid #bfdbfe; border-radius: 10px; display: flex; flex-direction: column; gap: 8px; }
     .import-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; }
     .ver-bar { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
@@ -559,22 +594,118 @@ export class CvStudioMfeComponent implements OnInit {
       .filter(Boolean)
   );
 
-  readonly atsScore = computed(() => {
-    const f = this.form();
-    let score = 15;
-    if (f.headline.trim().length >= 6) score += 10;
-    if (f.email.trim() && f.phone.trim()) score += 10;
-    if (f.summary.trim().length >= 60) score += 15;
-    if (this.skillsList().length >= 6) score += 15;
-    else if (this.skillsList().length >= 3) score += 8;
-    if (f.education.some((e) => e.degree.trim() && e.institution.trim())) score += 15;
-    if (f.candidateType === 'FRESHER') {
-      if (f.projects.some((p) => p.name.trim() && p.bulletsText.trim().length >= 25)) score += 20;
-    } else {
-      if (f.experience.some((e) => e.role.trim() && e.company.trim() && e.bulletsText.trim().length >= 25)) score += 20;
-    }
-    return Math.min(100, score);
+  readonly selectedCandidate = computed(() => {
+    const cid = this.selectedCandidateId();
+    if (!cid) return null;
+    if (this.store.isPersonalUser()) return this.store.personalCandidate();
+    return this.store.students().find((s) => s.id === cid) || null;
   });
+
+  // Strict 0-100 Domain & Keyword ATS Readiness Engine (zero free baseline points)
+  readonly atsReport = computed(() => {
+    const cid = this.selectedCandidateId();
+    const f = this.form();
+    if (!cid) {
+      return {
+        total: 0,
+        profilePts: 0,
+        domainPts: 0,
+        keywordPts: 0,
+        impactPts: 0,
+        eduPts: 0,
+        targetKeywords: [] as string[],
+        matchedKeywords: [] as string[],
+        missingKeywords: [] as string[],
+      };
+    }
+
+    const cand = this.selectedCandidate();
+    const targetRoles = (cand?.target_roles || []).map((r) => r.trim()).filter(Boolean);
+    const targetKeywords = (cand?.approved_keywords || []).map((k) => k.trim()).filter(Boolean);
+
+    // Build searchable CV corpus
+    const expText = f.experience.map((e) => `${e.role} ${e.company} ${e.bulletsText}`).join(' ');
+    const projText = f.projects.map((p) => `${p.name} ${p.techStack} ${p.bulletsText}`).join(' ');
+    const corpus = `${f.headline} ${f.summary} ${f.skillsText} ${expText} ${projText} ${f.certificationsText}`.toLowerCase();
+
+    // 1. Contact & Profile Identity (10 pts)
+    let profilePts = 0;
+    if (f.fullName.trim().length >= 2) profilePts += 3;
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) profilePts += 3;
+    if (f.phone.trim().length >= 7) profilePts += 2;
+    if (f.location.trim().length >= 2 || f.linkedinUrl.trim() || f.githubUrl.trim()) profilePts += 2;
+
+    // 2. Domain & Target Role Alignment (20 pts)
+    let domainPts = 0;
+    const roleTerms = targetRoles
+      .join(' ')
+      .toLowerCase()
+      .split(/[^a-z0-9+#.]+/)
+      .filter((t) => t.length >= 2 && !['and', 'the', 'for', 'with', 'senior', 'junior'].includes(t));
+    const headSum = `${f.headline} ${f.summary}`.toLowerCase();
+    if (f.headline.trim().length >= 6) domainPts += 5;
+    if (f.summary.trim().length >= 60) domainPts += 5;
+    if (roleTerms.length > 0) {
+      const matchedRoleTerms = roleTerms.filter((t) => headSum.includes(t) || corpus.includes(t));
+      const ratio = matchedRoleTerms.length / roleTerms.length;
+      domainPts += Math.round(ratio * 10);
+    } else if (f.headline.trim().length >= 6 && f.summary.trim().length >= 60) {
+      domainPts += 6;
+    }
+
+    // 3. Target Keywords & Skill Density (35 pts — highest weight)
+    let keywordPts = 0;
+    const matchedKeywords: string[] = [];
+    const missingKeywords: string[] = [];
+    if (targetKeywords.length > 0) {
+      for (const kw of targetKeywords) {
+        if (corpus.includes(kw.toLowerCase())) matchedKeywords.push(kw);
+        else missingKeywords.push(kw);
+      }
+      const matchRatio = matchedKeywords.length / targetKeywords.length;
+      keywordPts = Math.round(matchRatio * 28);
+      if (this.skillsList().length >= 5) keywordPts += 7;
+      else if (this.skillsList().length >= 2) keywordPts += 3;
+    } else {
+      const skCount = this.skillsList().length;
+      if (skCount >= 8) keywordPts = 28;
+      else if (skCount >= 5) keywordPts = 20;
+      else if (skCount >= 2) keywordPts = 10;
+    }
+
+    // 4. Experience / Projects + Quantified Impact (25 pts)
+    let impactPts = 0;
+    const hasMetrics = /\b\d+(\.\d+)?\s*(%|x|ms|s|k|m|\+|users|hrs|days|lpa)\b/i.test(corpus);
+    const hasActionVerb = /\b(built|designed|deployed|automated|reduced|improved|led|architected|engineered|scaled|implemented|optimized)\b/i.test(corpus);
+    if (f.candidateType === 'FRESHER') {
+      const validProjs = f.projects.filter((p) => p.name.trim() && p.bulletsText.trim().length >= 30);
+      if (validProjs.length >= 2) impactPts += 15;
+      else if (validProjs.length === 1) impactPts += 10;
+    } else {
+      const validExp = f.experience.filter((e) => e.role.trim() && e.company.trim() && e.bulletsText.trim().length >= 30);
+      if (validExp.length >= 2) impactPts += 15;
+      else if (validExp.length === 1) impactPts += 10;
+    }
+    if (impactPts > 0) {
+      if (hasActionVerb) impactPts += 5;
+      if (hasMetrics) impactPts += 5;
+    }
+
+    // 5. Education & Hygiene (10 pts)
+    let eduPts = 0;
+    if (f.education.some((e) => e.degree.trim() && e.institution.trim())) eduPts += 10;
+
+    const total = Math.min(100, profilePts + domainPts + keywordPts + impactPts + eduPts);
+    return { total, profilePts, domainPts, keywordPts, impactPts, eduPts, targetKeywords, matchedKeywords, missingKeywords };
+  });
+
+  readonly atsScore = computed(() => this.atsReport().total);
+
+  addMissingKeyword(kw: string): void {
+    const cur = this.skillsList();
+    if (cur.some((s) => s.toLowerCase() === kw.toLowerCase())) return;
+    this.patchForm({ skillsText: [...cur, kw].join(', ') });
+  }
 
   readonly previewHtml = computed(() => this.renderAtsHtml(this.form()));
 

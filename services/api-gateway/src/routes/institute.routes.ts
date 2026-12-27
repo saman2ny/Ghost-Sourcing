@@ -7,6 +7,7 @@ import {
   AppEnv,
   assertInstituteCanCreateCandidate,
   encryptVaultText,
+  hashPassword,
 } from '@autoshortlist/shared-core';
 import { AuthedRequest } from '../middleware/auth';
 import {
@@ -355,6 +356,20 @@ export function createInstituteRoutes(
     });
   });
 
+  // Live global DB uniqueness check (prevents duplicate emails / seat abuse across all institutes)
+  router.get('/students/check-email', async (req: AuthedRequest, res) => {
+    const email = String(req.query.email || '').trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.json({ exists: false });
+    }
+    const [candRes, userRes] = await Promise.all([
+      supabase.from('candidates').select('id').eq('email', email).limit(1),
+      supabase.from('platform_users').select('id').eq('email', email).limit(1),
+    ]);
+    const exists = Boolean((candRes.data && candRes.data.length > 0) || (userRes.data && userRes.data.length > 0));
+    return res.json({ exists });
+  });
+
   router.post('/students', async (req: AuthedRequest, res) => {
     const instituteId = req.user?.institute_id;
     if (!instituteId) return res.status(400).json({ error: 'No institute linked to user' });
@@ -364,6 +379,7 @@ export function createInstituteRoutes(
       const body = (req.body || {}) as {
         lockedFullName?: string;
         email?: string;
+        password?: string;
         phone?: string;
         currentLocation?: string;
         grantedModules?: string[];
@@ -388,15 +404,20 @@ export function createInstituteRoutes(
         return res.status(400).json({ error: 'A valid Student Email is required' });
       }
 
-      const { data: dupStudent } = await supabase
-        .from('candidates')
-        .select('id')
-        .eq('institute_id', instituteId)
-        .eq('email', email)
-        .limit(1);
-      if (dupStudent && dupStudent.length > 0) {
-        return res.status(409).json({ error: `A student with email ${email} is already enrolled` });
+      // Global DB-wide uniqueness check across candidates + platform_users (anti-malpractice)
+      const [dupCandRes, dupUserRes] = await Promise.all([
+        supabase.from('candidates').select('id').eq('email', email).limit(1),
+        supabase.from('platform_users').select('id').eq('email', email).limit(1),
+      ]);
+      if ((dupCandRes.data && dupCandRes.data.length > 0) || (dupUserRes.data && dupUserRes.data.length > 0)) {
+        return res.status(409).json({ error: `Email ${email} is already registered in JobScout. Duplicate accounts across the platform are blocked.` });
       }
+
+      const rawPassword = body.password?.trim() || '';
+      if (rawPassword.length < 8 || !/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9])/.test(rawPassword)) {
+        return res.status(400).json({ error: 'Candidate Password must be 8+ chars with uppercase, lowercase, number, and symbol' });
+      }
+      const passwordHash = await hashPassword(rawPassword);
 
       const targetRoles = Array.isArray(body.targetRoles)
         ? body.targetRoles.map((r) => String(r).trim()).filter((r) => r.length >= 2)
@@ -420,15 +441,15 @@ export function createInstituteRoutes(
       }
 
       const allowedSet = new Set<string>(institute.granted_modules || []);
-      const requestedMods = Array.isArray(body.grantedModules)
+      const requestedMods = Array.isArray(body.grantedModules) && body.grantedModules.length
         ? body.grantedModules.filter((m) => allowedSet.has(m))
-        : [];
+        : (institute.granted_modules || ['naukri']).slice(0, 1);
       if (!requestedMods.length) {
         return res.status(400).json({ error: 'Select at least one granted Job Portal' });
       }
 
-      if (requestedMods.includes('naukri') && (!body.naukriPassword || body.naukriPassword.length < 6)) {
-        return res.status(400).json({ error: 'Naukri Password (min 6 characters) is required when NaukriGhost is selected' });
+      if (body.naukriPassword && body.naukriPassword.length < 6) {
+        return res.status(400).json({ error: 'Portal Password must be at least 6 characters if provided' });
       }
 
       const vaultPayload: Record<string, string> = {};
@@ -464,6 +485,16 @@ export function createInstituteRoutes(
         .single();
 
       if (error || !student) throw new Error(error?.message || 'Failed to create student');
+
+      // Provision candidate portal login with Pepper + Argon2id password hash
+      await supabase.from('platform_users').insert({
+        email,
+        password_hash: passwordHash,
+        role: 'INDIVIDUAL',
+        institute_id: instituteId,
+        candidate_id: student.id,
+        must_reset_password: true,
+      });
 
       // Increment permanent candidate slot counter
       await supabase

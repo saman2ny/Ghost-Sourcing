@@ -3,10 +3,13 @@
  * Shell Route Table — Lazy-Loaded Micro-Frontends (`app.routes.ts`)
  * ============================================================================
  * SYNTAX: `loadComponent: () => import('@mfe/...').then(...)` splits each
- * Micro-Frontend into its own independent JavaScript bundle loaded on demand.
- * BUSINESS LOGIC: Covers Super Admin (`/super-admin`), Candidate Member
- * (`/candidate`), and Organization Admin (`/candidates`, `/naukri`,
- * `/global`, `/interviews`, `/insights`, `/logs`).
+ * Micro-Frontend into an independent JavaScript chunk loaded on demand.
+ * BUSINESS LOGIC:
+ * - Super Admin (`/super-admin`, `/organizations`, `/feature-matrix`,
+ *   `/requests`, `/direct-candidates`, `/leads`)
+ * - Candidate Portal (`/candidate`, `/candidate/usage`)
+ * - Organization Admin (`/candidates`, `/naukri/*`, `/indeed/*`, `/shine/*`,
+ *   `/markets`, `/cv-builder`, `/interviews`, `/insights`, `/billing`, `/logs`)
  * ============================================================================
  */
 
