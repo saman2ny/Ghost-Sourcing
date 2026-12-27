@@ -1,6 +1,6 @@
 import nodemailer from 'nodemailer';
 import { BrowserContext, Page } from 'playwright';
-import { SupabaseClient } from '@supabase/supabase-js';
+import { SupabaseClient } from '@autoshortlist/shared-core';
 import {
   AppEnv,
   CandidateRow,

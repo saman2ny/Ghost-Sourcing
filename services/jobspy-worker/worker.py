@@ -63,35 +63,39 @@ DEFAULT_GLOBAL_HUBS: list[tuple[str, str]] = [
     ("Sydney", "Australia"),
 ]
 DEFAULT_GLOBAL_TERMS: list[tuple[str, str]] = [
+    ("AI & Forward Deployed", "Forward Deployed Engineer"),
+    ("AI & Forward Deployed", "AI Engineer"),
     ("Tech & Engineering", "Software Engineer"),
+    ("Tech & Engineering", "Full Stack React"),
     ("Tech & Engineering", "Data Engineer"),
     ("Product & Design", "Product Manager"),
     ("Finance & Operations", "Finance"),
-    ("Sales & Marketing", "Sales"),
 ]
 FRESH_24H_DOMAIN_MATRIX: list[tuple[str, str, str, str]] = [
     # (industry, term, location, country_indeed)
-    ("Product & Cloud SaaS", "SaaS Product Manager", "Bengaluru", "India"),
+    ("AI & Data", "Forward Deployed Engineer", "San Francisco, CA", "USA"),
+    ("AI & Data", "Forward Deployed Engineer", "London", "UK"),
+    ("AI & Data", "AI Engineer", "Bengaluru", "India"),
+    ("AI & Data", "GenAI Engineer", "New York, NY", "USA"),
+    ("Product & Cloud SaaS", "Full Stack React", "Bengaluru", "India"),
+    ("Product & Cloud SaaS", "Full Stack React", "Chennai", "India"),
     ("Product & Cloud SaaS", "Cloud Engineer", "San Francisco, CA", "USA"),
     ("Product & Cloud SaaS", "Full Stack Engineer", "London", "UK"),
     ("Enterprise GCC", "Enterprise Architect", "Bengaluru", "India"),
-    ("Enterprise GCC", "Java Lead", "Hyderabad", "India"),
-    ("Enterprise GCC", "SAP Consultant", "Chennai", "India"),
+    ("Enterprise GCC", "Python Engineer", "Hyderabad", "India"),
+    ("Enterprise GCC", "Cybersecurity Engineer", "Chennai", "India"),
     ("IT Services & Consulting", "Software Engineer", "Chennai", "India"),
     ("IT Services & Consulting", "DevOps Engineer", "Pune", "India"),
     ("FinTech & Banking", "FinTech Engineer", "Mumbai", "India"),
     ("FinTech & Banking", "Risk Analyst", "New York, NY", "USA"),
-    ("AI & Data", "AI Engineer", "Bengaluru", "India"),
-    ("AI & Data", "Machine Learning Engineer", "San Francisco, CA", "USA"),
     ("Healthcare & Life Sciences", "Healthcare Data", "Hyderabad", "India"),
-    ("Healthcare & Life Sciences", "Clinical Research", "London", "UK"),
-    ("E-Commerce & Consumer", "Ecommerce Manager", "Bengaluru", "India"),
     ("E-Commerce & Consumer", "Supply Chain Analyst", "Dubai", "United Arab Emirates"),
 ]
 _SWEEP_LOCK = threading.Lock()
 DEFAULT_DEPARTMENT_MATRIX: dict[str, list[str]] = {
+    "AI & Forward Deployed": ["Forward Deployed Engineer", "AI Engineer", "GenAI Engineer", "Data Engineer"],
+    "Tech & Engineering": ["Software Engineer", "Full Stack Developer", "React", "Python", "DevOps"],
     "HR & Recruiting": ["HR", "Talent Acquisition", "HRBP"],
-    "Tech & Engineering": ["Software Engineer", "Java", "DevOps", "Data Engineer"],
     "Finance & Operations": ["Accountant", "Finance", "Operations", "Supply Chain"],
     "Sales & Marketing": ["Business Development", "Marketing", "Sales"],
 }

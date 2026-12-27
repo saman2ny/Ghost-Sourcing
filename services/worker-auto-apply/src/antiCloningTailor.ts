@@ -12,7 +12,7 @@
  */
 
 import crypto from 'crypto';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@autoshortlist/shared-core';
 
 export interface MasterRole {
   role: string;

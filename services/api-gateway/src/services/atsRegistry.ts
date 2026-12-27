@@ -13,7 +13,7 @@
  * ============================================================================
  */
 
-import { SupabaseClient } from '@supabase/supabase-js';
+import { SupabaseClient } from '@autoshortlist/shared-core';
 import Redis from 'ioredis';
 import { ATS_BOARDS, AtsBoardConfig, AtsProvider } from '../config/atsBoards';
 

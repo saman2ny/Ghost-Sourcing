@@ -39,8 +39,9 @@ BEGIN
     CREATE POLICY tenant_isolation_candidate_interviews
       ON public.candidate_interviews
       USING (
-        auth.role() = 'service_role'
-        OR institute_id::text = current_setting('app.current_tenant_id', true)
+        current_setting('app.role', true) = 'FATHER_ADMIN'
+        OR institute_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid
+        OR candidate_id = NULLIF(current_setting('app.current_user_id', true), '')::uuid
       );
   END IF;
 END $$;

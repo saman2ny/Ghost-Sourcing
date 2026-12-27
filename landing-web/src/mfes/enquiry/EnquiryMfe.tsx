@@ -111,6 +111,7 @@ export default function EnquiryMfe() {
                 </label>
                 <label className="field">Enquiry Type
                   <select name="interest" value={interest} onChange={(e) => setInterest(e.target.value)}>
+                    <option value="7-Day Free Institute Pilot">7-Day Free Institute Pilot (5 Seats)</option>
                     <option value="Book Live Demo">Book a Live Demo</option>
                     <option value="Enterprise & White-Label">Enterprise &amp; White-Label</option>
                     <option value="API & Data Partnership">API &amp; Data Partnership</option>

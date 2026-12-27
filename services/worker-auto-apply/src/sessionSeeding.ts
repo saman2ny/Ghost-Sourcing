@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { Page, chromium } from 'playwright';
-import { SupabaseClient } from '@supabase/supabase-js';
+import { SupabaseClient } from '@autoshortlist/shared-core';
 import { CandidateRow, decryptVaultText, encryptVaultText, extractPortalPassword } from '@autoshortlist/shared-core';
 import { buildCandidateCvLogBlock, fetchNaukriProfileAndCv, isInvalidOrNavbarCv, syncNaukriProfileToCandidate } from './portalProfile';
 import { resilientGoto } from './resilientGoto';

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { SupabaseClient } from '@supabase/supabase-js';
+import { SupabaseClient } from '@autoshortlist/shared-core';
 import { Queue } from 'bullmq';
 import Redis from 'ioredis';
 import {
@@ -71,7 +71,7 @@ export function createFatherRoutes(
       : ['naukri'];
     const grantedRegions: string[] = Array.isArray(body.grantedRegions) && body.grantedRegions.length
       ? body.grantedRegions
-      : ['India'];
+      : ['Worldwide'];
 
     if (!tenantType || !email) {
       return res.status(400).json({ error: 'tenantType and email are required' });
@@ -123,7 +123,13 @@ export function createFatherRoutes(
           grantedRegions,
         });
 
-        return res.status(201).json({ institute: inst, user, emailSent: mailRes.sent, emailError: mailRes.error });
+        return res.status(201).json({
+          institute: inst,
+          user,
+          tempPassword,
+          emailSent: mailRes.sent,
+          emailError: mailRes.error,
+        });
       }
 
       if (tenantType === 'INDIVIDUAL') {
@@ -170,7 +176,13 @@ export function createFatherRoutes(
           grantedRegions,
         });
 
-        return res.status(201).json({ candidate: cand, user, emailSent: mailRes.sent, emailError: mailRes.error });
+        return res.status(201).json({
+          candidate: cand,
+          user,
+          tempPassword,
+          emailSent: mailRes.sent,
+          emailError: mailRes.error,
+        });
       }
 
       return res.status(400).json({ error: 'Invalid tenantType' });

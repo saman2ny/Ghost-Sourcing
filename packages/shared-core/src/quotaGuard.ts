@@ -1,8 +1,7 @@
-import { SupabaseClient } from '@supabase/supabase-js';
-import { InstituteRow } from './supabase';
+import { DbClient, InstituteRow } from './postgres';
 
 export async function assertInstituteCanCreateCandidate(
-  supabase: SupabaseClient,
+  supabase: DbClient,
   instituteId: string
 ): Promise<InstituteRow> {
   const { data, error } = await supabase
@@ -28,7 +27,7 @@ export async function assertInstituteCanCreateCandidate(
 }
 
 export async function assertInstituteHasTokens(
-  supabase: SupabaseClient,
+  supabase: DbClient,
   instituteId: string
 ): Promise<void> {
   const { data, error } = await supabase

@@ -15,8 +15,13 @@ if (laneProxiesExplicitlySet && laneProxiesExplicitValue === '') {
 export interface AppEnv {
   PORT: number;
   REDIS_URL: string;
-  SUPABASE_URL: string;
-  SUPABASE_SERVICE_ROLE_KEY: string;
+  DATABASE_URL: string;
+  S3_ENDPOINT: string;
+  S3_PUBLIC_ENDPOINT: string;
+  S3_ACCESS_KEY: string;
+  S3_SECRET_KEY: string;
+  S3_BUCKET: string;
+  S3_REGION: string;
   DB_ENCRYPTION_SECRET: string;
   SESSION_SECRET: string;
   GROQ_API_KEY: string;
@@ -53,8 +58,15 @@ export function loadEnv(): AppEnv {
   return {
     PORT: Number(process.env.PORT || 3001),
     REDIS_URL: process.env.REDIS_URL || 'redis://redis:6379',
-    SUPABASE_URL: requireEnv('SUPABASE_URL'),
-    SUPABASE_SERVICE_ROLE_KEY: requireEnv('SUPABASE_SERVICE_ROLE_KEY'),
+    DATABASE_URL:
+      process.env.DATABASE_URL ||
+      'postgresql://jobscout:jobscout_local_pass@postgres:5432/jobscout',
+    S3_ENDPOINT: process.env.S3_ENDPOINT || 'http://minio:9000',
+    S3_PUBLIC_ENDPOINT: process.env.S3_PUBLIC_ENDPOINT || 'http://localhost:9000',
+    S3_ACCESS_KEY: process.env.S3_ACCESS_KEY || 'jobscout_minio',
+    S3_SECRET_KEY: process.env.S3_SECRET_KEY || 'jobscout_minio_secret',
+    S3_BUCKET: process.env.S3_BUCKET || 'application-artifacts',
+    S3_REGION: process.env.S3_REGION || 'us-east-1',
     DB_ENCRYPTION_SECRET: dbSecret,
     SESSION_SECRET: sessionSecret,
     GROQ_API_KEY: requireEnv('GROQ_API_KEY'),

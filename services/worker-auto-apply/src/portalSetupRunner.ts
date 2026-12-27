@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { BrowserContext, Locator, Page, chromium, firefox } from 'playwright';
-import { SupabaseClient } from '@supabase/supabase-js';
+import { SupabaseClient } from '@autoshortlist/shared-core';
 import Redis from 'ioredis';
 import {
   AppEnv,

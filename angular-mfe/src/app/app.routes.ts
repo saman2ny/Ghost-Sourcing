@@ -16,6 +16,32 @@ export const APP_ROUTES: Routes = [
   { path: '', redirectTo: 'naukri', pathMatch: 'full' },
   {
     path: 'super-admin',
+    data: { section: 'analytics' },
+    loadComponent: () => import('@mfe/father').then((m) => m.FatherMfeComponent),
+  },
+  {
+    path: 'super-admin/organizations',
+    data: { section: 'institutes' },
+    loadComponent: () => import('@mfe/father').then((m) => m.FatherMfeComponent),
+  },
+  {
+    path: 'super-admin/feature-matrix',
+    data: { section: 'matrix' },
+    loadComponent: () => import('@mfe/father').then((m) => m.FatherMfeComponent),
+  },
+  {
+    path: 'super-admin/requests',
+    data: { section: 'requests' },
+    loadComponent: () => import('@mfe/father').then((m) => m.FatherMfeComponent),
+  },
+  {
+    path: 'super-admin/direct-candidates',
+    data: { section: 'individuals' },
+    loadComponent: () => import('@mfe/father').then((m) => m.FatherMfeComponent),
+  },
+  {
+    path: 'super-admin/leads',
+    data: { section: 'leads' },
     loadComponent: () => import('@mfe/father').then((m) => m.FatherMfeComponent),
   },
   { path: 'father', redirectTo: 'super-admin', pathMatch: 'full' },

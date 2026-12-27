@@ -1,5 +1,5 @@
 import Redis from 'ioredis';
-import { SupabaseClient } from '@supabase/supabase-js';
+import { DbClient } from './postgres';
 
 export interface RelayPrompt {
   promptType: 'OTP' | 'CAPTCHA' | 'FIELD';
@@ -26,7 +26,7 @@ export async function updateSetupSession(
 export async function requestHumanRelay(
   redisUrl: string,
   redis: Redis,
-  supabase: SupabaseClient,
+  supabase: DbClient,
   sessionId: string,
   candidateId: string,
   mod: 'naukri',

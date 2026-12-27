@@ -1,11 +1,11 @@
-import { SupabaseClient } from '@supabase/supabase-js';
+import { DbClient } from './postgres';
 
 /**
  * Encrypts sensitive strings (Naukri passwords, Playwright storageState)
  * using Supabase pgcrypto RPCs so plaintext never touches table columns.
  */
 export async function encryptVaultText(
-  supabase: SupabaseClient,
+  supabase: DbClient,
   plain: string | null | undefined,
   secret: string
 ): Promise<string | null> {
@@ -19,7 +19,7 @@ export async function encryptVaultText(
 }
 
 export async function decryptVaultText(
-  supabase: SupabaseClient,
+  supabase: DbClient,
   cipher: string | null | undefined,
   secret: string
 ): Promise<string | null> {

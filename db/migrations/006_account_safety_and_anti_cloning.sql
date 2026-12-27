@@ -40,8 +40,8 @@ BEGIN
     CREATE POLICY portal_sessions_tenant_isolation ON portal_sessions
       USING (
         current_setting('app.role', true) = 'FATHER_ADMIN'
-        OR tenant_id::text = current_setting('app.tenant_id', true)
-        OR candidate_id::text = current_setting('app.candidate_id', true)
+        OR tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid
+        OR candidate_id = NULLIF(current_setting('app.current_user_id', true), '')::uuid
       );
   END IF;
 END $$;
@@ -126,8 +126,8 @@ BEGIN
     CREATE POLICY jd_resume_fingerprints_tenant_isolation ON jd_resume_fingerprints
       USING (
         current_setting('app.role', true) = 'FATHER_ADMIN'
-        OR tenant_id::text = current_setting('app.tenant_id', true)
-        OR candidate_id::text = current_setting('app.candidate_id', true)
+        OR tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid
+        OR candidate_id = NULLIF(current_setting('app.current_user_id', true), '')::uuid
       );
   END IF;
 END $$;

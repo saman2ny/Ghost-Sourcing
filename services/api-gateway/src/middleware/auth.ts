@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { Request, Response, NextFunction } from 'express';
-import { SupabaseClient } from '@supabase/supabase-js';
+import { SupabaseClient } from '@autoshortlist/shared-core';
 import { AppEnv, PlatformRole, PlatformUserRow } from '@autoshortlist/shared-core';
 
 export const SESSION_COOKIE_NAME = 'as_l5_session';

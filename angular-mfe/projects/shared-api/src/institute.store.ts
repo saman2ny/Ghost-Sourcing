@@ -196,14 +196,18 @@ export class InstituteStore {
     return '/auto-apply';
   }
 
-  async login(email: string, password: string): Promise<void> {
-    await this.api('/api/auth/login', {
+  async login(email: string, password: string, totpCode = ''): Promise<{ requiresTotp?: boolean }> {
+    const res = await this.api<{ ok?: boolean; requiresTotp?: boolean }>('/api/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, ...(totpCode ? { totpCode } : {}) }),
     });
+    if (res?.requiresTotp) {
+      return { requiresTotp: true };
+    }
     const ok = await this.checkSession();
     if (!ok) throw new Error('Session verification failed after login');
     await this.refreshOverview();
+    return {};
   }
 
   async logout(): Promise<void> {

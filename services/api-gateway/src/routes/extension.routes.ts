@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import crypto from 'crypto';
-import { SupabaseClient } from '@supabase/supabase-js';
+import { SupabaseClient } from '@autoshortlist/shared-core';
 import Redis from 'ioredis';
 import { AppEnv, CandidateRow } from '@autoshortlist/shared-core';
 import { AuthedRequest } from '../middleware/auth';

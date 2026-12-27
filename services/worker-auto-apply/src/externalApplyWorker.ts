@@ -2,7 +2,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { chromium } from 'playwright';
-import { SupabaseClient } from '@supabase/supabase-js';
+import { SupabaseClient } from '@autoshortlist/shared-core';
 import { AppEnv, CandidateRow } from '@autoshortlist/shared-core';
 import { buildTailoredCvPayload, classifyExternalPortal } from './externalPacket';
 import { buildIdempotencyKey, ExecutionMode, resolveExecutionMode } from './safetyStateMachine';

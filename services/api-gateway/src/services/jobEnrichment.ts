@@ -4,7 +4,7 @@
  * ============================================================================
  */
 
-import { SupabaseClient } from '@supabase/supabase-js';
+import { SupabaseClient } from '@autoshortlist/shared-core';
 import Redis from 'ioredis';
 import { NormalizedSalary } from '../adapters/jobSourceAdapter';
 

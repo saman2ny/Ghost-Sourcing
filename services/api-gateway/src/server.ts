@@ -189,17 +189,19 @@ async function start() {
     if (req.method === 'OPTIONS') return res.sendStatus(204);
     return next();
   }, createExtensionRoutes(env, supabase, redis, requireAuth));
-  app.use(
-    '/api/admin',
-    requireAuth,
-    requirePasswordResetCompleted,
-    requireRole('FATHER_ADMIN', 'OPS_SUPPORT'),
-    createFatherRoutes(supabase, mailer, {
+  const fatherRouter = createFatherRoutes(
+    supabase,
+    mailer,
+    {
       dispatch: dispatchQueue,
       naukri: naukriQueue,
       global: globalQueue,
-    }, redis)
+    },
+    redis
   );
+  const fatherMw = [requireAuth, requirePasswordResetCompleted, requireRole('FATHER_ADMIN', 'OPS_SUPPORT')] as const;
+  app.use('/api/admin', ...fatherMw, fatherRouter);
+  app.use('/api/father', ...fatherMw, fatherRouter);
   const instituteMw = [requireAuth, requirePasswordResetCompleted, antiTamper, requireRole('INSTITUTE_ADMIN')] as const;
   const instituteRoutes = createInstituteRoutes(env, supabase, { naukri: naukriQueue, global: globalQueue }, redis);
   app.use('/api/institute', ...instituteMw, instituteRoutes);

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import { SupabaseClient } from '@supabase/supabase-js';
+import { SupabaseClient } from '@autoshortlist/shared-core';
 import { Queue } from 'bullmq';
 import Redis from 'ioredis';
 import { AppEnv, CandidateRow, assertInstituteCanCreateCandidate, encryptVaultText } from '@autoshortlist/shared-core';

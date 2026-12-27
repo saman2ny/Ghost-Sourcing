@@ -4,7 +4,7 @@
  */
 
 import Redis from 'ioredis';
-import { createClient } from '@supabase/supabase-js';
+import { createPgDb, loadEnv } from '@autoshortlist/shared-core';
 import { AtsBoardConfig } from '../config/atsBoards';
 import { upsertAtsBoard } from '../services/atsRegistry';
 import { loadMergedActiveJobs, runAtsPollerOnce } from '../workers/atsPoller';
@@ -78,11 +78,9 @@ const VERIFIED_IT_ENTERPRISE_BOARDS: AtsBoardConfig[] = [
 ];
 
 async function run(): Promise<void> {
-  const redis = new Redis(process.env.REDIS_URL || 'redis://redis:6379');
-  const supabase =
-    process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
-      ? createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
-      : null;
+  const env = loadEnv();
+  const redis = new Redis(env.REDIS_URL);
+  const supabase = createPgDb(env);
 
   for (const board of VERIFIED_IT_ENTERPRISE_BOARDS) {
     await upsertAtsBoard(

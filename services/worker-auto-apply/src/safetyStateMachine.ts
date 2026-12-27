@@ -11,7 +11,7 @@
  * ============================================================================
  */
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@autoshortlist/shared-core';
 
 export type PortalName = 'naukri' | 'linkedin' | 'global';
 export type PortalSessionStatus = 'ACTIVE' | 'PAUSED_FOR_VERIFICATION' | 'COOLDOWN' | 'DISCONNECTED';

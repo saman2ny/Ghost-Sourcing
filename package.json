@@ -9,7 +9,8 @@
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "poll:ats": "node services/api-gateway/dist/workers/atsPoller.js"
+    "poll:ats": "node services/api-gateway/dist/workers/atsPoller.js",
+    "dev:docker": "bash scripts/dev-watch.sh"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",

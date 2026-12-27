@@ -26,7 +26,7 @@ use shared_domain::{
         candidate_scope_query, is_father_admin, personal_candidate_filter, require_institute_id,
         verify_request_auth,
     },
-    clients::SupabaseRest,
+    clients::PgStore,
     config::AppConfig,
     error::ApiError,
     sanitize::{dedupe_clean_list, sanitize_text},
@@ -36,7 +36,7 @@ use tower_http::cors::{Any, CorsLayer};
 #[derive(Clone)]
 struct AppState {
     cfg: AppConfig,
-    sb: SupabaseRest,
+    sb: PgStore,
 }
 
 #[derive(Deserialize)]
@@ -427,7 +427,7 @@ async fn main() {
     tracing_subscriber::fmt::init();
     let cfg = AppConfig::from_env(4002);
     let port = cfg.port;
-    let sb = SupabaseRest::new(&cfg);
+    let sb = PgStore::connect(&cfg).await.expect("PostgreSQL pool connection failed");
     let state = Arc::new(AppState { cfg, sb });
 
     let app = Router::new()

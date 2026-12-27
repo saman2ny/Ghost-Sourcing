@@ -11,7 +11,7 @@
  */
 
 import { Router } from 'express';
-import { SupabaseClient } from '@supabase/supabase-js';
+import { SupabaseClient } from '@autoshortlist/shared-core';
 import Redis from 'ioredis';
 import { AuthedRequest } from '../middleware/auth';
 import {

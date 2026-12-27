@@ -9,7 +9,7 @@
 
 import { Queue, Worker } from 'bullmq';
 import Redis from 'ioredis';
-import { SupabaseClient } from '@supabase/supabase-js';
+import { SupabaseClient } from '@autoshortlist/shared-core';
 import {
   ATS_ACTIVE_INDEX_KEY,
   AtsPollRunResult,

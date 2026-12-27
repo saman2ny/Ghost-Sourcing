@@ -31,7 +31,7 @@ use shared_domain::{
         candidate_scope_query, personal_candidate_filter, require_father_admin,
         require_institute_id, verify_request_auth,
     },
-    clients::{connect_redis, redis_del, redis_get_opt, SupabaseRest},
+    clients::{connect_redis, redis_del, redis_get_opt, PgStore},
     config::AppConfig,
     error::ApiError,
     sanitize::{dedupe_clean_list, sanitize_text},
@@ -41,7 +41,7 @@ use tower_http::cors::{Any, CorsLayer};
 #[derive(Clone)]
 struct AppState {
     cfg: AppConfig,
-    sb: SupabaseRest,
+    sb: PgStore,
     redis: ConnectionManager,
 }
 
@@ -1052,7 +1052,7 @@ async fn main() {
     tracing_subscriber::fmt::init();
     let cfg = AppConfig::from_env(4003);
     let port = cfg.port;
-    let sb = SupabaseRest::new(&cfg);
+    let sb = PgStore::connect(&cfg).await.expect("PostgreSQL pool connection failed");
     let redis = connect_redis(&cfg.redis_url)
         .await
         .expect("Redis connection required");

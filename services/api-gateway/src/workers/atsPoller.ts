@@ -11,7 +11,7 @@
  * ============================================================================
  */
 
-import { SupabaseClient } from '@supabase/supabase-js';
+import { SupabaseClient } from '@autoshortlist/shared-core';
 import Redis from 'ioredis';
 import { ATS_BOARDS, AtsBoardConfig, AtsProvider, getActiveAtsBoards } from '../config/atsBoards';
 import {
@@ -1871,25 +1871,45 @@ async function pollSingleBoard(
       fetchedTotal = rawList.length;
       normalizedBase = normalizeAshbyJobs(board, rawList, nowIso);
     } else if (board.ats === 'smartrecruiters') {
-      const payload = await fetchJsonWithRetry<{ content?: SmartRecruitersPostingRaw[]; totalFound?: number }>(
-        url,
-        opts.timeoutMs,
-        opts.maxRetries
-      );
-      const rawList = Array.isArray(payload?.content) ? payload.content : [];
-      fetchedTotal = Number(payload?.totalFound || rawList.length);
-      normalizedBase = normalizeSmartRecruitersJobs(board, rawList, nowIso);
+      const collected: SmartRecruitersPostingRaw[] = [];
+      const seenIds = new Set<string>();
+      const maxPages = 10; // up to 1,000 roles per enterprise SmartRecruiters board
+      for (let page = 0; page < maxPages; page++) {
+        if (page > 0) await sleep(250);
+        const srUrl = `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(board.slug)}/postings?limit=100&offset=${page * 100}`;
+        const payload = await fetchJsonWithRetry<{ content?: SmartRecruitersPostingRaw[]; totalFound?: number }>(
+          srUrl,
+          opts.timeoutMs,
+          opts.maxRetries
+        );
+        const batch = Array.isArray(payload?.content) ? payload.content : [];
+        if (page === 0) fetchedTotal = Number(payload?.totalFound || batch.length);
+        for (const item of batch) {
+          const id = String(item.id || '').trim();
+          if (id && !seenIds.has(id)) {
+            seenIds.add(id);
+            collected.push(item);
+          }
+        }
+        if (batch.length < 100 || collected.length >= fetchedTotal) break;
+      }
+      normalizedBase = normalizeSmartRecruitersJobs(board, collected, nowIso);
     } else if (board.ats === 'workday') {
       const [host, tenant, site] = board.slug.split('|').map((s) => s.trim());
       const wdUrl = `https://${host}/wday/cxs/${encodeURIComponent(tenant || '')}/${encodeURIComponent(site || '')}/jobs`;
       const byPath = new Map<string, WorkdayJobRaw>();
-      // Query global top pages plus India & Chennai targeted slices with 450ms pacing
-      // so enterprise Workday tenants never bury India/Chennai requisitions past page 3.
+      // Query global pages (up to 160 roles) plus India & Chennai targeted slices with 400ms pacing.
       const wdQueries: Array<{ searchText: string; offset: number }> = [
         { searchText: 'India', offset: 0 },
+        { searchText: 'India', offset: 20 },
         { searchText: 'Chennai', offset: 0 },
         { searchText: '', offset: 0 },
         { searchText: '', offset: 20 },
+        { searchText: '', offset: 40 },
+        { searchText: '', offset: 60 },
+        { searchText: '', offset: 80 },
+        { searchText: '', offset: 100 },
+        { searchText: '', offset: 120 },
       ];
       for (const q of wdQueries) {
         if (byPath.size > 0) await sleep(450);

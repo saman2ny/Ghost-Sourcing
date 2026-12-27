@@ -153,12 +153,14 @@ export interface AuthUser {
 export interface InstituteRecord {
   id: string;
   name: string;
+  admin_email?: string | null;
   status: string;
   tokens_used: number;
   token_limit: number;
   max_candidates: number;
   candidates_created_count: number;
   granted_modules: string[];
+  granted_regions?: string[];
   created_at?: string;
 }
 

@@ -38,11 +38,26 @@ import { InstituteStore } from '@mfe/shared-api';
             <span>Password</span>
             <input type="password" name="password" [ngModel]="password()" (ngModelChange)="password.set($event)" required />
           </label>
+          @if (totpRequired()) {
+            <label class="field">
+              <span>2FA Authenticator Code (6 digits)</span>
+              <input
+                type="text"
+                name="totpCode"
+                inputmode="numeric"
+                maxlength="6"
+                placeholder="123456"
+                [ngModel]="totpCode()"
+                (ngModelChange)="totpCode.set($event)"
+                required
+              />
+            </label>
+          }
           @if (loginError()) {
             <div class="err-box">{{ loginError() }}</div>
           }
           <button type="submit" class="btn btn-accent login-btn" [disabled]="signingIn()">
-            {{ signingIn() ? 'Signing in…' : 'Sign In' }}
+            {{ signingIn() ? 'Signing in…' : (totpRequired() ? 'Verify 2FA & Sign In' : 'Sign In') }}
           </button>
         </form>
       </div>
@@ -59,10 +74,34 @@ import { InstituteStore } from '@mfe/shared-api';
 
           <nav class="nav">
             @if (store.isFatherAdmin()) {
-              <a routerLink="/super-admin" routerLinkActive="active" class="nav-link">
-                <span>Super Admin</span>
+              <div class="nav-divider" style="margin-top:0;padding-top:4px">EXECUTIVE</div>
+              <a routerLink="/super-admin" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="nav-link">
+                <span>Analytics &amp; Charts</span>
+              </a>
+              <a routerLink="/super-admin/leads" routerLinkActive="active" class="nav-link">
+                <span>Enquiries &amp; Leads</span>
+              </a>
+              <a routerLink="/super-admin/requests" routerLinkActive="active" class="nav-link">
+                <span>Recharge &amp; Seats</span>
+                @if (store.rechargeRequests().length + store.seatTopupRequests().length > 0) {
+                  <span class="badge badge-amber">{{ store.rechargeRequests().length + store.seatTopupRequests().length }}</span>
+                }
+              </a>
+
+              <div class="nav-divider">TENANTS &amp; ACCESS</div>
+              <a routerLink="/super-admin/organizations" routerLinkActive="active" class="nav-link">
+                <span>Organizations</span>
                 <span class="badge badge-slate">{{ store.instituteCount() }}</span>
               </a>
+              <a routerLink="/super-admin/direct-candidates" routerLinkActive="active" class="nav-link">
+                <span>Direct Candidates</span>
+                <span class="badge badge-slate">{{ store.fatherSummary()?.individualCandidates || 0 }}</span>
+              </a>
+              <a routerLink="/super-admin/feature-matrix" routerLinkActive="active" class="nav-link">
+                <span>Feature Matrix</span>
+              </a>
+
+              <div class="nav-divider">PLATFORM</div>
               <a routerLink="/candidates" routerLinkActive="active" class="nav-link">
                 <span>All Candidates</span>
                 <span class="badge badge-slate">{{ store.candidateCount() }}</span>
@@ -367,9 +406,9 @@ import { InstituteStore } from '@mfe/shared-api';
     .brand { display: flex; align-items: center; gap: 10px; padding: 0 4px; }
     .brand-badge { width: 36px; height: 36px; border-radius: 11px; background: linear-gradient(145deg, #0f172a, #1e293b); color: #fff; font-weight: 800; font-size: 13.5px; letter-spacing: -0.02em; display: grid; place-items: center; flex-shrink: 0; box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 6px 14px rgba(15,23,42,0.18); }
     .brand h1 { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; color: #0b0f19; margin: 0; }
-    .nav { display: flex; flex-direction: column; gap: 3px; }
-    .nav-divider { font-size: 10px; font-weight: 800; color: #94a3b8; letter-spacing: 0.07em; padding: 12px 12px 4px; }
-    .nav-link { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; border-radius: 11px; text-decoration: none; color: #475569; font-size: 13.2px; font-weight: 600; border: 1px solid transparent; transition: all 150ms ease; }
+    .nav { display: flex; flex-direction: column; gap: 2px; }
+    .nav-divider { font-size: 10px; font-weight: 800; color: #94a3b8; letter-spacing: 0.07em; padding: 10px 12px 3px; }
+    .nav-link { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-radius: 10px; text-decoration: none; color: #475569; font-size: 13px; font-weight: 600; border: 1px solid transparent; transition: all 150ms ease; }
     .nav-link:hover { background: rgba(15, 23, 42, 0.05); color: #0b0f19; }
     .nav-link.active { background: rgba(0, 113, 227, 0.1); border-color: rgba(0, 113, 227, 0.2); color: #005bb5; font-weight: 700; }
     .nav-toggle { width: 100%; background: transparent; cursor: pointer; font-family: inherit; text-align: left; }
@@ -409,6 +448,8 @@ export class AppComponent implements OnInit {
   private readonly router = inject(Router);
   readonly email = signal('');
   readonly password = signal('');
+  readonly totpCode = signal('');
+  readonly totpRequired = signal(false);
   readonly signingIn = signal(false);
   readonly loginError = signal<string | null>(null);
   readonly autoApplyExpanded = signal(false);
@@ -512,7 +553,13 @@ export class AppComponent implements OnInit {
     this.signingIn.set(true);
     this.loginError.set(null);
     try {
-      await this.store.login(this.email().trim(), this.password());
+      const res = await this.store.login(this.email().trim(), this.password(), this.totpCode().trim());
+      if (res?.requiresTotp) {
+        this.totpRequired.set(true);
+        return;
+      }
+      this.totpRequired.set(false);
+      this.totpCode.set('');
       await this.router.navigateByUrl(this.store.defaultRoute());
     } catch (err) {
       this.loginError.set(err instanceof Error ? err.message : 'Login failed');

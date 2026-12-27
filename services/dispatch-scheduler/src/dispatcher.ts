@@ -1,4 +1,4 @@
-import { SupabaseClient } from '@supabase/supabase-js';
+import { SupabaseClient } from '@autoshortlist/shared-core';
 import { Queue } from 'bullmq';
 import { CandidateRow, InstituteRow, ModuleName } from '@autoshortlist/shared-core';
 

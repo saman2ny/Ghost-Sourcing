@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Router, Response } from 'express';
-import { SupabaseClient } from '@supabase/supabase-js';
-import { AppEnv, PlatformUserRow, hashPassword, verifyPassword } from '@autoshortlist/shared-core';
+import { SupabaseClient } from '@autoshortlist/shared-core';
+import { AppEnv, PlatformUserRow, hashPassword, needsPasswordRehash, verifyPassword, verifyTotpCode } from '@autoshortlist/shared-core';
 import { AuthedRequest, SESSION_COOKIE_NAME, signSessionToken } from '../middleware/auth';
 
 export function createAuthRoutes(
@@ -22,7 +22,7 @@ export function createAuthRoutes(
   };
 
   router.post('/login', async (req, res) => {
-    const { email, password } = (req.body || {}) as { email?: string; password?: string };
+    const { email, password, totpCode } = (req.body || {}) as { email?: string; password?: string; totpCode?: string };
     if (!email || !password) {
       return res.status(400).json({ error: 'Email and password are required' });
     }
@@ -66,7 +66,25 @@ export function createAuthRoutes(
       recordFailure();
       return res.status(401).json({ error: 'Invalid credentials' });
     }
+    // Enforce TOTP 2FA for FATHER_ADMIN whenever FATHER_TOTP_SECRET is configured
+    const fatherTotpSecret = (process.env.FATHER_TOTP_SECRET || '').trim();
+    if (user.role === 'FATHER_ADMIN' && fatherTotpSecret) {
+      if (!totpCode || !totpCode.trim()) {
+        return res.status(200).json({ ok: false, requiresTotp: true, message: 'Enter 6-digit authenticator code' });
+      }
+      if (!verifyTotpCode(fatherTotpSecret, totpCode.trim())) {
+        recordFailure();
+        return res.status(401).json({ error: 'Invalid 2FA authenticator code' });
+      }
+    }
+
     loginFailures.delete(rateKey);
+
+    // Transparently upgrade legacy bcrypt hashes to Argon2id on successful login
+    if (needsPasswordRehash(user.password_hash)) {
+      const upgraded = await hashPassword(password);
+      await supabase.from('platform_users').update({ password_hash: upgraded }).eq('id', user.id);
+    }
 
     const token = signSessionToken({ uid: user.id, role: user.role }, env.SESSION_SECRET);
 

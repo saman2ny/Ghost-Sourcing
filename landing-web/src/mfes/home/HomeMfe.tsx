@@ -2,13 +2,81 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CONSOLE_URL, fetchMarketSummary, type MarketSummary } from '../../shared/api';
 
+const TRACKS = [
+  { label: 'Software & Full Stack Engineering', q: 'Software' },
+  { label: 'AI, GenAI & Forward Deployed (FDE)', q: 'AI' },
+  { label: 'Cloud, DevOps & Platform', q: 'Cloud' },
+  { label: 'Data Engineering & Analytics', q: 'Data' },
+  { label: 'Cybersecurity & Enterprise IT', q: 'Security' },
+  { label: 'Product & Technical Management', q: 'Product' },
+  { label: 'Banking, FinTech & Finance', q: 'Finance' },
+  { label: 'HR, Talent & Operations', q: 'HR' },
+];
+const REGIONS = [
+  { label: 'Worldwide (All Markets)', param: '', val: '' },
+  { label: 'India (All Hubs)', param: 'country', val: 'India' },
+  { label: 'United States', param: 'country', val: 'United States' },
+  { label: 'Bengaluru', param: 'city', val: 'Bengaluru' },
+  { label: 'Chennai', param: 'city', val: 'Chennai' },
+  { label: 'Hyderabad', param: 'city', val: 'Hyderabad' },
+  { label: 'London', param: 'city', val: 'London' },
+  { label: 'New York', param: 'city', val: 'New York' },
+  { label: 'Singapore', param: 'city', val: 'Singapore' },
+  { label: 'Dubai', param: 'city', val: 'Dubai' },
+];
+
 export default function HomeMfe() {
   const [summary, setSummary] = useState<MarketSummary | null>(null);
+  const [trackIdx, setTrackIdx] = useState(0);
+  const [regionIdx, setRegionIdx] = useState(0);
+  const [demand, setDemand] = useState<{ total: number; globalTotal: number; companies: string[]; loading: boolean }>({
+    total: 0,
+    globalTotal: 0,
+    companies: [],
+    loading: true,
+  });
 
   useEffect(() => {
     document.title = 'JobScout — Global Talent Markets & Placement Operating System';
     fetchMarketSummary().then(setSummary);
   }, []);
+
+  const activeTrack = TRACKS[trackIdx] || TRACKS[0];
+  const activeRegion = REGIONS[regionIdx] || REGIONS[0];
+
+  useEffect(() => {
+    let active = true;
+    setDemand((d) => ({ ...d, loading: true }));
+    const qs = new URLSearchParams({ q: activeTrack.q, limit: '12' });
+    if (activeRegion.param && activeRegion.val) qs.set(activeRegion.param, activeRegion.val);
+    const globalQs = new URLSearchParams({ q: activeTrack.q, limit: '1' });
+
+    Promise.all([
+      fetch(`/api/markets/jobs?${qs.toString()}`).then((r) => (r.ok ? r.json() : null)),
+      activeRegion.param
+        ? fetch(`/api/markets/jobs?${globalQs.toString()}`).then((r) => (r.ok ? r.json() : null))
+        : Promise.resolve(null),
+    ])
+      .then(([d, g]) => {
+        if (!active || !d) return;
+        const comps = Array.from(
+          new Set((d.rows || []).map((x: { company?: string }) => x.company).filter(Boolean))
+        ).slice(0, 6) as string[];
+        const total = Number(d.total || 0);
+        setDemand({
+          total,
+          globalTotal: g ? Number(g.total || total) : total,
+          companies: comps,
+          loading: false,
+        });
+      })
+      .catch(() => {
+        if (active) setDemand({ total: 0, globalTotal: 0, companies: [], loading: false });
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeTrack.q, activeRegion.param, activeRegion.val]);
 
   return (
     <>
@@ -137,6 +205,63 @@ export default function HomeMfe() {
               </div>
             </a>
           ))}
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="glass-card" style={{ padding: '32px 28px' }}>
+          <div className="sec-head" style={{ marginBottom: 18 }}>
+            <div>
+              <span className="pill pill-green">For Coaching Centers, Academies &amp; Bootcamps</span>
+              <h2 style={{ marginTop: 8 }}>Check Live Hiring Demand for Your Courses</h2>
+              <p>Preview real active openings matching your syllabus — then start a <strong>7-Day Free Institute Pilot (5 seats)</strong> provisioned directly by Super Admin with your academy's branding.</p>
+            </div>
+            <Link to="/enquiry?interest=7-Day+Free+Institute+Pilot" className="btn btn-primary">
+              Start 7-Day Free Pilot &rarr;
+            </Link>
+          </div>
+
+          <div className="form-row-2" style={{ marginBottom: 18 }}>
+            <label className="field">Modern Career / Course Track
+              <select value={trackIdx} onChange={(e) => setTrackIdx(Number(e.target.value))}>
+                {TRACKS.map((t, i) => <option key={t.label} value={i}>{t.label}</option>)}
+              </select>
+            </label>
+            <label className="field">Target Region / Hub
+              <select value={regionIdx} onChange={(e) => setRegionIdx(Number(e.target.value))}>
+                {REGIONS.map((r, i) => <option key={r.label} value={i}>{r.label}</option>)}
+              </select>
+            </label>
+          </div>
+
+          <div className="grid-3">
+            <div className="stat-card" style={{ padding: 16 }}>
+              <div className="stat-label">Matching Live Roles</div>
+              <div className="stat-val" style={{ fontSize: 28 }}>
+                {demand.loading ? '...' : demand.total.toLocaleString()}
+              </div>
+              <div className="stat-sub">
+                {activeRegion.label}
+                {activeRegion.param ? ` · ${demand.globalTotal.toLocaleString()} worldwide` : ''}
+              </div>
+            </div>
+            <div className="stat-card" style={{ padding: 16 }}>
+              <div className="stat-label">Active Hiring Employers</div>
+              <div className="card-desc" style={{ marginTop: 6, fontSize: 13 }}>
+                {demand.loading
+                  ? 'Checking live boards...'
+                  : demand.companies.length
+                    ? demand.companies.join(' · ')
+                    : 'Global ATS & Portal feeds active'}
+              </div>
+            </div>
+            <div className="stat-card" style={{ padding: 16 }}>
+              <div className="stat-label">How Onboarding Works</div>
+              <div className="card-desc" style={{ marginTop: 6, fontSize: 12.8 }}>
+                <strong>1.</strong> Request Pilot &rarr; <strong>2.</strong> Super Admin activates your branded Organization Console &rarr; <strong>3.</strong> Place your first 5 students free.
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 

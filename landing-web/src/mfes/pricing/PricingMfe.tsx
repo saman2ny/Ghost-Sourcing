@@ -73,6 +73,19 @@ export default function PricingMfe() {
         </label>
       </section>
 
+      <section className="section" style={{ paddingTop: 0 }}>
+        <div className="glass-card" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16, borderColor: 'rgba(0,113,227,0.35)' }}>
+          <div>
+            <span className="pill pill-green">7-Day Free Institute Pilot &middot; 5 Seats</span>
+            <h3 className="card-title" style={{ marginTop: 8 }}>Try JobScout with your academy's logo before paying</h3>
+            <p className="card-desc">Super Admin provisions your isolated Organization Console, white-label branding, and 5 pilot student seats within 24 hours. Academies can also bundle student seats into course fees.</p>
+          </div>
+          <Link to="/enquiry?interest=7-Day+Free+Institute+Pilot" className="btn btn-primary">
+            Request Free 7-Day Pilot &rarr;
+          </Link>
+        </div>
+      </section>
+
       <section className="section">
         <div className="grid-4">
           {PLANS.map((p) => (

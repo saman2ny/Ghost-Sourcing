@@ -20,7 +20,7 @@
 
 import crypto from 'node:crypto';
 import express, { Request, Response, NextFunction, RequestHandler } from 'express';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@autoshortlist/shared-core';
 import type Redis from 'ioredis';
 import type { MailerService } from '../services/mailer.service';
 
