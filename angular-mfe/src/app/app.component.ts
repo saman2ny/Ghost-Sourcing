@@ -544,7 +544,11 @@ export class AppComponent implements OnInit {
 
   roleBadge(): string {
     if (this.store.isFatherAdmin()) return 'Super Admin Console';
-    if (this.store.isPersonalUser()) return 'Candidate Console';
+    if (this.store.isPersonalUser()) {
+      return this.store.personalCandidate()?.institute_id
+        ? 'Institute Candidate Portal'
+        : 'Direct Candidate Portal';
+    }
     return 'Organization Console';
   }
 

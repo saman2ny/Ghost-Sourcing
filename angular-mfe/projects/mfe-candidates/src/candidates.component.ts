@@ -72,6 +72,33 @@ interface OrgCandidateGroup {
     }
 
     <section class="saas-card">
+      @if (enrolledCreds(); as ec) {
+        <div class="creds-banner">
+          <div>
+            <div class="row-top">
+              <strong>Candidate Provisioned: {{ ec.fullName }}</strong>
+              <span class="badge badge-blue">{{ ec.role }}</span>
+              <span class="badge badge-green">{{ ec.portalLabel }}</span>
+            </div>
+            <div class="creds-line">
+              <span>User UUID: <code>{{ ec.userId }}</code></span>
+              <span>Candidate UUID: <code>{{ ec.candidateId }}</code></span>
+              @if (ec.instituteId) {
+                <span>Institute UUID: <code>{{ ec.instituteId }}</code></span>
+              }
+            </div>
+            <div class="creds-line">
+              <span>Email: <code>{{ ec.email }}</code></span>
+              <span>Password: <code>{{ ec.password }}</code></span>
+            </div>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="btn btn-sm btn-accent" (click)="copyEnrolled(ec)">Copy Credentials</button>
+            <button type="button" class="btn btn-sm" (click)="enrolledCreds.set(null)">Dismiss</button>
+          </div>
+        </div>
+      }
+
       <div class="card-head">
         <div>
           <h2>{{ store.isFatherAdmin() ? 'All Candidates by Organization' : 'Candidates' }}</h2>
@@ -450,6 +477,9 @@ interface OrgCandidateGroup {
     .sug-chip:hover { border-color: #0071e3; background: rgba(0, 113, 227, 0.08); color: #005bb5; }
     .err-txt { color: #dc2626; font-size: 11.5px; font-weight: 600; }
     .err-banner { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 10px; padding: 9px 12px; font-size: 12.5px; font-weight: 600; }
+    .creds-banner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 13px 15px; border-radius: 12px; background: rgba(236, 253, 245, 0.92); border: 1px solid #6ee7b7; margin-bottom: 14px; font-size: 12.5px; color: #065f46; }
+    .creds-line { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 5px; }
+    .creds-line code { background: rgba(255,255,255,0.9); padding: 2px 6px; border-radius: 6px; font-weight: 700; color: #0b0f19; font-size: 11.5px; }
     .empty-state { padding: 24px; text-align: center; }
   `],
 })
@@ -466,6 +496,16 @@ export class CandidatesMfeComponent {
   readonly skillInputVal = signal('');
   readonly showPw = signal(false);
   readonly checkingEmail = signal(false);
+  readonly enrolledCreds = signal<{
+    fullName: string;
+    email: string;
+    password: string;
+    userId: string;
+    candidateId: string;
+    instituteId: string | null;
+    role: string;
+    portalLabel: string;
+  } | null>(null);
 
   // Full global Country -> State -> City directory loaded lazily from /api/geo (250 countries, 150K+ cities)
   readonly geoCountries = signal<Array<{ isoCode: string; name: string; flag: string; dialCode: string }>>([
@@ -814,7 +854,10 @@ export class CandidatesMfeComponent {
       const targetRegions = [v.city, countryName];
       const fullPhone = v.phone.trim() ? `${v.phoneCode} ${v.phone.trim()}` : undefined;
 
-      await this.store.api('/api/institute/students', {
+      const resp = await this.store.api<{
+        student?: { id: string; institute_id?: string | null };
+        user?: { id: string; role: string; institute_id?: string | null };
+      }>('/api/institute/students', {
         method: 'POST',
         body: JSON.stringify({
           lockedFullName: v.lockedFullName.trim(),
@@ -830,6 +873,16 @@ export class CandidatesMfeComponent {
         }),
       });
       this.addModalOpen.set(false);
+      this.enrolledCreds.set({
+        fullName: v.lockedFullName.trim(),
+        email: v.email.trim().toLowerCase(),
+        password: v.password.trim(),
+        userId: resp?.user?.id || '(created)',
+        candidateId: resp?.student?.id || '(created)',
+        instituteId: resp?.student?.institute_id || resp?.user?.institute_id || null,
+        role: resp?.user?.role || 'INDIVIDUAL_USER',
+        portalLabel: 'Institute Candidate Portal',
+      });
       this.store.showToast(`Enrolled ${v.lockedFullName.trim()}! Next: prepare Master CV in ATS CV Studio.`);
       await this.store.refreshOverview();
     } catch (err) {
@@ -913,6 +966,13 @@ export class CandidatesMfeComponent {
       return a.orgName.localeCompare(b.orgName);
     });
   });
+
+  copyEnrolled(ec: { email: string; password: string; userId: string; candidateId: string; role: string; portalLabel: string }): void {
+    navigator.clipboard?.writeText(
+      `Portal: ${ec.portalLabel} (${ec.role})\nUser UUID: ${ec.userId}\nCandidate UUID: ${ec.candidateId}\nEmail: ${ec.email}\nPassword: ${ec.password}\nLogin: ${window.location.origin}/candidate`
+    );
+    this.store.showToast('Candidate login & UUIDs copied.');
+  }
 
   hasMasterCv(s: Candidate): boolean {
     const hasCv = s.master_cv_score != null || s.existing_cv_score != null || Boolean(s.base_cv_html);

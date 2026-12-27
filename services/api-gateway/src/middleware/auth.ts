@@ -142,10 +142,12 @@ export function createAuthMiddleware(env: AppEnv, supabase: SupabaseClient) {
   };
 
   const requirePasswordResetCompleted = (req: AuthedRequest, res: Response, next: NextFunction) => {
+    // Modern Angular SPA handles account passwords inside workspace settings;
+    // never 302-redirect /api/* calls to legacy /change-password HTML.
+    if (isApiReq(req)) {
+      return next();
+    }
     if (req.user?.must_reset_password) {
-      if (req.path.startsWith('/api/')) {
-        return res.status(403).json({ error: 'Password reset required before accessing console', mustResetPassword: true });
-      }
       return res.redirect('/change-password');
     }
     return next();

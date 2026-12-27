@@ -487,14 +487,23 @@ export function createInstituteRoutes(
       if (error || !student) throw new Error(error?.message || 'Failed to create student');
 
       // Provision candidate portal login with Pepper + Argon2id password hash
-      await supabase.from('platform_users').insert({
-        email,
-        password_hash: passwordHash,
-        role: 'INDIVIDUAL',
-        institute_id: instituteId,
-        candidate_id: student.id,
-        must_reset_password: true,
-      });
+      const { data: createdUser, error: userErr } = await supabase
+        .from('platform_users')
+        .insert({
+          email,
+          password_hash: passwordHash,
+          role: 'INDIVIDUAL_USER',
+          institute_id: instituteId,
+          candidate_id: student.id,
+          must_reset_password: true,
+        })
+        .select('id, email, role, institute_id, candidate_id')
+        .single();
+      if (userErr || !createdUser) {
+        // Roll back candidate row if login provisioning fails so DB stays consistent
+        await supabase.from('candidates').delete().eq('id', student.id);
+        throw new Error(`Failed to provision candidate login: ${userErr?.message || 'Insert failed'}`);
+      }
 
       // Increment permanent candidate slot counter
       await supabase
@@ -502,7 +511,7 @@ export function createInstituteRoutes(
         .update({ candidates_created_count: institute.candidates_created_count + 1 })
         .eq('id', instituteId);
 
-      return res.status(201).json({ student });
+      return res.status(201).json({ student, user: createdUser });
     } catch (err) {
       return res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
     }

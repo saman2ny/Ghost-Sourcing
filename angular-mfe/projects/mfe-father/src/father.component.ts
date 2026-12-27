@@ -310,7 +310,17 @@ import {
           @if (provisionedCreds(); as creds) {
             <div class="creds-banner">
               <div>
-                <strong>{{ creds.label }} Provisioned!</strong>
+                <div class="title-row">
+                  <strong>{{ creds.label }} Provisioned!</strong>
+                  <span class="badge badge-blue">{{ creds.role }}</span>
+                  <span class="badge badge-slate">{{ creds.portalLabel }}</span>
+                </div>
+                <div class="creds-line">
+                  <span>User UUID: <code>{{ creds.userId }}</code></span>
+                  @if (creds.entityId) {
+                    <span>Record UUID: <code>{{ creds.entityId }}</code></span>
+                  }
+                </div>
                 <div class="creds-line">
                   <span>Email: <code>{{ creds.email }}</code></span>
                   <span>Temp Password: <code>{{ creds.tempPassword }}</code></span>
@@ -885,7 +895,16 @@ export class FatherMfeComponent implements OnInit {
   readonly indName = signal('');
   readonly indEmail = signal('');
   readonly indRegion = signal('Worldwide');
-  readonly provisionedCreds = signal<{ label: string; email: string; tempPassword: string; emailSent: boolean } | null>(null);
+  readonly provisionedCreds = signal<{
+    label: string;
+    email: string;
+    tempPassword: string;
+    emailSent: boolean;
+    userId: string;
+    entityId?: string;
+    role: string;
+    portalLabel: string;
+  } | null>(null);
   readonly enquiries = signal<Array<{ id: string; name: string; email: string; phone?: string; organization?: string; interest?: string; volume?: string; message?: string; status?: string }>>([]);
 
   ngOnInit(): void {
@@ -975,7 +994,12 @@ export class FatherMfeComponent implements OnInit {
         ? [...PLAN_PRESETS.Starter, 'white_label']
         : [...PLAN_PRESETS[plan]];
     try {
-      const res = await this.store.api<{ tempPassword?: string; emailSent?: boolean }>('/api/father/create-tenant', {
+      const res = await this.store.api<{
+        institute?: { id: string };
+        user?: { id: string; role: string };
+        tempPassword?: string;
+        emailSent?: boolean;
+      }>('/api/father/create-tenant', {
         method: 'POST',
         body: JSON.stringify({
           tenantType: 'INSTITUTE',
@@ -995,6 +1019,10 @@ export class FatherMfeComponent implements OnInit {
         email: this.orgEmail().trim(),
         tempPassword: res.tempPassword || '(emailed)',
         emailSent: Boolean(res.emailSent),
+        userId: res.user?.id || '(created)',
+        entityId: res.institute?.id,
+        role: res.user?.role || 'INSTITUTE_ADMIN',
+        portalLabel: 'Organization Console',
       });
       await this.store.refreshOverview();
     } catch (err) {
@@ -1012,7 +1040,12 @@ export class FatherMfeComponent implements OnInit {
     this.creatingTenant.set(true);
     this.modalError.set(null);
     try {
-      const res = await this.store.api<{ tempPassword?: string; emailSent?: boolean }>('/api/father/create-tenant', {
+      const res = await this.store.api<{
+        candidate?: { id: string };
+        user?: { id: string; role: string };
+        tempPassword?: string;
+        emailSent?: boolean;
+      }>('/api/father/create-tenant', {
         method: 'POST',
         body: JSON.stringify({
           tenantType: 'INDIVIDUAL',
@@ -1028,6 +1061,10 @@ export class FatherMfeComponent implements OnInit {
         email: this.indEmail().trim(),
         tempPassword: res.tempPassword || '(emailed)',
         emailSent: Boolean(res.emailSent),
+        userId: res.user?.id || '(created)',
+        entityId: res.candidate?.id,
+        role: res.user?.role || 'INDIVIDUAL_USER',
+        portalLabel: 'Direct Candidate Portal',
       });
       await this.store.refreshOverview();
     } catch (err) {

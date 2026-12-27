@@ -156,7 +156,14 @@ import { Candidate, InstituteStore } from '@mfe/shared-api';
         <section class="saas-card">
           <div class="head-row">
             <div>
-              <h2>Welcome, {{ me.locked_full_name }}</h2>
+              <div class="title-row">
+                <h2>Welcome, {{ me.locked_full_name }}</h2>
+                @if (me.institute_id) {
+                  <span class="badge badge-blue">Institute Funnel Seat</span>
+                } @else {
+                  <span class="badge badge-green">Direct B2C (Job Seeker Pro)</span>
+                }
+              </div>
               <p class="muted">{{ me.email }} &middot; {{ me.current_location || 'India' }}
                 @if (me.total_experience_years != null) {
                   &middot; {{ me.total_experience_years }} yrs experience
