@@ -11,7 +11,7 @@
 import crypto from 'node:crypto';
 import { Router, Response } from 'express';
 import { AppEnv, SupabaseClient, hashPassword } from '@autoshortlist/shared-core';
-import { AuthedRequest, SESSION_COOKIE_NAME, signSessionToken } from '../middleware/auth';
+import { AuthedRequest, SESSION_COOKIE_NAME, parseCookies, signSessionToken, verifySessionToken } from '../middleware/auth';
 
 const DISPOSABLE_DOMAINS = new Set([
   'mailinator.com',
@@ -37,6 +37,13 @@ const FREE_WEBMAIL_DOMAINS = new Set([
   'proton.me',
   'rediffmail.com',
 ]);
+
+function toCompanySlug(name: string): string {
+  return (name || 'company')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'company';
+}
 
 function extractDomain(email: string): string {
   const parts = email.trim().toLowerCase().split('@');
@@ -128,109 +135,120 @@ export function createEmployerRoutes(
   });
 
   // --------------------------------------------------------------------------
-  // 2. PUBLIC: Self-Serve 60-Second Employer Signup (Zero IT Setup)
+  // 2. PUBLIC SIGNUP DISABLED — B2B Employers are provisioned by Super Admin
+  //    after Demo / Enquiry (matching enterprise ATS governance).
   // --------------------------------------------------------------------------
-  router.post('/signup', async (req, res) => {
-    const b = (req.body || {}) as Record<string, unknown>;
-    const companyName = String(b.companyName || '').trim();
-    const contactName = String(b.contactName || '').trim();
-    const workEmail = String(b.workEmail || '').trim().toLowerCase();
-    const password = String(b.password || '').trim();
-    const companyWebsite = String(b.companyWebsite || '').trim() || null;
-    const contactPhone = String(b.contactPhone || '').trim() || null;
-    const companySize = String(b.companySize || '11-50').trim();
-    const industry = String(b.industry || 'Technology & SaaS').trim();
-    const city = String(b.city || 'Bengaluru').trim();
-    const country = String(b.country || 'India').trim();
-    const gstOrCin = String(b.gstOrCin || '').trim() || null;
-
-    if (companyName.length < 2) return res.status(400).json({ error: 'Company name must be at least 2 characters.' });
-    if (contactName.length < 2) return res.status(400).json({ error: 'Contact full name must be at least 2 characters.' });
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(workEmail)) {
-      return res.status(400).json({ error: 'Enter a valid work email address.' });
-    }
-    if (password.length < 8) {
-      return res.status(400).json({ error: 'Password must be at least 8 characters.' });
-    }
-
-    const domain = extractDomain(workEmail);
-    if (DISPOSABLE_DOMAINS.has(domain)) {
-      return res.status(400).json({ error: 'Disposable email addresses are not allowed for employer accounts.' });
-    }
-
-    const { data: existingUser } = await supabase
-      .from('platform_users')
-      .select('id')
-      .eq('email', workEmail)
-      .limit(1);
-    if (existingUser && existingUser.length > 0) {
-      return res.status(409).json({ error: 'This email is already registered in JobScout. Please sign in.' });
-    }
-
-    const isCorporate = !FREE_WEBMAIL_DOMAINS.has(domain);
-    const domainTrustTier = isCorporate ? 'CORPORATE' : 'PERSONAL_REVIEW';
-    const verificationStatus = isCorporate ? 'VERIFIED' : 'PENDING_VERIFICATION';
-
-    const { data: emp, error: empErr } = await supabase
-      .from('employers')
-      .insert({
-        company_name: companyName,
-        work_email: workEmail,
-        company_domain: domain,
-        company_website: companyWebsite,
-        contact_name: contactName,
-        contact_phone: contactPhone,
-        company_size: companySize,
-        industry,
-        city,
-        country,
-        gst_or_cin: gstOrCin,
-        verification_status: verificationStatus,
-        domain_trust_tier: domainTrustTier,
-        plan_tier: 'FREE_SELF_SERVE',
-      })
-      .select('*')
-      .single();
-
-    if (empErr || !emp) {
-      return res.status(400).json({ error: empErr?.message || 'Failed to register employer.' });
-    }
-
-    const passwordHash = await hashPassword(password);
-    const { data: createdUser, error: userErr } = await supabase
-      .from('platform_users')
-      .insert({
-        email: workEmail,
-        password_hash: passwordHash,
-        role: 'EMPLOYER_USER',
-        employer_id: emp.id,
-        must_reset_password: false,
-        is_active: true,
-      })
-      .select('id, email, role, employer_id')
-      .single();
-
-    if (userErr || !createdUser) {
-      await supabase.from('employers').delete().eq('id', emp.id);
-      return res.status(500).json({ error: userErr?.message || 'Failed to create employer login.' });
-    }
-
-    issueAuthCookies(res, env, {
-      id: createdUser.id,
-      email: createdUser.email,
-      role: 'EMPLOYER_USER',
-      employer_id: emp.id,
-    });
-
-    return res.status(201).json({
-      ok: true,
-      role: 'EMPLOYER_USER',
-      employer: emp,
+  router.post('/signup', (_req, res) => {
+    return res.status(403).json({
+      error: 'Employer accounts are provisioned by JobScout after verification. Please book a demo at /enquiry.',
     });
   });
 
   // --------------------------------------------------------------------------
-  // 3. AUTHENTICATED ROUTES BELOW (Zero-Trust: Shortlists require login!)
+  // 2B. BRANDED COMPANY CAREERS PORTAL (`GET /api/employer/careers/:slug`)
+  //     Adapts per-employer governance:
+  //     - PUBLIC_BROWSE_LOGIN_APPLY (default): Visitors browse open jobs freely;
+  //       clicking Apply & Start L1 requires login (`POST /careers/:slug/apply`).
+  //     - LOGIN_REQUIRED: Strict companies require login even to view roles.
+  //     - Enforces `allowed_embed_origins` CSP `frame-ancestors` + embed key.
+  // --------------------------------------------------------------------------
+  router.get('/careers/:slug', async (req: AuthedRequest, res) => {
+    const slug = String(req.params.slug || '').trim().toLowerCase();
+    if (!/^[a-z0-9-]{2,80}$/.test(slug)) {
+      return res.status(400).json({ error: 'Invalid company careers URL.' });
+    }
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const location = String(req.query.location || '').trim().toLowerCase();
+    const expBand = String(req.query.expBand || '').trim();
+    const providedKey = String(req.headers['x-embed-key'] || req.query.key || '').trim();
+
+    const cookies = parseCookies(req.headers.cookie);
+    const session = verifySessionToken(cookies[SESSION_COOKIE_NAME], env.SESSION_SECRET);
+
+    const { data: allEmps, error: empErr } = await supabase
+      .from('employers')
+      .select('id, company_name, company_domain, company_website, city, country, industry, company_size, verification_status, careers_access_mode, allowed_embed_origins, embed_api_key, sso_mode')
+      .neq('verification_status', 'SUSPENDED');
+    if (empErr) return res.status(500).json({ error: empErr.message });
+
+    const emp = ((allEmps || []) as Array<Record<string, unknown>>).find(
+      (e) => toCompanySlug(String(e.company_name || '')) === slug || String(e.id) === slug
+    );
+    if (!emp) return res.status(404).json({ error: 'Company careers portal not found.' });
+
+    const allowedOrigins = Array.isArray(emp.allowed_embed_origins)
+      ? (emp.allowed_embed_origins as string[]).map((o) => String(o).trim().replace(/\/+$/, '')).filter(Boolean)
+      : [];
+
+    if (allowedOrigins.length > 0) {
+      res.setHeader('Content-Security-Policy', `frame-ancestors 'self' ${allowedOrigins.join(' ')}`);
+      const reqOrigin = String(req.headers.origin || '').trim().replace(/\/+$/, '');
+      const isLocal = !reqOrigin || reqOrigin.startsWith('http://localhost:') || reqOrigin.startsWith('http://127.0.0.1:');
+      const keyValid = Boolean(providedKey && emp.embed_api_key && providedKey === String(emp.embed_api_key));
+      if (!isLocal && !allowedOrigins.includes(reqOrigin) && !keyValid) {
+        return res.status(403).json({ error: 'Origin not whitelisted for this employer careers embed.' });
+      }
+    }
+
+    const accessMode = String(emp.careers_access_mode || 'PUBLIC_BROWSE_LOGIN_APPLY');
+    const ssoMode = String(emp.sso_mode || 'OPTIONAL');
+
+    if (accessMode === 'LOGIN_REQUIRED' && !session) {
+      return res.status(401).json({
+        error: `${emp.company_name} requires sign-in to view open roles.`,
+        loginRequired: true,
+        company: {
+          slug: toCompanySlug(String(emp.company_name || '')),
+          name: emp.company_name,
+          domain: emp.company_domain,
+          ssoMode,
+        },
+      });
+    }
+
+    const { data: rawJobs, error: jErr } = await supabase
+      .from('employer_jobs')
+      .select('id, title, skills, experience_band, location, work_mode, ctc_range, openings, description, created_at')
+      .eq('employer_id', String(emp.id))
+      .eq('status', 'OPEN')
+      .order('created_at', { ascending: false });
+    if (jErr) return res.status(500).json({ error: jErr.message });
+
+    const jobs = ((rawJobs || []) as Array<Record<string, unknown>>).filter((j) => {
+      const skills = Array.isArray(j.skills) ? (j.skills as string[]) : [];
+      if (q) {
+        const hay = `${j.title || ''} ${skills.join(' ')} ${j.description || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (location && !String(j.location || '').toLowerCase().includes(location)) return false;
+      if (expBand && String(j.experience_band || '') !== expBand) return false;
+      return true;
+    });
+
+    return res.json({
+      ok: true,
+      authenticated: Boolean(session),
+      accessMode,
+      ssoMode,
+      company: {
+        id: emp.id,
+        slug: toCompanySlug(String(emp.company_name || '')),
+        name: emp.company_name,
+        domain: emp.company_domain,
+        website: emp.company_website,
+        city: emp.city,
+        country: emp.country,
+        industry: emp.industry,
+        companySize: emp.company_size,
+        verificationStatus: emp.verification_status,
+      },
+      total: jobs.length,
+      jobs,
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // 3. AUTHENTICATED ROUTES BELOW (Zero-Trust: Shortlists & Apply require login!)
   // --------------------------------------------------------------------------
   router.use(requireAuth);
 
@@ -240,7 +258,9 @@ export function createEmployerRoutes(
       return res.status(403).json({ error: 'Employer, Institute, or Super Admin login required to view verified shortlists.' });
     }
     const token = String(req.params.token || '').trim();
-    if (!token) return res.status(400).json({ error: 'Invalid shortlist token' });
+    if (!/^[A-Za-z0-9_-]{8,32}$/.test(token)) {
+      return res.status(400).json({ error: 'Invalid or tampered shortlist token.' });
+    }
 
     const { data: sl, error } = await supabase
       .from('institute_shortlists')
@@ -322,6 +342,150 @@ export function createEmployerRoutes(
     return null;
   }
 
+  // Update Employer Careers Embed, Access Mode & SSO Governance Settings
+  router.patch('/embed-settings', async (req: AuthedRequest, res) => {
+    const employerId = await resolveEmployerId(req);
+    if (!employerId) return res.status(403).json({ error: 'Employer access required.' });
+
+    const b = (req.body || {}) as Record<string, unknown>;
+    const updates: Record<string, unknown> = {};
+
+    if (b.careersAccessMode === 'PUBLIC_BROWSE_LOGIN_APPLY' || b.careersAccessMode === 'LOGIN_REQUIRED') {
+      updates.careers_access_mode = b.careersAccessMode;
+    }
+    if (b.ssoMode === 'OPTIONAL' || b.ssoMode === 'CORPORATE_SSO_ONLY') {
+      updates.sso_mode = b.ssoMode;
+    }
+    if (Array.isArray(b.allowedEmbedOrigins)) {
+      updates.allowed_embed_origins = (b.allowedEmbedOrigins as unknown[])
+        .map((o) => String(o || '').trim().replace(/\/+$/, ''))
+        .filter((o) => /^https?:\/\/[a-zA-Z0-9.-]+(:\d+)?$/.test(o))
+        .slice(0, 10);
+    }
+    if (b.rotateKey === true) {
+      updates.embed_api_key = `js_pub_${crypto.randomBytes(12).toString('hex')}`;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: 'No valid embed settings provided.' });
+    }
+
+    const { data, error } = await supabase
+      .from('employers')
+      .update(updates)
+      .eq('id', employerId)
+      .select('id, company_name, careers_access_mode, allowed_embed_origins, embed_api_key, sso_mode')
+      .single();
+
+    if (error || !data) return res.status(500).json({ error: error?.message || 'Failed to update embed settings.' });
+    return res.json({ ok: true, employer: data });
+  });
+
+  // Real Candidate Apply on Branded Company Careers Page -> Creates Pipeline Entry + Auto-Assigns L1 Assessment
+  router.post('/careers/:slug/apply', async (req: AuthedRequest, res) => {
+    const jobId = String(req.body?.jobId || '').trim();
+    const candidateId = req.user?.candidate_id || String(req.body?.candidateId || '').trim();
+    if (!jobId) return res.status(400).json({ error: 'jobId is required.' });
+    if (!candidateId) {
+      return res.status(400).json({ error: 'Sign in with a Candidate account to apply directly for this role.' });
+    }
+
+    const { data: job, error: jErr } = await supabase
+      .from('employer_jobs')
+      .select('id, employer_id, title, skills, ctc_range, status')
+      .eq('id', jobId)
+      .single();
+    if (jErr || !job || job.status !== 'OPEN') {
+      return res.status(404).json({ error: 'This job is no longer open.' });
+    }
+
+    const { data: emp } = await supabase
+      .from('employers')
+      .select('id, company_name')
+      .eq('id', job.employer_id)
+      .single();
+
+    // Prevent duplicate applications for same (employer, candidate, job)
+    const { data: existing } = await supabase
+      .from('employer_interview_requests')
+      .select('id, status')
+      .eq('employer_id', job.employer_id)
+      .eq('candidate_id', candidateId)
+      .eq('job_id', job.id)
+      .limit(1);
+    if (existing && existing.length > 0) {
+      return res.status(409).json({ error: `You already applied for ${job.title} (Status: ${existing[0].status}).` });
+    }
+
+    const { data: cand } = await supabase
+      .from('candidates')
+      .select('id, locked_full_name, email')
+      .eq('id', candidateId)
+      .single();
+
+    // Infer L1 domain from job title/skills
+    const hay = `${job.title} ${(Array.isArray(job.skills) ? job.skills.join(' ') : '')}`.toLowerCase();
+    const domainKey = hay.includes('devops') || hay.includes('kubernetes') || hay.includes('docker') || hay.includes('cloud')
+      ? 'devops'
+      : hay.includes('react') || hay.includes('frontend') || hay.includes('angular')
+        ? 'frontend_react'
+        : hay.includes('data') || hay.includes('ml') || hay.includes('ai')
+          ? 'data_ai_ml'
+          : hay.includes('qa') || hay.includes('test') || hay.includes('playwright')
+            ? 'qa_automation'
+            : hay.includes('forward') || hay.includes('fde')
+              ? 'forward_deployed'
+              : 'backend_java_node';
+
+    const domainLabels: Record<string, string> = {
+      devops: 'DevOps, Cloud & SRE',
+      frontend_react: 'Frontend (React & TypeScript)',
+      backend_java_node: 'Backend (Java, Node.js & Databases)',
+      data_ai_ml: 'Data, AI & ML Engineering',
+      forward_deployed: 'Forward Deployed Engineer (FDE)',
+      qa_automation: 'QA & Test Automation',
+    };
+
+    // 1. Record application in employer pipeline
+    const { data: appRow, error: aErr } = await supabase
+      .from('employer_interview_requests')
+      .insert({
+        employer_id: job.employer_id,
+        candidate_id: candidateId,
+        job_id: job.id,
+        role_title: job.title,
+        ctc_offered: job.ctc_range || null,
+        interview_mode: 'L1 Technical Screening',
+        message: 'Applied directly via Branded Company Careers Portal.',
+        status: 'REQUESTED',
+      })
+      .select('*')
+      .single();
+    if (aErr) return res.status(500).json({ error: aErr.message });
+
+    // 2. Auto-assign company-specific L1 Assessment invite linked to this candidate & job
+    const shareToken = crypto.randomBytes(9).toString('base64url');
+    await supabase.from('employer_l1_invites').insert({
+      employer_id: job.employer_id,
+      job_id: job.id,
+      share_token: shareToken,
+      company_name: emp?.company_name || 'Hiring Partner',
+      role_title: job.title,
+      domain_key: domainKey,
+      domain_label: domainLabels[domainKey],
+      candidate_id: candidateId,
+      applicant_name: cand?.locked_full_name || null,
+      applicant_email: cand?.email || req.user?.email || null,
+      status: 'INVITED',
+    });
+
+    return res.status(201).json({
+      ok: true,
+      application: appRow,
+      assessPath: `/assess/${shareToken}`,
+    });
+  });
+
   // Employer Profile + Dashboard Stats
   router.get('/me', async (req: AuthedRequest, res) => {
     const employerId = await resolveEmployerId(req);
@@ -342,7 +506,10 @@ export function createEmployerRoutes(
     const interviews = (intRes.data || []) as Array<{ status: string }>;
     return res.json({
       ok: true,
-      employer: empRes.data,
+      employer: {
+        ...empRes.data,
+        careers_slug: toCompanySlug(String(empRes.data.company_name || '')),
+      },
       stats: {
         openJobs: jobs.filter((j) => j.status === 'OPEN').length,
         totalJobs: jobs.length,
@@ -761,6 +928,328 @@ export function createEmployerRoutes(
       employer: emp,
       credentials: { email: workEmail, password },
     });
+  });
+
+  // --------------------------------------------------------------------------
+  // 10. EMPLOYER AI COPILOT (`POST /api/employer/ai-assist`)
+  //     Powers AI buttons across Talent Pool, Direct Jobs, Interview Pipeline,
+  //     L1 Assessments, and Request Interview modal.
+  // --------------------------------------------------------------------------
+  router.post('/ai-assist', async (req: AuthedRequest, res) => {
+    const employerId = await resolveEmployerId(req);
+    if (!employerId) {
+      return res.status(403).json({ error: 'Employer access required.' });
+    }
+    const b = (req.body || {}) as Record<string, unknown>;
+    const action = String(b.action || '').trim();
+
+    const detectDomain = (text: string): { key: string; label: string; skills: string[]; questions: string[]; summary: string } => {
+      const hay = text.toLowerCase();
+      if (/(devops|sre|cloud|infra|kubernetes|k8s|docker|terraform|jenkins|ci\/cd|aws|azure|gcp|linux)/.test(hay)) {
+        return {
+          key: 'devops',
+          label: 'DevOps, Cloud & SRE',
+          skills: ['Docker', 'Kubernetes', 'AWS', 'Terraform', 'Jenkins', 'Linux', 'CI/CD', 'Prometheus'],
+          questions: [
+            'Walk through debugging a Kubernetes pod stuck in CrashLoopBackOff with Exit Code 137 in production.',
+            'How do you handle Terraform state locking and safe rollbacks during a failed multi-region deploy?',
+            'Explain how you investigate a server reporting 100% disk usage when du shows 40% used.',
+          ],
+          summary: 'Own CI/CD pipelines, container orchestration, infrastructure-as-code, observability, and zero-downtime cloud deployments.',
+        };
+      }
+      if (/(react|frontend|front-end|angular|vue|next|typescript|ui|css|javascript)/.test(hay)) {
+        return {
+          key: 'frontend_react',
+          label: 'Frontend (React & TypeScript)',
+          skills: ['React', 'TypeScript', 'Next.js', 'HTML5/CSS3', 'REST APIs', 'State Management', 'Playwright', 'Web Performance'],
+          questions: [
+            'How do you prevent race conditions when rapid search typing triggers overlapping API calls?',
+            'Explain why storing JWTs in HttpOnly cookies vs localStorage changes your XSS/CSRF posture.',
+            'How would you profile and optimize a 15,000-row interactive data grid that janks on scroll?',
+          ],
+          summary: 'Build responsive, accessible, high-performance web applications with clean TypeScript architecture and strict component testing.',
+        };
+      }
+      if (/(data|ai|ml|machine learning|llm|rag|python|analytics|nlp|gen ?ai)/.test(hay)) {
+        return {
+          key: 'data_ai_ml',
+          label: 'Data, AI & ML Engineering',
+          skills: ['Python', 'SQL', 'PyTorch', 'RAG / LLMs', 'PostgreSQL', 'Airflow', 'Pandas', 'FastAPI'],
+          questions: [
+            'Why is accuracy misleading on a 1% fraud dataset, and how do you tune PR-AUC thresholds?',
+            'How do you prevent train/test data leakage when fitting feature scalers and encoders?',
+            'Design a hybrid BM25 + vector RAG pipeline with citation grounding and latency budgets.',
+          ],
+          summary: 'Design reliable data pipelines, evaluation harnesses, and production AI/ML models with measurable accuracy and latency SLAs.',
+        };
+      }
+      if (/(qa|test|sdet|automation|playwright|selenium|cypress|quality)/.test(hay)) {
+        return {
+          key: 'qa_automation',
+          label: 'QA & Test Automation',
+          skills: ['Playwright', 'TypeScript', 'API Testing', 'CI/CD Sharding', 'PostgreSQL', 'Contract Testing', 'Postman'],
+          questions: [
+            'How do you eliminate flaky end-to-end tests caused by shared database state in parallel CI runs?',
+            'When do you choose API contract tests over full browser E2E suites?',
+            'Walk through structuring deterministic locators and trace debugging in Playwright.',
+          ],
+          summary: 'Own automated E2E, API contract, and regression test suites integrated into CI pipelines to guarantee release quality.',
+        };
+      }
+      if (/(forward deployed|fde|solutions|field|customer engineer|implementation)/.test(hay)) {
+        return {
+          key: 'forward_deployed',
+          label: 'Forward Deployed Engineer (FDE)',
+          skills: ['TypeScript', 'Python', 'SQL', 'REST/Webhooks', 'System Integration', 'Docker', 'Enterprise Security'],
+          questions: [
+            'How do you customize workflows for an enterprise customer without forking the core codebase?',
+            'Design an idempotent 2M-row data migration with zero downtime and verifiable row checksums.',
+            'How do you diagnose a silent webhook drop between a customer VPC and our SaaS ingestion endpoint?',
+          ],
+          summary: 'Partner directly with enterprise customers to architect integrations, ship production workflows, and turn field insights into core product.',
+        };
+      }
+      return {
+        key: 'backend_java_node',
+        label: 'Backend (Java, Node & SQL)',
+        skills: ['Node.js', 'TypeScript', 'PostgreSQL', 'Redis', 'REST APIs', 'Docker', 'System Design', 'SQL Tuning'],
+        questions: [
+          'How do you prevent double-spend race conditions in a concurrent wallet debit using PostgreSQL?',
+          'Explain composite index leftmost-prefix rules and how you diagnose an N+1 query bottleneck.',
+          'Design a distributed rate limiter across 6 API pods with Redis and graceful degradation.',
+        ],
+        summary: 'Architect scalable backend APIs, relational data models, transactional workflows, and observable production microservices.',
+      };
+    };
+
+    const ctcByBand = (band: string): string => {
+      switch (band) {
+        case '0-1': return '5 – 8 LPA';
+        case '1-3': return '8 – 14 LPA';
+        case '3-5': return '14 – 22 LPA';
+        case '5-8': return '22 – 34 LPA';
+        case '8+': return '35 – 55 LPA';
+        default: return '6 – 12 LPA';
+      }
+    };
+
+    if (action === 'job_draft') {
+      const title = String(b.title || 'Software Engineer').trim();
+      const expBand = String(b.experienceBand || '0-1').trim();
+      const workMode = String(b.workMode || 'Hybrid').trim();
+      const location = String(b.location || 'Bengaluru').trim();
+      const d = detectDomain(title);
+      const description = `${d.summary} Experience: ${expBand} yrs (${workMode} · ${location}). Interview process: Strict L1 Domain Screening (${d.label}) → 45-min Technical Deep-Dive → Final Hiring Manager Round.`;
+      return res.json({
+        ok: true,
+        skills: d.skills.join(', '),
+        ctcRange: ctcByBand(expBand),
+        description,
+        recommendedL1Domain: d.key,
+      });
+    }
+
+    if (action === 'role_summary') {
+      const { data: emp } = await supabase
+        .from('employers')
+        .select('company_name, industry, city, company_size')
+        .eq('id', employerId)
+        .single();
+
+      const company = String(emp?.company_name || 'Our Company').trim();
+      const industry = String(emp?.industry || 'Technology').trim();
+      const companySize = String(emp?.company_size || '51-200').trim();
+      const title = String(b.title || 'Software Engineer').trim();
+      const expBand = String(b.experienceBand || '0-1').trim();
+      const workMode = String(b.workMode || 'Hybrid').trim();
+      const location = String(b.location || emp?.city || 'Bengaluru').trim();
+      const ctcRange = String(b.ctcRange || '').trim() || ctcByBand(expBand);
+      const openings = Math.max(1, Number(b.openings || 1));
+      const style = String(b.style || 'short').trim().toLowerCase();
+      const rawSkills = String(b.skills || '').trim();
+      const d = detectDomain(`${title} ${rawSkills}`);
+      const skillList = rawSkills
+        ? rawSkills.split(',').map((s) => s.trim()).filter(Boolean)
+        : d.skills.slice(0, 6);
+      const stackText = skillList.join(', ');
+
+      let summary = '';
+      if (style === 'detailed') {
+        summary = [
+          `About ${company} (${industry} · ${companySize} team):`,
+          `${company} is hiring ${openings} ${title}${openings > 1 ? 's' : ''} in ${location} (${workMode}) to accelerate our ${industry} engineering roadmap.`,
+          ``,
+          `What You Will Own:`,
+          `• ${d.summary}`,
+          `• Hands-on production delivery using ${stackText}.`,
+          `• Collaborate across product, QA, and infrastructure to ship reliable, observable releases.`,
+          ``,
+          `Requirements & Compensation:`,
+          `• Experience: ${expBand} yrs | Transparent CTC: ${ctcRange}.`,
+          `• Core Stack: ${stackText}.`,
+          ``,
+          `Interview Process:`,
+          `1. Strict L1 Domain Screening (${d.label}) → 2. Technical Deep-Dive → 3. Hiring Manager & Offer.`,
+        ].join('\n');
+      } else if (style === 'bullets') {
+        summary = [
+          `• Role: ${title} at ${company} (${industry}) — ${location} (${workMode})`,
+          `• Mission: ${d.summary}`,
+          `• Must-Have Skills: ${stackText}`,
+          `• Experience & CTC: ${expBand} yrs | ${ctcRange} (${openings} opening${openings > 1 ? 's' : ''})`,
+          `• Hiring Rounds: Strict L1 Check (${d.label}) → Technical Round → Final Discussion`,
+        ].join('\n');
+      } else if (style === 'startup') {
+        summary = `Join ${company}'s fast-moving ${industry} team (${companySize} builders) as a ${title} in ${location} (${workMode}). High ownership from day one: ${d.summary.toLowerCase()} You'll ship daily with ${stackText}. Band: ${ctcRange} (${expBand} yrs). Fast 3-step loop starting with Strict L1 (${d.label}).`;
+      } else if (style === 'enterprise') {
+        summary = `${company} (${industry}, ${companySize} employees) invites applications for the position of ${title} (${expBand} yrs experience, ${workMode} – ${location}). The selected candidate will ${d.summary.toLowerCase()} Proficiency in ${stackText} is required. Compensation: ${ctcRange}. Selection comprises a standardized L1 Domain Assessment (${d.label}), panel technical evaluation, and leadership review.`;
+      } else {
+        // Default: 'short'
+        summary = `${company} (${industry}) is hiring a ${title} (${expBand} yrs, ${workMode} · ${location}, ${ctcRange}). ${d.summary} Key stack: ${stackText}.`;
+      }
+
+      return res.json({
+        ok: true,
+        style,
+        summary,
+        companyName: company,
+      });
+    }
+
+    if (action === 'pick_l1_domain') {
+      const roleTitle = String(b.roleTitle || '').trim();
+      const d = detectDomain(roleTitle);
+      return res.json({
+        ok: true,
+        domainKey: d.key,
+        domainLabel: d.label,
+        rationale: `Matched "${roleTitle || 'role'}" to ${d.label} (covers ${d.skills.slice(0, 4).join(', ')}).`,
+      });
+    }
+
+    if (action === 'invite_note') {
+      const candidateName = String(b.candidateName || 'Candidate').trim();
+      const roleTitle = String(b.roleTitle || 'Software Engineer').trim();
+      const companyName = String(b.companyName || 'our engineering team').trim();
+      const mode = String(b.interviewMode || 'Video Call').trim();
+      const slot = String(b.proposedSlot || 'a mutually convenient slot this week').trim();
+      const ctc = String(b.ctcOffered || '').trim();
+      const note = `Hi ${candidateName}, we reviewed your verified JobScout profile and would love to invite you for a ${mode} interview for the ${roleTitle} role at ${companyName}.${ctc ? ` Transparent compensation band: ${ctc}.` : ''} Proposed slot: ${slot}. Looking forward to speaking with you!`;
+      return res.json({ ok: true, note });
+    }
+
+    if (action === 'interview_questions') {
+      const candidateName = String(b.candidateName || 'Candidate').trim();
+      const roleTitle = String(b.roleTitle || 'Software Engineer').trim();
+      const d = detectDomain(roleTitle);
+      return res.json({
+        ok: true,
+        title: `AI L2 Interview Guide — ${candidateName} (${roleTitle})`,
+        domainLabel: d.label,
+        questions: d.questions,
+        rubric: [
+          'Verify hands-on debugging depth beyond textbook definitions.',
+          'Check production failure reasoning, trade-offs, and rollback hygiene.',
+          'Confirm clear communication and ownership of past project decisions.',
+        ],
+      });
+    }
+
+    if (action === 'candidate_brief') {
+      const c = (b.candidate || {}) as Record<string, unknown>;
+      const name = String(c.fullName || 'Candidate');
+      const skills = Array.isArray(c.skills) ? c.skills.map(String) : [];
+      const roles = Array.isArray(c.targetRoles) ? c.targetRoles.map(String) : [];
+      const atsScore = Number(c.atsScore || 0);
+      const l1Status = String(c.l1Status || 'NOT_TAKEN');
+      const l1Score = c.l1Score != null ? Number(c.l1Score) : null;
+      const d = detectDomain(`${roles.join(' ')} ${skills.join(' ')}`);
+
+      const strengths: string[] = [];
+      if (l1Status === 'PASSED') strengths.push(`Passed Strict L1 Screening (${l1Score ?? 0}/100) — verified real domain depth.`);
+      if (atsScore >= 70) strengths.push(`Strong ATS CV Readiness (${atsScore}/100).`);
+      if (skills.length > 0) strengths.push(`Core stack: ${skills.slice(0, 5).join(', ')}.`);
+      if (strengths.length === 0) strengths.push(`Active ${String(c.sourceLabel || 'JobScout')} candidate ready for rapid L1 screening.`);
+
+      const gaps: string[] = [];
+      if (l1Status !== 'PASSED') gaps.push('Has not passed Strict L1 Domain Screening yet — assign an L1 check before scheduling L2.');
+      if (atsScore < 60) gaps.push(`ATS CV score is ${atsScore}/100 — verify project depth during technical round.`);
+
+      const verdict = l1Status === 'PASSED'
+        ? `Strong Hire-Track Candidate (${d.label}) — Ready for L2 Interview`
+        : `Screen First — Assign ${d.label} L1 Assessment before L2`;
+
+      return res.json({
+        ok: true,
+        title: `AI Fit Brief — ${name}`,
+        verdict,
+        strengths,
+        gaps,
+        questions: d.questions,
+      });
+    }
+
+    if (action === 'talent_match') {
+      const candidates = Array.isArray(b.candidates) ? (b.candidates as Array<Record<string, unknown>>) : [];
+      const query = String(b.query || '').trim().toLowerCase();
+
+      const { data: openJobs } = await supabase
+        .from('employer_jobs')
+        .select('title, skills')
+        .eq('employer_id', employerId)
+        .eq('status', 'OPEN');
+
+      const jobTokens = new Set<string>();
+      for (const j of (openJobs || []) as Array<Record<string, unknown>>) {
+        String(j.title || '').toLowerCase().split(/[^a-z0-9+#.]+/).filter((w) => w.length > 2).forEach((w) => jobTokens.add(w));
+        if (Array.isArray(j.skills)) {
+          j.skills.forEach((s) => jobTokens.add(String(s).toLowerCase().trim()));
+        }
+      }
+      if (query) {
+        query.split(/[^a-z0-9+#.]+/).filter((w) => w.length > 1).forEach((w) => jobTokens.add(w));
+      }
+
+      const matches: Record<string, { score: number; reason: string }> = {};
+      for (const c of candidates) {
+        const id = String(c.id || '');
+        const cSkills = (Array.isArray(c.skills) ? c.skills : []).map((s) => String(s).toLowerCase());
+        const cRoles = (Array.isArray(c.targetRoles) ? c.targetRoles : []).map((r) => String(r).toLowerCase());
+        const l1Status = String(c.l1Status || 'NOT_TAKEN');
+        const l1Score = Number(c.l1Score || 0);
+        const atsScore = Number(c.atsScore || 0);
+
+        let overlap = 0;
+        const matchedSkills: string[] = [];
+        for (const sk of cSkills) {
+          if (jobTokens.has(sk) || [...jobTokens].some((t) => sk.includes(t) || t.includes(sk))) {
+            overlap++;
+            matchedSkills.push(sk);
+          }
+        }
+        const roleHit = cRoles.some((r) => [...jobTokens].some((t) => r.includes(t)));
+
+        let score = 48;
+        if (l1Status === 'PASSED') score += Math.min(30, Math.round(l1Score * 0.3));
+        else if (l1Status === 'FAILED' || l1Status === 'DISQUALIFIED') score -= 18;
+        score += Math.min(18, overlap * 6 + (roleHit ? 6 : 0));
+        score += Math.min(10, Math.round(atsScore * 0.1));
+        score = Math.max(15, Math.min(99, score));
+
+        const parts: string[] = [];
+        if (l1Status === 'PASSED') parts.push(`L1 Passed (${l1Score}/100)`);
+        else parts.push('Needs L1 Check');
+        if (matchedSkills.length > 0) parts.push(`Matches ${matchedSkills.slice(0, 3).join(', ')}`);
+        else if (cSkills.length > 0) parts.push(`Skills: ${cSkills.slice(0, 2).join(', ')}`);
+
+        matches[id] = { score, reason: parts.join(' · ') };
+      }
+
+      return res.json({ ok: true, matches });
+    }
+
+    return res.status(400).json({ error: `Unsupported AI assist action: ${action}` });
   });
 
   return router;

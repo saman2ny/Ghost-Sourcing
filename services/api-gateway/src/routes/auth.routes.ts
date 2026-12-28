@@ -163,5 +163,157 @@ export function createAuthRoutes(
     });
   });
 
+  // --------------------------------------------------------------------------
+  // GOOGLE WORKSPACE & MICROSOFT 365 (OUTLOOK) OAUTH 2.0 SSO
+  // Optional for companies with corporate SSO; standard email/password remains
+  // available for companies without Google/Microsoft SSO.
+  // --------------------------------------------------------------------------
+  const ssoBase = () => (process.env.OAUTH_REDIRECT_BASE || 'http://localhost:4200').replace(/\/+$/, '');
+  const issueUserCookies = (res: Response, user: { id: string; email: string; role: string; institute_id?: string | null; candidate_id?: string | null; employer_id?: string | null; must_reset_password?: boolean }) => {
+    const token = signSessionToken({ uid: user.id, role: user.role as any }, env.SESSION_SECRET);
+    const jwtSecret = process.env.JWT_SECRET || 'change-me-in-production';
+    const b64u = (obj: unknown) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+    const jwtHeader = b64u({ alg: 'HS256', typ: 'JWT' });
+    const jwtPayload = b64u({
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      institute_id: user.institute_id ?? null,
+      candidate_id: user.candidate_id ?? null,
+      employer_id: user.employer_id ?? null,
+      must_change_password: Boolean(user.must_reset_password),
+      exp: Math.floor(Date.now() / 1000) + 7 * 86400,
+    });
+    const jwtSig = crypto.createHmac('sha256', jwtSecret).update(`${jwtHeader}.${jwtPayload}`).digest('base64url');
+    res.setHeader('Set-Cookie', [
+      `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=86400`,
+      `as_token=${jwtHeader}.${jwtPayload}.${jwtSig}; HttpOnly; Path=/; SameSite=Lax; Max-Age=604800`,
+    ]);
+  };
+
+  router.get('/sso/providers', (_req, res) => {
+    return res.json({
+      ok: true,
+      google: { configured: Boolean(process.env.GOOGLE_OAUTH_CLIENT_ID && process.env.GOOGLE_OAUTH_CLIENT_SECRET) },
+      microsoft: { configured: Boolean(process.env.MICROSOFT_OAUTH_CLIENT_ID && process.env.MICROSOFT_OAUTH_CLIENT_SECRET) },
+    });
+  });
+
+  router.get('/sso/google', (req, res) => {
+    const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID || '';
+    const returnUrl = String(req.query.returnUrl || '/').startsWith('/') ? String(req.query.returnUrl) : '/';
+    if (!clientId || !process.env.GOOGLE_OAUTH_CLIENT_SECRET) {
+      return res.redirect(`${ssoBase()}/?ssoError=${encodeURIComponent('Google Workspace SSO is ready — add GOOGLE_OAUTH_CLIENT_ID & GOOGLE_OAUTH_CLIENT_SECRET in .env to enable live OAuth.')}`);
+    }
+    const state = Buffer.from(JSON.stringify({ returnUrl })).toString('base64url');
+    const redirectUri = `${ssoBase()}/api/auth/sso/google/callback`;
+    const url = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=${encodeURIComponent('openid email profile')}&state=${encodeURIComponent(state)}&prompt=select_account`;
+    return res.redirect(url);
+  });
+
+  router.get('/sso/google/callback', async (req, res) => {
+    const code = String(req.query.code || '');
+    const stateRaw = String(req.query.state || '');
+    let returnUrl = '/';
+    try {
+      const parsed = JSON.parse(Buffer.from(stateRaw, 'base64url').toString('utf8')) as { returnUrl?: string };
+      if (parsed.returnUrl && parsed.returnUrl.startsWith('/')) returnUrl = parsed.returnUrl;
+    } catch { /* default / */ }
+
+    if (!code || !process.env.GOOGLE_OAUTH_CLIENT_ID || !process.env.GOOGLE_OAUTH_CLIENT_SECRET) {
+      return res.redirect(`${ssoBase()}/?ssoError=${encodeURIComponent('Google SSO authorization failed or cancelled.')}`);
+    }
+    try {
+      const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          code,
+          client_id: process.env.GOOGLE_OAUTH_CLIENT_ID,
+          client_secret: process.env.GOOGLE_OAUTH_CLIENT_SECRET,
+          redirect_uri: `${ssoBase()}/api/auth/sso/google/callback`,
+          grant_type: 'authorization_code',
+        }),
+      });
+      const tokenData = (await tokenRes.json()) as { access_token?: string };
+      if (!tokenData.access_token) throw new Error('Google token exchange failed');
+
+      const profileRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { Authorization: `Bearer ${tokenData.access_token}` },
+      });
+      const profile = (await profileRes.json()) as { email?: string; email_verified?: boolean };
+      const email = String(profile.email || '').trim().toLowerCase();
+      if (!email || !profile.email_verified) throw new Error('Verified Google email required');
+
+      const { data: user } = await supabase.from('platform_users').select('*').eq('email', email).single();
+      if (!user || !user.is_active || user.is_login_revoked) {
+        return res.redirect(`${ssoBase()}/?ssoError=${encodeURIComponent(`No active JobScout account found for ${email}. Ask your admin to provision your workspace.`)}`);
+      }
+      issueUserCookies(res, user);
+      return res.redirect(`${ssoBase()}${returnUrl}`);
+    } catch (err) {
+      return res.redirect(`${ssoBase()}/?ssoError=${encodeURIComponent(err instanceof Error ? err.message : 'Google SSO error')}`);
+    }
+  });
+
+  router.get('/sso/microsoft', (req, res) => {
+    const clientId = process.env.MICROSOFT_OAUTH_CLIENT_ID || '';
+    const tenant = process.env.MICROSOFT_OAUTH_TENANT || 'common';
+    const returnUrl = String(req.query.returnUrl || '/').startsWith('/') ? String(req.query.returnUrl) : '/';
+    if (!clientId || !process.env.MICROSOFT_OAUTH_CLIENT_SECRET) {
+      return res.redirect(`${ssoBase()}/?ssoError=${encodeURIComponent('Microsoft 365 / Outlook SSO is ready — add MICROSOFT_OAUTH_CLIENT_ID & MICROSOFT_OAUTH_CLIENT_SECRET in .env to enable live OAuth.')}`);
+    }
+    const state = Buffer.from(JSON.stringify({ returnUrl })).toString('base64url');
+    const redirectUri = `${ssoBase()}/api/auth/sso/microsoft/callback`;
+    const url = `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0/authorize?client_id=${encodeURIComponent(clientId)}&response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}&response_mode=query&scope=${encodeURIComponent('openid email profile User.Read')}&state=${encodeURIComponent(state)}`;
+    return res.redirect(url);
+  });
+
+  router.get('/sso/microsoft/callback', async (req, res) => {
+    const code = String(req.query.code || '');
+    const tenant = process.env.MICROSOFT_OAUTH_TENANT || 'common';
+    const stateRaw = String(req.query.state || '');
+    let returnUrl = '/';
+    try {
+      const parsed = JSON.parse(Buffer.from(stateRaw, 'base64url').toString('utf8')) as { returnUrl?: string };
+      if (parsed.returnUrl && parsed.returnUrl.startsWith('/')) returnUrl = parsed.returnUrl;
+    } catch { /* default / */ }
+
+    if (!code || !process.env.MICROSOFT_OAUTH_CLIENT_ID || !process.env.MICROSOFT_OAUTH_CLIENT_SECRET) {
+      return res.redirect(`${ssoBase()}/?ssoError=${encodeURIComponent('Microsoft / Outlook SSO authorization failed or cancelled.')}`);
+    }
+    try {
+      const tokenRes = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          code,
+          client_id: process.env.MICROSOFT_OAUTH_CLIENT_ID,
+          client_secret: process.env.MICROSOFT_OAUTH_CLIENT_SECRET,
+          redirect_uri: `${ssoBase()}/api/auth/sso/microsoft/callback`,
+          grant_type: 'authorization_code',
+        }),
+      });
+      const tokenData = (await tokenRes.json()) as { access_token?: string };
+      if (!tokenData.access_token) throw new Error('Microsoft token exchange failed');
+
+      const profileRes = await fetch('https://graph.microsoft.com/v1.0/me', {
+        headers: { Authorization: `Bearer ${tokenData.access_token}` },
+      });
+      const profile = (await profileRes.json()) as { mail?: string; userPrincipalName?: string };
+      const email = String(profile.mail || profile.userPrincipalName || '').trim().toLowerCase();
+      if (!email) throw new Error('Verified Microsoft/Outlook email required');
+
+      const { data: user } = await supabase.from('platform_users').select('*').eq('email', email).single();
+      if (!user || !user.is_active || user.is_login_revoked) {
+        return res.redirect(`${ssoBase()}/?ssoError=${encodeURIComponent(`No active JobScout account found for ${email}. Ask your admin to provision your workspace.`)}`);
+      }
+      issueUserCookies(res, user);
+      return res.redirect(`${ssoBase()}${returnUrl}`);
+    } catch (err) {
+      return res.redirect(`${ssoBase()}/?ssoError=${encodeURIComponent(err instanceof Error ? err.message : 'Microsoft SSO error')}`);
+    }
+  });
+
   return router;
 }

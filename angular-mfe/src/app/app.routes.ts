@@ -72,12 +72,25 @@ export const APP_ROUTES: Routes = [
     loadComponent: () => import('./employer/employer-console.component').then((m) => m.EmployerConsoleComponent),
   },
   {
+    path: 'employer/careers',
+    data: { section: 'careers' },
+    loadComponent: () => import('./employer/employer-console.component').then((m) => m.EmployerConsoleComponent),
+  },
+  {
     path: 'shortlist/:token',
     loadComponent: () => import('./employer/public-shortlist.component').then((m) => m.PublicShortlistComponent),
   },
   {
     path: 'assess/:token',
     loadComponent: () => import('./screening/public-assessment.component').then((m) => m.PublicAssessmentComponent),
+  },
+  {
+    path: 'company/:slug/careers',
+    loadComponent: () => import('./employer/company-careers.component').then((m) => m.CompanyCareersComponent),
+  },
+  {
+    path: 'error',
+    loadComponent: () => import('./shared/error-page.component').then((m) => m.ErrorPageComponent),
   },
   { path: 'father', redirectTo: 'super-admin', pathMatch: 'full' },
   {
@@ -216,5 +229,8 @@ export const APP_ROUTES: Routes = [
     data: { module: 'branding' },
     loadComponent: () => import('@mfe/business').then((m) => m.BusinessHubMfeComponent),
   },
-  { path: '**', redirectTo: 'auto-apply' },
+  {
+    path: '**',
+    loadComponent: () => import('./shared/error-page.component').then((m) => m.ErrorPageComponent),
+  },
 ];

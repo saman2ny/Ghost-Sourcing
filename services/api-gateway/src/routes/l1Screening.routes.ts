@@ -659,7 +659,9 @@ export function createL1ScreeningRoutes(
   // --------------------------------------------------------------------------
   router.get('/assess/:token', async (req: AuthedRequest, res) => {
     const token = String(req.params.token || '').trim();
-    if (!token) return res.status(400).json({ error: 'Invalid assessment token.' });
+    if (!/^[A-Za-z0-9_-]{8,32}$/.test(token)) {
+      return res.status(400).json({ error: 'Invalid or tampered assessment token.' });
+    }
     const { data: inv, error } = await supabase
       .from('employer_l1_invites')
       .select('id, company_name, role_title, domain_key, domain_label, applicant_name, applicant_email, status, total_score, mcq_score, scenario_score, failure_reasons, tab_switches, completed_at')

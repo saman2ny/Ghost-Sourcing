@@ -10,6 +10,7 @@ const DevelopersMfe = lazy(() => import('../mfes/developers/DevelopersMfe'));
 const RoadmapMfe = lazy(() => import('../mfes/roadmap/RoadmapMfe'));
 const CareersMfe = lazy(() => import('../mfes/careers/CareersMfe'));
 const EnquiryMfe = lazy(() => import('../mfes/enquiry/EnquiryMfe'));
+const FaqMfe = lazy(() => import('../mfes/faq/FaqMfe'));
 const TermsMfe = lazy(() => import('../mfes/legal/LegalMfe').then((m) => ({ default: m.TermsMfe })));
 const PrivacyMfe = lazy(() => import('../mfes/legal/LegalMfe').then((m) => ({ default: m.PrivacyMfe })));
 const SitemapMfe = lazy(() => import('../mfes/legal/LegalMfe').then((m) => ({ default: m.SitemapMfe })));
@@ -51,6 +52,8 @@ export function App() {
             <Route path="/careers.html" element={<Navigate to="/careers" replace />} />
             <Route path="/enquiry" element={<EnquiryMfe />} />
             <Route path="/enquiry.html" element={<Navigate to="/enquiry" replace />} />
+            <Route path="/faq" element={<FaqMfe />} />
+            <Route path="/faq.html" element={<Navigate to="/faq" replace />} />
             <Route path="/terms" element={<TermsMfe />} />
             <Route path="/terms.html" element={<Navigate to="/terms" replace />} />
             <Route path="/privacy" element={<PrivacyMfe />} />

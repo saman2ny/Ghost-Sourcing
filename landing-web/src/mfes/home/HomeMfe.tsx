@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CONSOLE_URL, fetchMarketSummary, type MarketSummary } from '../../shared/api';
+import { ALL_FAQS, FAQ_CATEGORIES } from '../../shared/faqData';
 
 const TRACKS = [
   { label: 'Software & Full Stack Engineering', q: 'Software' },
@@ -67,36 +68,14 @@ const L1_TRACKS = [
   { key: 'qa_automation', title: 'QA & Test Automation', test: 'Playwright deterministic locators, parallel DB state isolation, API contract testing, CI sharding & flake removal.' },
 ];
 
-const FAQS = [
-  {
-    q: 'How is JobScout different from enterprise ATS tools like RippleHire or Workday?',
-    a: 'Enterprise ATS tools take 3–6 months of IT setup, cost ₹15L–₹1Cr+/year, and only filter incoming applicants for one company. JobScout is a 2-sided Placement OS: institutes prepare and L1-verify talent, candidates apply across live ATS & portal markets, and employers sign up free in 60 seconds with zero IT integration.',
-  },
-  {
-    q: 'Can weak or generic candidates cheat or pass the L1 Domain Screening?',
-    a: 'No. Correct answers and rubrics never leave the server. Candidates must pass BOTH Section 1 (Hard Domain MCQs >= 30/50) AND Section 2 (Production Incident Scenarios >= 30/50) with >= 75/100 overall. Shallow answers fail with exact missed concepts, copy-paste is blocked, and 3+ tab switches automatically DISQUALIFY the attempt (0/100).',
-  },
-  {
-    q: 'How do employers verify and start hiring without waiting for sales calls?',
-    a: 'Click Employer Free Signup (60s). Corporate work emails are auto-verified immediately (disposable domains are blocked), giving instant access to the Verified Talent Pool, 1-click Interview Requests, and 2-minute Direct Job posting.',
-  },
-  {
-    q: 'How does the 7-Day Free Institute Pilot work?',
-    a: 'We provision your isolated Organization Console with 5 active candidate seats, white-label branding, ATS CV Studio, Strict L1 Screening, and 1-click Verified Shortlist Share Links — zero credit card required.',
-  },
-  {
-    q: 'Does JobScout overwrite a candidate’s existing Naukri, Indeed, or Shine CV?',
-    a: 'Never. Connect Existing Account mode signs in cleanly with OTP verification and zero CV overwrite, while enforcing an atomic 3-account lifetime quota per portal across both Institute and Candidate logins.',
-  },
-];
-
 export default function HomeMfe() {
   const [summary, setSummary] = useState<MarketSummary | null>(null);
   const [trackIdx, setTrackIdx] = useState(0);
   const [regionIdx, setRegionIdx] = useState(0);
   const [personaIdx, setPersonaIdx] = useState(0);
   const [l1Idx, setL1Idx] = useState(0);
-  const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [faqCat, setFaqCat] = useState<string>('All');
+  const [openFaq, setOpenFaq] = useState<string | null>(ALL_FAQS[0]?.q || null);
   const [demand, setDemand] = useState<{ total: number; companies: string[]; loading: boolean }>({
     total: 0,
     companies: [],
@@ -172,11 +151,11 @@ export default function HomeMfe() {
             <Link to="/enquiry?interest=7-Day+Free+Institute+Pilot" className="btn btn-primary">
               Start 7-Day Free Pilot &rarr;
             </Link>
-            <a href={`${CONSOLE_URL}/employer`} target="_blank" rel="noopener noreferrer" className="btn btn-lime">
-              Employer Free Signup (60s) &rarr;
-            </a>
+            <Link to="/enquiry?interest=Employer+Hiring+Console" className="btn btn-lime">
+              Request Employer Access &rarr;
+            </Link>
             <a href={CONSOLE_URL} target="_blank" rel="noopener noreferrer" className="btn">
-              Launch Console
+              Sign In to Console
             </a>
           </div>
         </div>
@@ -327,7 +306,7 @@ export default function HomeMfe() {
             ))}
           </div>
 
-          <div className="diff-card">
+          <div key={activePersona.idx} className="diff-card anim-panel">
             <div className="term-bar">
               <div className="term-dots">
                 <span className="td-r" />
@@ -439,7 +418,7 @@ export default function HomeMfe() {
           ))}
         </div>
 
-        <div className="glass-card" style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 18 }}>
+        <div key={activeL1.key} className="glass-card anim-panel" style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 18 }}>
           <div style={{ maxWidth: 740 }}>
             <span className="pill pill-orange">PROCTORED &middot; 15 MIN &middot; PASS &ge; 75/100</span>
             <h3 className="card-title">{activeL1.title} — L1 Strict Gate</h3>
@@ -495,46 +474,78 @@ export default function HomeMfe() {
         </div>
       </section>
 
-      {/* 7. FAQ — STRAIGHT ANSWERS */}
-      <section className="section">
+      {/* 7. COMPLETE CATEGORIZED FAQ — STRAIGHT ANSWERS */}
+      <section className="section" id="faq">
         <div className="faq-layout">
           <div>
-            <div className="eyebrow eyebrow-dash">FAQ</div>
+            <div className="eyebrow eyebrow-dash">COMPLETE FAQ &middot; {ALL_FAQS.length} TOPICS</div>
             <h2 className="sec-h2">
               Straight <span className="serif-it">answers.</span>
             </h2>
             <p className="card-desc" style={{ marginTop: 8 }}>
-              Everything founders, institute directors, and hiring managers ask before switching to JobScout.
+              Everything institutes, employers, candidates, and technical teams ask about JobScout.
             </p>
-            <div className="glass-card" style={{ marginTop: 18, boxShadow: '5px 5px 0 var(--violet)' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 14 }}>
+              {FAQ_CATEGORIES.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  className={`btn${faqCat === cat ? ' btn-primary' : ''}`}
+                  style={{ padding: '6px 11px', fontSize: 11.5 }}
+                  onClick={() => setFaqCat(cat)}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+            <div className="glass-card" style={{ marginTop: 18 }}>
               <div className="term-label">NEED A LIVE WALKTHROUGH?</div>
               <p className="card-desc" style={{ margin: '6px 0 12px' }}>
                 See Organization, Employer, and Candidate portals, Strict L1 Screening, and Employer Shortlists running live on your cohort.
               </p>
-              <Link to="/enquiry?interest=Book+Live+Demo" className="btn btn-primary">
-                Book a 15-Min Demo &rarr;
-              </Link>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                <Link to="/enquiry?interest=Book+Live+Demo" className="btn btn-primary">
+                  Book a 20-Min Demo &rarr;
+                </Link>
+                <Link to="/faq" className="btn">
+                  Search Full FAQ &rarr;
+                </Link>
+              </div>
             </div>
           </div>
 
-          <div>
-            {FAQS.map((f, idx) => {
-              const isOpen = openFaq === idx;
+          <div key={faqCat} className="anim-panel">
+            {ALL_FAQS.filter((f) => faqCat === 'All' || f.category === faqCat).slice(0, faqCat === 'All' ? 8 : 20).map((f) => {
+              const isOpen = openFaq === f.q;
               return (
-                <div key={f.q} className="faq-item">
+                <div key={f.q} className={`faq-item${isOpen ? ' open' : ''}`}>
                   <button
                     type="button"
                     className="faq-q"
-                    onClick={() => setOpenFaq(isOpen ? null : idx)}
+                    onClick={() => setOpenFaq(isOpen ? null : f.q)}
                     aria-expanded={isOpen}
                   >
-                    <span>{f.q}</span>
-                    <span className="faq-plus">{isOpen ? '−' : '+'}</span>
+                    <span>
+                      <span className="pill" style={{ marginRight: 8, fontSize: 9.5 }}>{f.category}</span>
+                      {f.q}
+                    </span>
+                    <span className="faq-plus" aria-hidden="true">+</span>
                   </button>
-                  {isOpen && <p className="faq-a">{f.a}</p>}
+                  <div className="faq-body">
+                    <div className="faq-body-inner">
+                      <p className="faq-a">{f.a}</p>
+                    </div>
+                  </div>
                 </div>
               );
             })}
+            {faqCat === 'All' && (
+              <div style={{ marginTop: 16 }}>
+                <Link to="/faq" className="btn">
+                  View &amp; Search All {ALL_FAQS.length} Questions &rarr;
+                </Link>
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -552,9 +563,9 @@ export default function HomeMfe() {
             </p>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-            <a href={`${CONSOLE_URL}/employer`} target="_blank" rel="noopener noreferrer" className="btn btn-lime">
-              Employer Free Signup (60s) &rarr;
-            </a>
+            <Link to="/enquiry?interest=Employer+Hiring+Console" className="btn btn-lime">
+              Request Employer Demo &rarr;
+            </Link>
             <Link to="/enquiry" className="btn" style={{ background: 'var(--ink)', color: '#fffdf8' }}>
               Book Live Demo &rarr;
             </Link>

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { CONSOLE_URL } from '../shared/api';
 
 const NAV = [
@@ -7,12 +7,13 @@ const NAV = [
   { to: '/features', label: 'Features' },
   { to: '/pricing', label: 'Pricing' },
   { to: '/developers', label: 'API & MCP' },
-  { to: '/roadmap', label: 'Roadmap' },
+  { to: '/faq', label: 'FAQ' },
   { to: '/enquiry', label: 'Book Demo' },
 ];
 
 export function Layout({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const location = useLocation();
 
   return (
     <>
@@ -46,11 +47,11 @@ export function Layout({ children }: { children: ReactNode }) {
           </nav>
 
           <div className="nav-ctas">
-            <a href={`${CONSOLE_URL}/employer`} target="_blank" rel="noopener noreferrer" className="btn">
-              Employer Free Login
+            <a href={CONSOLE_URL} target="_blank" rel="noopener noreferrer" className="btn">
+              Sign In
             </a>
             <Link to="/enquiry" className="btn btn-primary">
-              Start Free Pilot &rarr;
+              Book Live Demo &rarr;
             </Link>
           </div>
 
@@ -65,27 +66,29 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <div className={`mobile-drawer${open ? ' open' : ''}`}>
-        {NAV.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            className={({ isActive }) => (isActive ? 'active' : '')}
-            onClick={() => setOpen(false)}
-          >
-            {item.label}
-          </NavLink>
-        ))}
-        <a href={`${CONSOLE_URL}/employer`} target="_blank" rel="noopener noreferrer">
-          Employer Free Signup (60s) &rarr;
-        </a>
-        <a href={CONSOLE_URL} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--violet)' }}>
-          Sign In to Workspace Console &rarr;
-        </a>
+      <div className={`mobile-drawer${open ? ' open' : ''}`} aria-hidden={!open}>
+        <div className="mobile-drawer-inner">
+          {NAV.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) => (isActive ? 'active' : '')}
+              onClick={() => setOpen(false)}
+            >
+              {item.label}
+            </NavLink>
+          ))}
+          <Link to="/enquiry?interest=Employer+Hiring+Console" onClick={() => setOpen(false)}>
+            Request Employer Access &rarr;
+          </Link>
+          <a href={CONSOLE_URL} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--violet)' }}>
+            Sign In to Workspace Console &rarr;
+          </a>
+        </div>
       </div>
 
-      <main className="container">{children}</main>
+      <main key={location.pathname} className="container page-enter">{children}</main>
 
       <footer className="footer">
         <div className="container">
@@ -105,6 +108,7 @@ export function Layout({ children }: { children: ReactNode }) {
               <ul>
                 <li><Link to="/features">Features Overview</Link></li>
                 <li><Link to="/pricing">Plans &amp; Employer Pricing</Link></li>
+                <li><Link to="/faq">Complete FAQ</Link></li>
                 <li><Link to="/roadmap">Product Roadmap</Link></li>
                 <li><a href={`${CONSOLE_URL}/markets`} target="_blank" rel="noopener noreferrer">Live Talent Markets</a></li>
               </ul>

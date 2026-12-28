@@ -23,7 +23,11 @@ import { InstituteStore } from '@mfe/shared-api';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterOutlet, RouterLink, RouterLinkActive],
   template: `
-    @if (store.authenticated() === false) {
+    @if (store.authenticated() === false && isPublicCareersRoute()) {
+      <div class="shell-layout embed-mode">
+        <main class="main"><router-outlet /></main>
+      </div>
+    } @else if (store.authenticated() === false) {
       <div class="login-wrap">
         <div class="saas-card login-card">
           <div class="brand">
@@ -40,89 +44,42 @@ import { InstituteStore } from '@mfe/shared-api';
             </div>
           }
 
-          <div class="auth-tabs">
-            <button type="button" class="auth-tab" [class.active]="authTab() === 'login'" (click)="authTab.set('login'); loginError.set(null)">
-              Sign In
+          <form class="auth-form" (ngSubmit)="doLogin()">
+            <label class="field">
+              <span>Email</span>
+              <input type="email" name="email" [ngModel]="email()" (ngModelChange)="email.set($event)" required />
+            </label>
+            <label class="field">
+              <span>Password</span>
+              <input type="password" name="password" [ngModel]="password()" (ngModelChange)="password.set($event)" required />
+            </label>
+            @if (totpRequired()) {
+              <label class="field">
+                <span>2FA Authenticator Code (6 digits)</span>
+                <input
+                  type="text"
+                  name="totpCode"
+                  inputmode="numeric"
+                  maxlength="6"
+                  placeholder="123456"
+                  [ngModel]="totpCode()"
+                  (ngModelChange)="totpCode.set($event)"
+                  required
+                />
+              </label>
+            }
+            @if (loginError()) {
+              <div class="err-box">{{ loginError() }}</div>
+            }
+            <button type="submit" class="btn btn-accent login-btn" [disabled]="signingIn()">
+              {{ signingIn() ? 'Signing in…' : (totpRequired() ? 'Verify 2FA & Sign In' : 'Sign In') }}
             </button>
-            <button type="button" class="auth-tab" [class.active]="authTab() === 'employer-signup'" (click)="authTab.set('employer-signup'); loginError.set(null)">
-              Employer Free Signup (60s)
-            </button>
-          </div>
-
-          @if (authTab() === 'login') {
-            <form class="auth-form" (ngSubmit)="doLogin()">
-              <label class="field">
-                <span>Email</span>
-                <input type="email" name="email" [ngModel]="email()" (ngModelChange)="email.set($event)" required />
-              </label>
-              <label class="field">
-                <span>Password</span>
-                <input type="password" name="password" [ngModel]="password()" (ngModelChange)="password.set($event)" required />
-              </label>
-              @if (totpRequired()) {
-                <label class="field">
-                  <span>2FA Authenticator Code (6 digits)</span>
-                  <input
-                    type="text"
-                    name="totpCode"
-                    inputmode="numeric"
-                    maxlength="6"
-                    placeholder="123456"
-                    [ngModel]="totpCode()"
-                    (ngModelChange)="totpCode.set($event)"
-                    required
-                  />
-                </label>
-              }
-              @if (loginError()) {
-                <div class="err-box">{{ loginError() }}</div>
-              }
-              <button type="submit" class="btn btn-accent login-btn" [disabled]="signingIn()">
-                {{ signingIn() ? 'Signing in…' : (totpRequired() ? 'Verify 2FA & Sign In' : 'Sign In') }}
-              </button>
-            </form>
-          } @else {
-            <form class="auth-form" (ngSubmit)="doEmployerSignup()">
-              <p class="muted" style="margin:0;font-size:12px">Zero IT setup &middot; Free self-serve access to ATS-verified candidates across JobScout institutes.</p>
-              <div class="two-col">
-                <label class="field">
-                  <span>Company Name *</span>
-                  <input type="text" name="empComp" placeholder="e.g. Acme Tech" [ngModel]="empCompany()" (ngModelChange)="empCompany.set($event)" required />
-                </label>
-                <label class="field">
-                  <span>Your Full Name *</span>
-                  <input type="text" name="empContact" placeholder="e.g. Priya Nair" [ngModel]="empContact()" (ngModelChange)="empContact.set($event)" required />
-                </label>
-              </div>
-              <label class="field">
-                <span>Work Email *</span>
-                <input type="email" name="empEmail" placeholder="priya&#64;company.com" [ngModel]="empEmail()" (ngModelChange)="empEmail.set($event)" (blur)="checkEmpEmail()" required />
-                @if (empEmailHint()) {
-                  <span style="font-size:11px" [style.color]="empEmailValid() ? '#059669' : '#dc2626'">{{ empEmailHint() }}</span>
-                }
-              </label>
-              <div class="two-col">
-                <label class="field">
-                  <span>Password (8+ chars) *</span>
-                  <input type="password" name="empPw" placeholder="Min 8 characters" [ngModel]="empPassword()" (ngModelChange)="empPassword.set($event)" required />
-                </label>
-                <label class="field">
-                  <span>City</span>
-                  <input type="text" name="empCity" placeholder="e.g. Bengaluru" [ngModel]="empCity()" (ngModelChange)="empCity.set($event)" />
-                </label>
-              </div>
-              @if (loginError()) {
-                <div class="err-box">{{ loginError() }}</div>
-              }
-              <button type="submit" class="btn btn-accent login-btn" [disabled]="signingIn() || empEmailValid() === false">
-                {{ signingIn() ? 'Creating Employer Workspace…' : 'Create Free Employer Account & Browse Talent →' }}
-              </button>
-            </form>
-          }
+          </form>
         </div>
       </div>
     } @else if (store.authenticated() === true) {
-      <div class="shell-layout">
+      <div class="shell-layout" [class.embed-mode]="isEmbedMode()">
+        @if (!isEmbedMode()) {
         <aside class="sidebar">
           <div class="brand">
             <div class="brand-badge" [style.background]="store.orgBranding()?.accentColor || null">JS</div>
@@ -187,6 +144,9 @@ import { InstituteStore } from '@mfe/shared-api';
               </a>
               <a routerLink="/employer/assessments" routerLinkActive="active" class="nav-link">
                 <span>L1 Assessments</span>
+              </a>
+              <a routerLink="/employer/careers" routerLinkActive="active" class="nav-link">
+                <span>Careers Portal &amp; Embed</span>
               </a>
             } @else if (store.isPersonalUser()) {
               <a routerLink="/candidate" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="nav-link">
@@ -411,6 +371,7 @@ import { InstituteStore } from '@mfe/shared-api';
             <button type="button" class="btn" (click)="store.logout()">Sign Out</button>
           </div>
         </aside>
+        }
 
         <main class="main">
           @if (store.isInstituteAdmin() && store.isTrialExpired()) {
@@ -586,6 +547,9 @@ import { InstituteStore } from '@mfe/shared-api';
               <a routerLink="/employer/assessments" routerLinkActive="active" class="nav-link">
                 <span>L1 Assessments</span>
               </a>
+              <a routerLink="/employer/careers" routerLinkActive="active" class="nav-link">
+                <span>Careers Portal &amp; Embed</span>
+              </a>
             } @else if (store.isPersonalUser()) {
               <div class="qs-step">
                 <strong>1. Build or Import Your Master CV</strong>
@@ -630,7 +594,16 @@ import { InstituteStore } from '@mfe/shared-api';
   `,
   styles: [`
     .shell-layout { display: grid; grid-template-columns: 252px 1fr; min-height: 100vh; }
-    .sidebar { background: linear-gradient(180deg, rgba(255,255,255,0.82), rgba(255,255,255,0.66)); backdrop-filter: blur(32px) saturate(180%); -webkit-backdrop-filter: blur(32px) saturate(180%); border-right: 1px solid rgba(15, 23, 42, 0.08); padding: 22px 14px; display: flex; flex-direction: column; gap: 18px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+    .shell-layout.embed-mode { grid-template-columns: 1fr; background: transparent; }
+    .shell-layout.embed-mode .main { padding: 8px; max-width: 100%; }
+    .sso-divider { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; font-size: 10px; font-weight: 800; color: #94a3b8; letter-spacing: 0.06em; }
+    .sso-divider::before, .sso-divider::after { content: ''; flex: 1; height: 1px; background: #e2e8f0; }
+    .sso-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .sso-btn { justify-content: center; font-size: 12px; padding: 8px 10px; }
+    .sso-ico { width: 18px; height: 18px; border-radius: 5px; display: inline-grid; place-items: center; font-weight: 800; font-size: 11px; color: #fff; }
+    .sso-ico.g { background: #ea4335; }
+    .sso-ico.m { background: #0078d4; }
+    .sidebar { background: linear-gradient(180deg, rgba(255,255,255,0.82), rgba(255,255,255,0.66)); backdrop-filter: blur(32px) saturate(180%); -webkit-backdrop-filter: blur(32px) saturate(180%); border-right: 1px solid rgba(15, 23, 42, 0.08); padding: 16px 14px; display: flex; flex-direction: column; gap: 12px; position: sticky; top: 0; height: 100vh; box-sizing: border-box; overflow-y: auto; }
     .brand { display: flex; align-items: center; gap: 10px; padding: 0 4px; }
     .brand-badge { width: 36px; height: 36px; border-radius: 11px; background: linear-gradient(145deg, #0f172a, #1e293b); color: #fff; font-weight: 800; font-size: 13.5px; letter-spacing: -0.02em; display: grid; place-items: center; flex-shrink: 0; box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 6px 14px rgba(15,23,42,0.18); }
     .brand h1 { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; color: #0b0f19; margin: 0; }
@@ -651,9 +624,15 @@ import { InstituteStore } from '@mfe/shared-api';
     .sub-nav-link { display: flex; align-items: center; padding: 6px 10px; border-radius: 8px; text-decoration: none; color: #64748b; font-size: 12.4px; font-weight: 500; transition: all 140ms ease; }
     .sub-nav-link:hover { background: rgba(15, 23, 42, 0.05); color: #0b0f19; }
     .sub-nav-link.active { background: rgba(0, 113, 227, 0.1); color: #005bb5; font-weight: 700; }
-    .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid rgba(15, 23, 42, 0.08); }
+    .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid rgba(15, 23, 42, 0.08); }
+    .side-foot .btn { padding: 7px 10px; font-size: 12px; }
     .user-email { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .main { padding: 26px 30px; max-width: 1440px; width: 100%; min-width: 0; box-sizing: border-box; overflow-x: hidden; }
+    .main { padding: 22px 26px; max-width: 1440px; width: 100%; min-width: 0; box-sizing: border-box; overflow-x: hidden; }
+    @media (max-width: 860px) {
+      .shell-layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid rgba(15, 23, 42, 0.08); }
+      .main { padding: 16px; }
+    }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,0.4); backdrop-filter: blur(8px); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 1500; }
     .modal-box { background: linear-gradient(145deg, rgba(255,255,255,0.95), rgba(255,255,255,0.84)); backdrop-filter: blur(32px); border: 1px solid rgba(255,255,255,0.92); outline: 1px solid rgba(15,23,42,0.08); border-radius: 20px; width: min(440px, 100%); overflow: hidden; box-shadow: 0 24px 60px rgba(15,23,42,0.22); }
     .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 16px 20px; border-bottom: 1px solid rgba(15,23,42,0.08); }
@@ -701,6 +680,7 @@ export class AppComponent implements OnInit {
 
   isRoleAllowedForUrl(url: string): boolean {
     const clean = (url || '/').split('?')[0];
+    if (clean === '/error' || clean.startsWith('/company/')) return true;
     if (this.store.isFatherAdmin()) {
       return ['/super-admin', '/candidates', '/markets', '/logs', '/shortlist', '/assess'].some((p) => clean.startsWith(p));
     }
@@ -711,12 +691,26 @@ export class AppComponent implements OnInit {
       return ['/candidate', '/markets', '/cv-builder', '/prep', '/naukri', '/indeed', '/shine', '/interviews', '/insights', '/logs', '/assess'].some((p) => clean.startsWith(p));
     }
     // INSTITUTE_ADMIN
-    return ['/candidates', '/cv-builder', '/naukri', '/indeed', '/shine', '/markets', '/interviews', '/insights', '/logs', '/billing', '/batches', '/prep', '/shortlist'].some((p) => clean.startsWith(p));
+    return ['/candidates', '/cv-builder', '/naukri', '/indeed', '/shine', '/markets', '/interviews', '/insights', '/logs', '/billing', '/batches', '/prep', '/shortlist', '/offers', '/team', '/alerts', '/branding'].some((p) => clean.startsWith(p));
   }
   readonly autoApplyExpanded = signal(false);
   readonly copilotExpanded = signal(false);
   readonly fasttrackExpanded = signal(false);
   readonly quickStartOpen = signal(false);
+
+  isEmbedMode(): boolean {
+    return this.router.url.includes('embed=1') || (typeof window !== 'undefined' && window.location.search.includes('embed=1'));
+  }
+
+  isPublicCareersRoute(): boolean {
+    const p = this.router.url.split('?')[0] || (typeof window !== 'undefined' ? window.location.pathname : '');
+    return /^\/company\/[a-z0-9-]+\/careers$/.test(p);
+  }
+
+  ssoUrl(provider: 'google' | 'microsoft'): string {
+    const ret = encodeURIComponent(this.pendingReturnUrl() || '/');
+    return `/api/auth/sso/${provider}?returnUrl=${ret}`;
+  }
 
   isAutoApplyRoute(): boolean {
     return this.router.url.startsWith('/naukri') || this.router.url.startsWith('/autopilot');
@@ -807,7 +801,15 @@ export class AppComponent implements OnInit {
 
   async ngOnInit(): Promise<void> {
     const initialPath = window.location.pathname + window.location.search;
-    if (initialPath && initialPath !== '/' && initialPath !== '/login') {
+    const qp = new URLSearchParams(window.location.search);
+    const ssoErr = qp.get('ssoError');
+    if (ssoErr) {
+      this.loginError.set(ssoErr);
+    }
+    const retParam = qp.get('returnUrl');
+    if (retParam && retParam.startsWith('/')) {
+      this.pendingReturnUrl.set(retParam);
+    } else if (initialPath && initialPath !== '/' && initialPath !== '/login' && !initialPath.startsWith('/?ssoError=')) {
       this.pendingReturnUrl.set(initialPath);
     }
 

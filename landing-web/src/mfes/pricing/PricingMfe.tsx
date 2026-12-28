@@ -66,11 +66,22 @@ export default function PricingMfe() {
         <span className="eyebrow">Simple, Seat-Based USD Pricing &middot; Excl. Taxes</span>
         <h1>Plans built for <span>every stage of placement growth</span></h1>
         <p>Every plan includes live worldwide Industry Talent Markets, deduplicated company career boards, and real-time audit logs. All prices are in USD and exclude GST or applicable taxes.</p>
-        <label className="glass" style={{ display: 'inline-flex', alignItems: 'center', gap: 12, padding: '10px 18px', borderRadius: 999, cursor: 'pointer', fontSize: 13.5, fontWeight: 700, marginTop: 6 }}>
-          <span>Monthly</span>
-          <input type="checkbox" checked={annual} onChange={(e) => setAnnual(e.target.checked)} style={{ width: 18, height: 18, accentColor: '#0071e3', cursor: 'pointer' }} />
-          <span>Annual <span className="pill pill-green" style={{ marginLeft: 4 }}>Save 20%</span></span>
-        </label>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={annual}
+          onClick={() => setAnnual((v) => !v)}
+          className="glass"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 12, padding: '10px 18px', borderRadius: 999, cursor: 'pointer', fontSize: 13.5, fontWeight: 700, marginTop: 6, color: 'var(--ink)' }}
+        >
+          <span style={{ color: !annual ? 'var(--accent)' : 'var(--ink-muted)', transition: 'color 200ms ease' }}>Monthly</span>
+          <span className={`switch-track${annual ? ' on' : ''}`} aria-hidden="true">
+            <span className="switch-thumb" />
+          </span>
+          <span style={{ color: annual ? 'var(--accent)' : 'var(--ink-muted)', transition: 'color 200ms ease' }}>
+            Annual <span className="pill pill-green" style={{ marginLeft: 4 }}>Save 20%</span>
+          </span>
+        </button>
       </section>
 
       <section className="section" style={{ paddingTop: 0 }}>
@@ -102,7 +113,11 @@ export default function PricingMfe() {
               <div>
                 <span className={p.badgeClass}>{p.badge}</span>
                 <h3 className="card-title">{p.name}</h3>
-                <div className="stat-val" style={{ margin: '10px 0 4px' }}>{annual ? p.annual : p.monthly}</div>
+                <div className="stat-val" style={{ margin: '10px 0 4px' }}>
+                  <span key={`${p.name}-${annual ? 'a' : 'm'}`} className="price-pop">
+                    {annual ? p.annual : p.monthly}
+                  </span>
+                </div>
                 <div className="stat-sub">{p.sub}</div>
                 <ul className="check-list">
                   {p.items.map((item) => <li key={item}>{item}</li>)}

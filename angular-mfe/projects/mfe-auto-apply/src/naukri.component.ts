@@ -54,7 +54,7 @@ type NaukriTab = 'queue' | 'signup' | 'invite';
             @if (activeTab() === 'signup') {
               Full candidate portal registration with strict validations and live OTP verification.
             } @else if (activeTab() === 'invite') {
-              Send self-onboarding invite links or directly connect existing candidate portal accounts (never modifies existing CV).
+              Generate a 7-day self-onboarding invite link for candidates to join your portal and connect Naukri cleanly.
             } @else {
               Automated apply engine, 50/day daily quota tracking, live row-by-row activity, and logs.
             }
@@ -735,20 +735,22 @@ type NaukriTab = 'queue' | 'signup' | 'invite';
       }
 
       <!-- ================================================================== -->
-      <!-- TAB 2: INVITE EXISTING NAUKRI USERS TO OUR PORTAL                  -->
+      <!-- TAB 2: INVITE CANDIDATES TO NAUKRI PORTAL                          -->
       <!-- ================================================================== -->
       @if (activeTab() === 'invite') {
-        <div class="invite-split">
-          <!-- PANEL A: SEND SELF-ONBOARDING INVITE LINK TO EXISTING NAUKRI USER -->
-          <div class="panel-card">
-            <div class="panel-head">
-              <div>
-                <h3>A. Send Invite Link to Existing Naukri User</h3>
-                <p class="muted">Generate a 7-day portal invite link so an existing Naukri user can self-onboard cleanly.</p>
-              </div>
+        <div class="panel-card" style="max-width:960px">
+          <div class="panel-head" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
+            <div>
+              <h3>Send Self-Onboarding Invite Link</h3>
+              <p class="muted">Generate a 7-day portal invite link so a candidate can self-onboard and connect Naukri without sharing their password.</p>
             </div>
+            <button type="button" class="btn btn-sm" (click)="switchTab('signup')">
+              Connect Existing Account in Onboarding &rarr;
+            </button>
+          </div>
 
-            <form class="form-grid" (ngSubmit)="generateNaukriInvite()" novalidate>
+          <form class="form-grid" (ngSubmit)="generateNaukriInvite()" novalidate>
+            <div class="three-col">
               <label class="field">
                 <span>Candidate Full Name <em class="req">*</em></span>
                 <input
@@ -760,208 +762,89 @@ type NaukriTab = 'queue' | 'signup' | 'invite';
                 />
                 @if (invErrors()['fullName']) { <span class="field-err">{{ invErrors()['fullName'] }}</span> }
               </label>
-              <div class="two-col">
-                <label class="field">
-                  <span>Candidate Email (Optional)</span>
-                  <input
-                    type="email"
-                    name="invEmail"
-                    placeholder="priya&#64;email.com"
-                    [ngModel]="invEmail()"
-                    (ngModelChange)="invEmail.set($event)"
-                  />
-                  @if (invErrors()['email']) { <span class="field-err">{{ invErrors()['email'] }}</span> }
-                </label>
-                <label class="field">
-                  <span>Target Role / Batch Note</span>
-                  <input
-                    type="text"
-                    name="invNote"
-                    placeholder="e.g. Senior Java — Batch 12"
-                    [ngModel]="invBatchNote()"
-                    (ngModelChange)="invBatchNote.set($event)"
-                  />
-                </label>
-              </div>
+              <label class="field">
+                <span>Candidate Email (Optional)</span>
+                <input
+                  type="email"
+                  name="invEmail"
+                  placeholder="priya&#64;email.com"
+                  [ngModel]="invEmail()"
+                  (ngModelChange)="invEmail.set($event)"
+                />
+                @if (invErrors()['email']) { <span class="field-err">{{ invErrors()['email'] }}</span> }
+              </label>
+              <label class="field">
+                <span>Target Role / Batch Note</span>
+                <input
+                  type="text"
+                  name="invNote"
+                  placeholder="e.g. Senior Java — Batch 12"
+                  [ngModel]="invBatchNote()"
+                  (ngModelChange)="invBatchNote.set($event)"
+                />
+              </label>
+            </div>
 
-              <div class="mod-checks">
-                <span class="muted" style="font-weight:600; font-size:12px">Portal Modules:</span>
-                <label class="chk-pill">
-                  <input type="checkbox" [checked]="true" disabled />
-                  Naukri (Required)
-                </label>
-                <span class="chk-pill" style="cursor:default">✓ Naukri</span>
+            <div class="mod-checks" style="justify-content:space-between;flex-wrap:wrap;gap:10px">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span class="muted" style="font-weight:600; font-size:12px">Included Portal:</span>
+                <span class="badge badge-blue">✓ Naukri</span>
               </div>
-
               <button type="submit" class="btn btn-accent" [disabled]="creatingInvite() || store.seatLimitReached()">
                 {{ store.seatLimitReached() ? 'Seat Limit Reached — Top Up Required' : (creatingInvite() ? 'Generating Link…' : 'Generate Naukri Portal Invite Link') }}
               </button>
-            </form>
+            </div>
+          </form>
 
-            @if (generatedInviteUrl()) {
-              <div class="invite-result">
-                <div class="muted" style="font-weight:600">7-Day Invite Link Ready:</div>
-                <div class="invite-url-row">
-                  <input type="text" readonly [value]="generatedInviteUrl()" />
-                  <button type="button" class="btn btn-sm btn-accent" (click)="copyText(generatedInviteUrl())">Copy Link</button>
-                </div>
-                <div class="btn-row" style="margin-top:4px">
+          @if (generatedInviteUrl()) {
+            <div class="invite-result">
+              <div class="muted" style="font-weight:600">7-Day Invite Link Ready:</div>
+              <div class="invite-url-row">
+                <input type="text" readonly [value]="generatedInviteUrl()" />
+                <button type="button" class="btn btn-sm btn-accent" (click)="copyText(generatedInviteUrl())">Copy Link</button>
+              </div>
+              <div class="btn-row" style="margin-top:4px">
+                <a
+                  class="btn btn-sm"
+                  [href]="'https://wa.me/?text=' + encodeUri('Join our placement portal & connect your Naukri profile: ' + generatedInviteUrl())"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  Share on WhatsApp ↗
+                </a>
+                @if (invEmail().trim()) {
                   <a
                     class="btn btn-sm"
-                    [href]="'https://wa.me/?text=' + encodeUri('Join our placement portal & connect your Naukri profile: ' + generatedInviteUrl())"
-                    target="_blank"
-                    rel="noopener"
+                    [href]="'mailto:' + invEmail().trim() + '?subject=Naukri%20Portal%20Invite&body=' + encodeUri('Please complete your Naukri portal onboarding here: ' + generatedInviteUrl())"
                   >
-                    Share on WhatsApp ↗
+                    Open Email Draft ↗
                   </a>
-                  @if (invEmail().trim()) {
-                    <a
-                      class="btn btn-sm"
-                      [href]="'mailto:' + invEmail().trim() + '?subject=Naukri%20Portal%20Invite&body=' + encodeUri('Please complete your Naukri portal onboarding here: ' + generatedInviteUrl())"
-                    >
-                      Open Email Draft ↗
-                    </a>
-                  }
-                </div>
-              </div>
-            }
-
-            @if (naukriInvites().length) {
-              <div class="invites-list">
-                <div class="section-label">Recent Naukri Invites ({{ naukriInvites().length }})</div>
-                @for (inv of naukriInvites().slice(0, 6); track inv.token) {
-                  <div class="invite-row">
-                    <div>
-                      <strong>{{ inv.label || 'Naukri Invite' }}</strong>
-                      <div class="muted" style="font-size:11.5px">{{ inv.createdAt | date:'mediumDate' }}</div>
-                    </div>
-                    <div class="btn-row">
-                      <span class="badge" [class.badge-green]="inv.used" [class.badge-amber]="!inv.used">
-                        {{ inv.used ? 'Joined' : 'Pending' }}
-                      </span>
-                      @if (!inv.used) {
-                        <button type="button" class="btn btn-sm" (click)="copyInviteToken(inv.token)">Copy</button>
-                      }
-                    </div>
-                  </div>
                 }
-              </div>
-            }
-          </div>
-
-          <!-- PANEL B: DIRECTLY ONBOARD & CONNECT EXISTING NAUKRI ACCOUNT -->
-          <div class="panel-card">
-            <div class="panel-head">
-              <div>
-                <h3>B. Directly Connect Existing Naukri Account</h3>
-                <p class="muted">Import an existing Naukri user into our portal with OTP verification. Existing Naukri CV is never modified.</p>
               </div>
             </div>
+          }
 
-            @if (connectStatus() === 'CONNECTED') {
-              <div class="notice notice-green">
-                <span><strong>Existing Naukri Account Connected!</strong> Ready for 3-green-tick auto-apply.</span>
-                <button type="button" class="btn btn-sm btn-accent" style="margin-left:auto" (click)="switchTab('queue')">Go to Auto-Apply</button>
-              </div>
-            } @else if (connectStatus() === 'OTP_REQUIRED') {
-              <form class="otp-box" (ngSubmit)="submitFlowOtp('connect')">
-                <div class="otp-title">Enter Existing Naukri Login OTP</div>
-                <p class="muted">{{ connectPrompt() || 'Enter the 6-digit OTP sent by Naukri to verify login.' }}</p>
-                @if (connectError()) {
-                  <div class="field-err">{{ connectError() }}</div>
-                }
-                <div class="otp-row">
-                  <input
-                    type="text"
-                    name="connOtp"
-                    maxlength="8"
-                    placeholder="Enter 6-digit OTP"
-                    [ngModel]="connectOtp()"
-                    (ngModelChange)="connectOtp.set($event)"
-                    required
-                  />
-                  <button type="submit" class="btn btn-accent" [disabled]="connectSubmittingOtp()">
-                    {{ connectSubmittingOtp() ? 'Verifying…' : 'Verify & Connect' }}
-                  </button>
+          @if (naukriInvites().length) {
+            <div class="invites-list">
+              <div class="section-label">Recent Naukri Invites ({{ naukriInvites().length }})</div>
+              @for (inv of naukriInvites().slice(0, 6); track inv.token) {
+                <div class="invite-row">
+                  <div>
+                    <strong>{{ inv.label || 'Naukri Invite' }}</strong>
+                    <div class="muted" style="font-size:11.5px">{{ inv.createdAt | date:'mediumDate' }}</div>
+                  </div>
+                  <div class="btn-row">
+                    <span class="badge" [class.badge-green]="inv.used" [class.badge-amber]="!inv.used">
+                      {{ inv.used ? 'Joined' : 'Pending' }}
+                    </span>
+                    @if (!inv.used) {
+                      <button type="button" class="btn btn-sm" (click)="copyInviteToken(inv.token)">Copy</button>
+                    }
+                  </div>
                 </div>
-              </form>
-            } @else if (connectStatus() === 'SETUP_IN_PROGRESS') {
-              <div class="notice notice-blue">
-                <span><strong>Connecting Existing Naukri…</strong> {{ connectPrompt() || 'Signing in cleanly (CV will not be modified)...' }}</span>
-              </div>
-            } @else {
-              <form class="form-grid" (ngSubmit)="submitConnectExisting()" novalidate>
-                @if (connectError()) {
-                  <div class="notice notice-red">
-                    <span class="notice-dot">!</span>
-                    <span>{{ connectError() }}</span>
-                  </div>
-                }
-
-                <label class="field">
-                  <span>Portal Candidate <em class="req">*</em></span>
-                  <select [ngModel]="connTargetId()" (ngModelChange)="onConnTargetChange($event)" name="connTargetId">
-                    @if (!store.students().length) {
-                      <option value="">No enrolled candidates — enroll in Candidates tab first</option>
-                    }
-                    @for (c of store.students(); track c.id) {
-                      <option [value]="c.id">{{ c.locked_full_name }} ({{ c.email }})</option>
-                    }
-                  </select>
-                </label>
-
-                @if (connTargetId() === '__NEW__') {
-                  <div class="two-col">
-                    <label class="field">
-                      <span>Candidate Full Name <em class="req">*</em></span>
-                      <input type="text" name="cName" placeholder="Full Name" [ngModel]="connFullName()" (ngModelChange)="connFullName.set($event)" />
-                      @if (connErrors()['fullName']) { <span class="field-err">{{ connErrors()['fullName'] }}</span> }
-                    </label>
-                    <label class="field">
-                      <span>Current City <em class="req">*</em></span>
-                      <input type="text" name="cCity" placeholder="e.g. Hyderabad, Bengaluru" [ngModel]="connCity()" (ngModelChange)="connCity.set($event)" />
-                      @if (connErrors()['city']) { <span class="field-err">{{ connErrors()['city'] }}</span> }
-                    </label>
-                  </div>
-                  <div class="two-col">
-                    <label class="field">
-                      <span>Target Role / Keywords <em class="req">*</em></span>
-                      <input type="text" name="cKw" placeholder="e.g. Delivery Manager, Agile" [ngModel]="connKeywords()" (ngModelChange)="connKeywords.set($event)" />
-                      @if (connErrors()['keywords']) { <span class="field-err">{{ connErrors()['keywords'] }}</span> }
-                    </label>
-                    <label class="field">
-                      <span>Mobile Number (Optional, 10 digits)</span>
-                      <input type="tel" name="cPhone" maxlength="10" placeholder="9876543210" [ngModel]="connPhone()" (ngModelChange)="connPhone.set($event)" />
-                      @if (connErrors()['phone']) { <span class="field-err">{{ connErrors()['phone'] }}</span> }
-                    </label>
-                  </div>
-                }
-
-                <label class="field">
-                  <span>Existing Naukri Email ID <em class="req">*</em></span>
-                  <input type="email" name="cEmail" placeholder="existing.naukri&#64;email.com" [ngModel]="connEmail()" (ngModelChange)="connEmail.set($event)" />
-                  @if (connErrors()['email']) { <span class="field-err">{{ connErrors()['email'] }}</span> }
-                </label>
-
-                <label class="field">
-                  <span>Existing Naukri Password <em class="req">*</em></span>
-                  <div class="pw-wrap">
-                    <input [type]="showConnPw() ? 'text' : 'password'" name="cPw" placeholder="Enter existing Naukri password" [ngModel]="connPassword()" (ngModelChange)="connPassword.set($event)" />
-                    <button type="button" class="pw-eye" (click)="showConnPw.set(!showConnPw())">{{ showConnPw() ? 'Hide' : 'Show' }}</button>
-                  </div>
-                  @if (connErrors()['password']) { <span class="field-err">{{ connErrors()['password'] }}</span> }
-                </label>
-
-                <button
-                  type="submit"
-                  class="btn btn-accent"
-                  [disabled]="connectStarting() || (connTargetId() === '__NEW__' && store.seatLimitReached())"
-                >
-                  {{ connTargetId() === '__NEW__' && store.seatLimitReached() ? 'Seat Limit Reached — Top Up Required' : (connectStarting() ? 'Connecting…' : 'Connect Existing Naukri Account') }}
-                </button>
-              </form>
-            }
-          </div>
+              }
+            </div>
+          }
         </div>
       }
     </section>
@@ -1331,8 +1214,8 @@ export class NaukriMfeComponent implements OnInit, OnDestroy {
   }
 
   switchTab(tab: NaukriTab): void {
-    const path = tab === 'signup' ? ['/auto-apply', 'onboarding'] : tab === 'invite' ? ['/auto-apply', 'invite'] : ['/auto-apply'];
-    this.router.navigate(path);
+    const path = tab === 'signup' ? ['/naukri', 'onboarding'] : tab === 'invite' ? ['/naukri', 'invite'] : ['/naukri'];
+    void this.router.navigate(path);
   }
 
   jumpToConnectExisting(s: Candidate): void {
