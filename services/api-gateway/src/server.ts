@@ -25,6 +25,11 @@ import { createPortalAccountsRoutes } from './routes/portalAccounts.routes';
 import { createEmployerRoutes } from './routes/employer.routes';
 import { createL1ScreeningRoutes } from './routes/l1Screening.routes';
 import { createMcpKeyRoutes } from './routes/mcpKeys.routes';
+import {
+  createGlobalErrorHandler,
+  createRequestLoggerMiddleware,
+  createSystemLogRoutes,
+} from './routes/systemLogs.routes';
 import { startAtsSyncScheduler } from './workers/atsSyncScheduler';
 
 const WEB_CONSOLE_DIR = path.resolve(__dirname, '../../../apps/web-console');
@@ -87,6 +92,7 @@ async function start() {
     return next();
   });
   app.use(express.json({ limit: '2mb' }));
+  app.use(createRequestLoggerMiddleware(env, supabase));
   app.use((req, res, next) => {
     if (!req.path.startsWith('/api/') && !req.path.startsWith('/assets/')) {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
@@ -193,6 +199,8 @@ async function start() {
   app.use('/api/l1-screening', createL1ScreeningRoutes(supabase, requireAuth));
   // Paid MCP API Keys & Per-Call Credit Metering
   app.use('/api/mcp-keys', createMcpKeyRoutes(env, supabase, requireAuth));
+  // Unified Backend & Frontend System Logs (strict multi-tenant institute & employer isolation)
+  app.use('/api/system-logs', createSystemLogRoutes(env, supabase, requireAuth));
 
   // API routes
   app.use('/api/auth', createAuthRoutes(env, supabase, requireAuth));
@@ -241,6 +249,9 @@ async function start() {
     requireRole('INSTITUTE_ADMIN', 'INDIVIDUAL_USER'),
     createPortalSetupRoutes(env, supabase, redis, { naukri: naukriQueue })
   );
+
+  // Global 4-arg Express Error Handler (captures uncaught 5xx into system_logs)
+  app.use(createGlobalErrorHandler(env, supabase));
 
   app.listen(env.PORT, () => {
     console.log(`[api-gateway] Listening on http://localhost:${env.PORT}`);
