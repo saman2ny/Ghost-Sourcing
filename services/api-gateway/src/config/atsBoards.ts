@@ -229,6 +229,7 @@ export const AGGREGATOR_BOARDS: AtsBoardConfig[] = [
   { company: 'Remotive (Startups & Remote)', ats: 'aggregator', slug: 'remotive', industry: 'Mid-Market & Startups', tier: 'Tier-3 / SMB & Startups', enabled: true },
   { company: 'Himalayas (Startups & Tier-3/4)', ats: 'aggregator', slug: 'himalayas', industry: 'Mid-Market & Startups', tier: 'Tier-3 / SMB & Startups', enabled: true },
   { company: 'WeWorkRemotely (Global Remote)', ats: 'aggregator', slug: 'weworkremotely', industry: 'Mid-Market & Startups', tier: 'Tier-3 / SMB & Startups', enabled: true },
+  { company: 'RemoteOK (Startups & Tech)', ats: 'aggregator', slug: 'remoteok', industry: 'Mid-Market & Startups', tier: 'Tier-3 / SMB & Startups', enabled: true },
 ];
 
 export const ATS_BOARDS: AtsBoardConfig[] = [

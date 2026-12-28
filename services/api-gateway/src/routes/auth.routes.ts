@@ -158,6 +158,7 @@ export function createAuthRoutes(
       role: user.role,
       instituteId: user.institute_id,
       candidateId: user.candidate_id,
+      employerId: user.employer_id || null,
       mustResetPassword: user.must_reset_password,
     });
   });

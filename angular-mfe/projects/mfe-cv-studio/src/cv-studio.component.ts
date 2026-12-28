@@ -14,6 +14,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { InstituteStore } from '@mfe/shared-api';
 
 interface ExperienceItem {
@@ -148,8 +149,14 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
             </div>
           </div>
 
-          <div class="score-pill" [class.score-good]="atsScore() >= 75" [class.score-mid]="atsScore() >= 40 && atsScore() < 75" [class.score-low]="atsScore() < 40">
-            <span>ATS Readiness</span>
+          <div
+            class="score-pill"
+            [class.score-good]="atsScore() >= 75"
+            [class.score-mid]="atsScore() >= 40 && atsScore() < 75"
+            [class.score-low]="atsScore() < 40"
+            title="Scores this CV 0–100 based on Target Keywords (35 pts), Domain Fit (20 pts), Impact &amp; Metrics (25 pts), Profile (10 pts), and Education (10 pts)."
+          >
+            <span>ATS Readiness <sup class="help-dot">?</sup></span>
             <strong>{{ atsScore() }} / 100</strong>
           </div>
 
@@ -258,8 +265,12 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
                 </label>
                 @if (form().candidateType === 'EXPERIENCED') {
                   <label class="field">
-                    <span>Total Experience (Years)</span>
-                    <input type="number" min="0" max="45" [ngModel]="form().totalExperienceYears" (ngModelChange)="patchForm({ totalExperienceYears: +$event })" />
+                    <span>Total Experience</span>
+                    <select [ngModel]="form().totalExperienceYears" (ngModelChange)="patchForm({ totalExperienceYears: +$event, candidateType: +$event === 0 ? 'FRESHER' : 'EXPERIENCED' })">
+                      @for (opt of expDropdownOptions; track opt.value) {
+                        <option [ngValue]="opt.value">{{ opt.label }}</option>
+                      }
+                    </select>
                   </label>
                   <label class="field">
                     <span>Current / Expected CTC</span>
@@ -507,6 +518,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
     .missing-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .miss-chip { border: 1px solid #fca5a5; background: #fef2f2; color: #b91c1c; border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 700; cursor: pointer; font-family: inherit; }
     .miss-chip:hover { background: #dc2626; color: #fff; border-color: #dc2626; }
+    .help-dot { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 999px; background: rgba(15, 23, 42, 0.12); color: inherit; font-size: 9.5px; font-weight: 800; cursor: help; margin-left: 2px; }
     .import-box { margin-top: 12px; padding: 12px; background: #f8fafc; border: 1px solid #bfdbfe; border-radius: 10px; display: flex; flex-direction: column; gap: 8px; }
     .import-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; }
     .ver-bar { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
@@ -536,6 +548,21 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 })
 export class CvStudioMfeComponent implements OnInit {
   readonly store = inject(InstituteStore);
+  private readonly route = inject(ActivatedRoute);
+  readonly expDropdownOptions: Array<{ value: number; label: string }> = [
+    { value: 0, label: 'Fresher (0 yrs)' },
+    { value: 1, label: '1 year' },
+    { value: 2, label: '2 years' },
+    { value: 3, label: '3 years' },
+    { value: 4, label: '4 years' },
+    { value: 5, label: '5 years' },
+    { value: 6, label: '6 years' },
+    { value: 7, label: '7 years' },
+    { value: 8, label: '8 years' },
+    { value: 10, label: '10 years' },
+    { value: 12, label: '12+ years' },
+    { value: 15, label: '15+ years' },
+  ];
   readonly months = MONTHS;
 
   readonly selectedCandidateId = signal('');
@@ -623,19 +650,27 @@ export class CvStudioMfeComponent implements OnInit {
     const targetRoles = (cand?.target_roles || []).map((r) => r.trim()).filter(Boolean);
     const targetKeywords = (cand?.approved_keywords || []).map((k) => k.trim()).filter(Boolean);
 
-    // Build searchable CV corpus
+    // Build searchable CV corpus + separate "proven in work/projects" corpus
     const expText = f.experience.map((e) => `${e.role} ${e.company} ${e.bulletsText}`).join(' ');
     const projText = f.projects.map((p) => `${p.name} ${p.techStack} ${p.bulletsText}`).join(' ');
+    const proofCorpus = `${expText} ${projText}`.toLowerCase();
     const corpus = `${f.headline} ${f.summary} ${f.skillsText} ${expText} ${projText} ${f.certificationsText}`.toLowerCase();
+
+    const validProjs = f.projects.filter((p) => p.name.trim() && p.bulletsText.trim().length >= 30);
+    const validExp = f.experience.filter((e) => e.role.trim() && e.company.trim() && e.bulletsText.trim().length >= 30);
+    const hasWorkProof = f.candidateType === 'FRESHER' ? validProjs.length > 0 : validExp.length > 0;
+    const hasEdu = f.education.some((e) => e.degree.trim() && e.institution.trim());
+    const isAutoTemplateSummary = /^motivated graduate targeting /i.test(f.summary.trim());
 
     // 1. Contact & Profile Identity (10 pts)
     let profilePts = 0;
-    if (f.fullName.trim().length >= 2) profilePts += 3;
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) profilePts += 3;
+    if (f.fullName.trim().length >= 2) profilePts += 2;
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) profilePts += 2;
     if (f.phone.trim().length >= 7) profilePts += 2;
-    if (f.location.trim().length >= 2 || f.linkedinUrl.trim() || f.githubUrl.trim()) profilePts += 2;
+    if (f.location.trim().length >= 2) profilePts += 2;
+    if (f.linkedinUrl.trim() || f.githubUrl.trim() || f.portfolioUrl.trim()) profilePts += 2;
 
-    // 2. Domain & Target Role Alignment (20 pts)
+    // 2. Domain & Target Role Alignment (20 pts — requires non-template summary + work/project proof for full score)
     let domainPts = 0;
     const roleTerms = targetRoles
       .join(' ')
@@ -643,46 +678,52 @@ export class CvStudioMfeComponent implements OnInit {
       .split(/[^a-z0-9+#.]+/)
       .filter((t) => t.length >= 2 && !['and', 'the', 'for', 'with', 'senior', 'junior'].includes(t));
     const headSum = `${f.headline} ${f.summary}`.toLowerCase();
-    if (f.headline.trim().length >= 6) domainPts += 5;
-    if (f.summary.trim().length >= 60) domainPts += 5;
+    if (f.headline.trim().length >= 6) domainPts += 4;
+    if (f.summary.trim().length >= 80 && !isAutoTemplateSummary) domainPts += 6;
+    else if (f.summary.trim().length >= 40) domainPts += 2;
     if (roleTerms.length > 0) {
-      const matchedRoleTerms = roleTerms.filter((t) => headSum.includes(t) || corpus.includes(t));
-      const ratio = matchedRoleTerms.length / roleTerms.length;
-      domainPts += Math.round(ratio * 10);
-    } else if (f.headline.trim().length >= 6 && f.summary.trim().length >= 60) {
+      const matchedInProof = roleTerms.filter((t) => proofCorpus.includes(t)).length;
+      const matchedInHead = roleTerms.filter((t) => headSum.includes(t)).length;
+      domainPts += Math.round((matchedInHead / roleTerms.length) * 4);
+      if (hasWorkProof) domainPts += Math.round((matchedInProof / roleTerms.length) * 6);
+    } else if (hasWorkProof && f.headline.trim().length >= 6) {
       domainPts += 6;
     }
 
-    // 3. Target Keywords & Skill Density (35 pts — highest weight)
+    // 3. Target Keywords & Skill Density (35 pts — listing in Skills = up to 12 pts; proving in Projects/Experience = up to 23 pts)
     let keywordPts = 0;
     const matchedKeywords: string[] = [];
     const missingKeywords: string[] = [];
     if (targetKeywords.length > 0) {
+      let provenCount = 0;
       for (const kw of targetKeywords) {
-        if (corpus.includes(kw.toLowerCase())) matchedKeywords.push(kw);
-        else missingKeywords.push(kw);
+        const kwLow = kw.toLowerCase();
+        if (corpus.includes(kwLow)) {
+          matchedKeywords.push(kw);
+          if (proofCorpus.includes(kwLow)) provenCount += 1;
+        } else {
+          missingKeywords.push(kw);
+        }
       }
-      const matchRatio = matchedKeywords.length / targetKeywords.length;
-      keywordPts = Math.round(matchRatio * 28);
-      if (this.skillsList().length >= 5) keywordPts += 7;
-      else if (this.skillsList().length >= 2) keywordPts += 3;
+      const listedPts = Math.round((matchedKeywords.length / targetKeywords.length) * 10);
+      const provenPts = hasWorkProof ? Math.round((provenCount / targetKeywords.length) * 20) : 0;
+      const breadthPts = this.skillsList().length >= 6 ? 5 : this.skillsList().length >= 4 ? 2 : 0;
+      keywordPts = listedPts + provenPts + breadthPts;
     } else {
       const skCount = this.skillsList().length;
-      if (skCount >= 8) keywordPts = 28;
-      else if (skCount >= 5) keywordPts = 20;
-      else if (skCount >= 2) keywordPts = 10;
+      const listedPts = skCount >= 6 ? 12 : skCount >= 3 ? 6 : 0;
+      const provenPts = hasWorkProof ? Math.min(23, this.skillsList().filter((s) => proofCorpus.includes(s.toLowerCase())).length * 4) : 0;
+      keywordPts = listedPts + provenPts;
     }
 
     // 4. Experience / Projects + Quantified Impact (25 pts)
     let impactPts = 0;
-    const hasMetrics = /\b\d+(\.\d+)?\s*(%|x|ms|s|k|m|\+|users|hrs|days|lpa)\b/i.test(corpus);
-    const hasActionVerb = /\b(built|designed|deployed|automated|reduced|improved|led|architected|engineered|scaled|implemented|optimized)\b/i.test(corpus);
+    const hasMetrics = /\b\d+(\.\d+)?\s*(%|x|ms|s|k|m|\+|users|hrs|days|lpa)\b/i.test(proofCorpus);
+    const hasActionVerb = /\b(built|designed|deployed|automated|reduced|improved|led|architected|engineered|scaled|implemented|optimized)\b/i.test(proofCorpus);
     if (f.candidateType === 'FRESHER') {
-      const validProjs = f.projects.filter((p) => p.name.trim() && p.bulletsText.trim().length >= 30);
       if (validProjs.length >= 2) impactPts += 15;
       else if (validProjs.length === 1) impactPts += 10;
     } else {
-      const validExp = f.experience.filter((e) => e.role.trim() && e.company.trim() && e.bulletsText.trim().length >= 30);
       if (validExp.length >= 2) impactPts += 15;
       else if (validExp.length === 1) impactPts += 10;
     }
@@ -692,10 +733,13 @@ export class CvStudioMfeComponent implements OnInit {
     }
 
     // 5. Education & Hygiene (10 pts)
-    let eduPts = 0;
-    if (f.education.some((e) => e.degree.trim() && e.institution.trim())) eduPts += 10;
+    const eduPts = hasEdu ? 10 : 0;
 
-    const total = Math.min(100, profilePts + domainPts + keywordPts + impactPts + eduPts);
+    let total = Math.min(100, profilePts + domainPts + keywordPts + impactPts + eduPts);
+    // Strict ATS Reality Cap: a CV with zero Projects/Experience cannot pass ATS screening (>25)
+    if (!hasWorkProof) {
+      total = Math.min(total, hasEdu ? 32 : 25);
+    }
     return { total, profilePts, domainPts, keywordPts, impactPts, eduPts, targetKeywords, matchedKeywords, missingKeywords };
   });
 
@@ -710,9 +754,10 @@ export class CvStudioMfeComponent implements OnInit {
   readonly previewHtml = computed(() => this.renderAtsHtml(this.form()));
 
   ngOnInit(): void {
+    const requestedId = this.route.snapshot.queryParamMap.get('candidateId') || '';
     const initial = this.store.isPersonalUser()
       ? this.store.personalCandidate()?.id || ''
-      : this.store.students()[0]?.id || '';
+      : requestedId || this.store.students()[0]?.id || '';
     if (initial) {
       this.onSelectCandidate(initial);
     }

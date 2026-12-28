@@ -24,7 +24,7 @@ export default function RoadmapMfe() {
               <li>3,000+ Direct ATS &amp; Enterprise career boards</li>
               <li>Global &amp; regional multi-portal apply queues</li>
               <li>AI ATS CV Studio &amp; Missing Skill Radar</li>
-              <li>Super Admin Feature-Flag &amp; Plan Matrix</li>
+              <li>Enterprise Role-Based Feature &amp; Plan Controls</li>
               <li>JobScout MCP Server &amp; Tool-Calling AI Agent</li>
               <li>Batches &amp; Outcomes, Offers &amp; Fees, Billing</li>
               <li>Paginated Application Logs &amp; Audit Trail</li>

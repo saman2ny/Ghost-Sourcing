@@ -6,9 +6,8 @@ const NAV = [
   { to: '/', label: 'Home', end: true },
   { to: '/features', label: 'Features' },
   { to: '/pricing', label: 'Pricing' },
-  { to: '/developers', label: 'API & Developers' },
+  { to: '/developers', label: 'API & MCP' },
   { to: '/roadmap', label: 'Roadmap' },
-  { to: '/careers', label: 'Careers' },
   { to: '/enquiry', label: 'Book Demo' },
 ];
 
@@ -19,42 +18,51 @@ export function Layout({ children }: { children: ReactNode }) {
     <>
       <div className="mesh-bg" />
 
+      <div className="announce-bar">
+        <span className="live-dot" />
+        <span>
+          2027 GLOBAL PLACEMENT OS &middot; STRICT L1 DOMAIN SCREENING + ZERO-SETUP EMPLOYER HIRING &middot; 7-DAY FREE PILOT OPEN
+        </span>
+      </div>
+
       <header className="nav-shell">
-        <Link to="/" className="brand-link" onClick={() => setOpen(false)}>
-          <span className="brand-mark">JS</span>
-          <span>JobScout</span>
-        </Link>
-
-        <nav className="nav-links" aria-label="Primary">
-          {NAV.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) => (isActive ? 'active' : '')}
-            >
-              {item.label}
-            </NavLink>
-          ))}
-        </nav>
-
-        <div className="nav-ctas">
-          <a href={CONSOLE_URL} target="_blank" rel="noopener noreferrer" className="btn">
-            Sign In
-          </a>
-          <Link to="/enquiry" className="btn btn-primary">
-            Book Live Demo
+        <div className="nav-inner">
+          <Link to="/" className="brand-link" onClick={() => setOpen(false)}>
+            <span className="brand-mark">JS</span>
+            <span>JobScout</span>
           </Link>
-        </div>
 
-        <button
-          type="button"
-          className="menu-btn"
-          aria-label="Toggle Menu"
-          onClick={() => setOpen((v) => !v)}
-        >
-          &#9776;
-        </button>
+          <nav className="nav-links" aria-label="Primary">
+            {NAV.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) => (isActive ? 'active' : '')}
+              >
+                {item.label}
+              </NavLink>
+            ))}
+          </nav>
+
+          <div className="nav-ctas">
+            <a href={`${CONSOLE_URL}/employer`} target="_blank" rel="noopener noreferrer" className="btn">
+              Employer Free Login
+            </a>
+            <Link to="/enquiry" className="btn btn-primary">
+              Start Free Pilot &rarr;
+            </Link>
+          </div>
+
+          <button
+            type="button"
+            className="menu-btn"
+            aria-label="Toggle Menu"
+            onClick={() => setOpen((v) => !v)}
+          >
+            &#9776;
+          </button>
+        </div>
       </header>
 
       <div className={`mobile-drawer${open ? ' open' : ''}`}>
@@ -69,10 +77,11 @@ export function Layout({ children }: { children: ReactNode }) {
             {item.label}
           </NavLink>
         ))}
-        <Link to="/terms" onClick={() => setOpen(false)}>Terms &amp; Conditions</Link>
-        <Link to="/sitemap" onClick={() => setOpen(false)}>Sitemap</Link>
-        <a href={CONSOLE_URL} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>
-          Sign In to Console &rarr;
+        <a href={`${CONSOLE_URL}/employer`} target="_blank" rel="noopener noreferrer">
+          Employer Free Signup (60s) &rarr;
+        </a>
+        <a href={CONSOLE_URL} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--violet)' }}>
+          Sign In to Workspace Console &rarr;
         </a>
       </div>
 
@@ -87,7 +96,7 @@ export function Layout({ children }: { children: ReactNode }) {
                 <span>JobScout</span>
               </Link>
               <p className="card-desc">
-                Global multi-tenant talent markets, AI ATS CV intelligence, and multi-portal placement execution for academies, staffing teams, and job seekers worldwide.
+                The 2-sided Global Placement OS uniting live ATS talent markets, proctored Strict L1 Domain Screening, AI ATS CV Studio, and zero-setup Employer hiring.
               </p>
             </div>
 
@@ -95,7 +104,7 @@ export function Layout({ children }: { children: ReactNode }) {
               <h4>Product</h4>
               <ul>
                 <li><Link to="/features">Features Overview</Link></li>
-                <li><Link to="/pricing">Plans &amp; Pricing</Link></li>
+                <li><Link to="/pricing">Plans &amp; Employer Pricing</Link></li>
                 <li><Link to="/roadmap">Product Roadmap</Link></li>
                 <li><a href={`${CONSOLE_URL}/markets`} target="_blank" rel="noopener noreferrer">Live Talent Markets</a></li>
               </ul>
@@ -106,7 +115,7 @@ export function Layout({ children }: { children: ReactNode }) {
               <ul>
                 <li><Link to="/developers">REST API Reference</Link></li>
                 <li><Link to="/developers#mcp">JobScout MCP Server</Link></li>
-                <li><Link to="/developers#playground">Live AI Agent &amp; Sandbox</Link></li>
+                <li><Link to="/developers#playground">AI Agent Sandbox</Link></li>
                 <li><Link to="/developers#webhooks">Webhooks &amp; Ingest</Link></li>
               </ul>
             </div>
@@ -116,7 +125,6 @@ export function Layout({ children }: { children: ReactNode }) {
               <ul>
                 <li><Link to="/careers">Careers</Link></li>
                 <li><Link to="/enquiry?interest=Book+Live+Demo">Book a Demo</Link></li>
-                <li><Link to="/enquiry?interest=Enterprise+%26+White-Label">Enterprise Enquiry</Link></li>
                 <li><Link to="/terms">Terms &amp; Conditions</Link></li>
                 <li><Link to="/privacy">Privacy Policy</Link></li>
                 <li><Link to="/sitemap">Sitemap</Link></li>
@@ -124,12 +132,12 @@ export function Layout({ children }: { children: ReactNode }) {
             </div>
 
             <div>
-              <h4>Portals</h4>
+              <h4>Customer Portals</h4>
               <ul>
-                <li><a href={`${CONSOLE_URL}/super-admin`} target="_blank" rel="noopener noreferrer">Super Admin Console</a></li>
                 <li><a href={`${CONSOLE_URL}/candidates`} target="_blank" rel="noopener noreferrer">Organization Console</a></li>
+                <li><a href={`${CONSOLE_URL}/employer`} target="_blank" rel="noopener noreferrer">Employer Hiring Console</a></li>
                 <li><a href={`${CONSOLE_URL}/candidate`} target="_blank" rel="noopener noreferrer">Candidate Portal</a></li>
-                <li><a href="/sitemap.xml" target="_blank" rel="noopener noreferrer">XML Sitemap</a></li>
+                <li><a href={`${CONSOLE_URL}/l1-screening`} target="_blank" rel="noopener noreferrer">Strict L1 Screening</a></li>
               </ul>
             </div>
           </div>
@@ -144,6 +152,16 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </footer>
+
+      <div className="float-bar" role="region" aria-label="Quick Launch">
+        <div className="float-meta">
+          <span className="live-dot" />
+          <span>LIVE: 27,000+ ROLES &middot; 6 L1 TRACKS &middot; $0 EMPLOYER PILOT</span>
+        </div>
+        <a href={CONSOLE_URL} target="_blank" rel="noopener noreferrer" className="btn btn-lime" style={{ padding: '7px 16px', fontSize: 12 }}>
+          Launch JobScout &rarr;
+        </a>
+      </div>
     </>
   );
 }

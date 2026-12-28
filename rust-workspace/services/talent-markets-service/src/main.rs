@@ -161,6 +161,7 @@ struct JobsQuery {
     company: Option<String>,
     skill: Option<String>,
     source: Option<String>,
+    exp: Option<String>,
     q: Option<String>,
     hide_stale: Option<bool>,
     early_only: Option<bool>,
@@ -244,6 +245,58 @@ fn resolve_industry_filter(raw: &str) -> String {
         }
     }
     trimmed.to_string()
+}
+
+fn matches_experience_band(j: &MarketJobRow, band: &str) -> bool {
+    let hay = format!("{} {}", j.title, j.description_text).to_lowercase();
+    // Parse explicit year mention (e.g. "2-4 years", "5+ yrs", "3 years") if present
+    let mut parsed_min: Option<u32> = None;
+    let bytes = hay.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i].is_ascii_digit() {
+            let start = i;
+            while i < bytes.len() && bytes[i].is_ascii_digit() {
+                i += 1;
+            }
+            if let Ok(num) = hay[start..i].parse::<u32>() {
+                if num <= 25 {
+                    let mut end = (i + 18).min(hay.len());
+                    while end > i && !hay.is_char_boundary(end) {
+                        end -= 1;
+                    }
+                    let tail = &hay[i..end];
+                    if tail.contains("year") || tail.contains("yr") || tail.starts_with("+ yr") || tail.starts_with("+ year") {
+                        parsed_min = Some(num);
+                        break;
+                    }
+                }
+            }
+        } else {
+            i += 1;
+        }
+    }
+
+    if let Some(yrs) = parsed_min {
+        return match band {
+            "0-1" => yrs <= 1,
+            "1-3" => (1..=3).contains(&yrs),
+            "3-5" => (3..=5).contains(&yrs),
+            "5-8" => (5..=8).contains(&yrs),
+            "8+" => yrs >= 8,
+            _ => true,
+        };
+    }
+
+    // Fallback cleanly to inferred seniority when JD doesn't state years explicitly
+    match band {
+        "0-1" => j.seniority == "Entry / Intern",
+        "1-3" => j.seniority == "Mid-Level" || j.seniority == "Entry / Intern",
+        "3-5" => j.seniority == "Mid-Level",
+        "5-8" => j.seniority == "Senior",
+        "8+" => j.seniority == "Lead / Principal" || j.seniority == "Director / VP" || j.seniority == "Senior",
+        _ => true,
+    }
 }
 
 fn infer_seniority(title: &str) -> &'static str {
@@ -530,6 +583,7 @@ async fn markets_jobs(
     let comp_filter = q.company.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_lowercase);
     let skill_filter = q.skill.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_lowercase);
     let src_filter = q.source.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_lowercase);
+    let exp_filter = q.exp.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_lowercase);
     let text_q = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_lowercase);
     let hide_stale = q.hide_stale.unwrap_or(false);
     let early_only = q.early_only.unwrap_or(false);
@@ -636,14 +690,19 @@ async fn markets_jobs(
             }
         }
         if let Some(ref src) = src_filter {
-            if !j.source.to_lowercase().eq(src) {
+            if !j.source.to_lowercase().eq(src) && !j.board_slug.to_lowercase().eq(src) {
+                continue;
+            }
+        }
+        if let Some(ref exp_band) = exp_filter {
+            if !matches_experience_band(j, exp_band) {
                 continue;
             }
         }
         if let Some(ref needle) = text_q {
             let hay = format!(
-                "{} {} {} {} {} {}",
-                j.title, j.company, j.location, j.department, j.role_category, j.skills.join(" ")
+                "{} {} {} {} {} {} {} {}",
+                j.title, j.company, j.location, j.department, j.role_category, j.skills.join(" "), j.board_slug, j.source
             )
             .to_lowercase();
             if !hay.contains(needle) {

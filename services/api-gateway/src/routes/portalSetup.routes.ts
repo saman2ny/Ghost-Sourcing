@@ -7,6 +7,7 @@ import { Queue } from 'bullmq';
 import Redis from 'ioredis';
 import { AppEnv, CandidateRow, assertInstituteCanCreateCandidate, encryptVaultText } from '@autoshortlist/shared-core';
 import { AuthedRequest } from '../middleware/auth';
+import { reservePortalAccountSlot } from './portalAccounts.routes';
 
 export interface SetupSessionState {
   sessionId: string;
@@ -200,6 +201,18 @@ export function createPortalSetupRoutes(
     }
     if (mod === 'naukri' && (!portalPassword || portalPassword.length < 6)) {
       return res.status(400).json({ error: 'Valid Naukri password (min 6 chars) is required' });
+    }
+
+    // Enforce atomic 3-per-portal lifetime quota & global active email/phone uniqueness on submit
+    const slot = await reservePortalAccountSlot(supabase, {
+      candidateId,
+      portal: 'naukri',
+      email: portalEmail,
+      phone: body.phone?.trim() || cand.phone || null,
+      actorUserId: req.user?.id || null,
+    });
+    if (!slot.ok) {
+      return res.status(slot.status).json({ error: slot.error });
     }
 
     const encryptedPortalPassword = portalPassword

@@ -12,7 +12,7 @@ import { AppEnv } from './env';
 
 export type ModuleName = 'naukri' | 'global';
 export type TenantType = 'INSTITUTE' | 'INDIVIDUAL';
-export type PlatformRole = 'FATHER_ADMIN' | 'INSTITUTE_ADMIN' | 'INDIVIDUAL_USER' | 'OPS_SUPPORT';
+export type PlatformRole = 'FATHER_ADMIN' | 'INSTITUTE_ADMIN' | 'INDIVIDUAL_USER' | 'OPS_SUPPORT' | 'EMPLOYER_USER';
 export type PortalStatus =
   | 'NOT_CONNECTED'
   | 'SETUP_IN_PROGRESS'
@@ -82,6 +82,7 @@ export interface PlatformUserRow {
   role: PlatformRole;
   institute_id: string | null;
   candidate_id: string | null;
+  employer_id?: string | null;
   must_reset_password: boolean;
   is_active: boolean;
   is_login_revoked: boolean;

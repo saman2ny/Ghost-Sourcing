@@ -61,8 +61,9 @@ export class InstituteStore {
   readonly role = computed(() => this.currentUser()?.role || '');
   readonly isFatherAdmin = computed(() => this.role() === 'FATHER_ADMIN');
   readonly isInstituteAdmin = computed(() => this.role() === 'INSTITUTE_ADMIN');
+  readonly isEmployerUser = computed(() => this.role() === 'EMPLOYER_USER');
   readonly isPersonalUser = computed(
-    () => this.authenticated() === true && !this.isFatherAdmin() && !this.isInstituteAdmin()
+    () => this.authenticated() === true && !this.isFatherAdmin() && !this.isInstituteAdmin() && !this.isEmployerUser()
   );
 
   readonly candidateCount = computed(() => this.students().length);
@@ -211,6 +212,7 @@ export class InstituteStore {
 
   defaultRoute(): string {
     if (this.isFatherAdmin()) return '/super-admin';
+    if (this.isEmployerUser()) return '/employer';
     if (this.isPersonalUser()) return '/candidate';
     return '/auto-apply';
   }
@@ -274,6 +276,9 @@ export class InstituteStore {
         this.rechargeRequests.set(data.rechargeRequests || []);
         this.seatTopupRequests.set(data.seatTopupRequests || []);
         this.schedulePollIfLive(data.students || []);
+      } else if (this.isEmployerUser()) {
+        // Employer Console fetches its own /api/employer/* data directly
+        return;
       } else if (this.isPersonalUser()) {
         const data = await this.api<PersonalOverviewResponse>('/api/personal/overview');
         this.personalCandidate.set(data.candidate || null);

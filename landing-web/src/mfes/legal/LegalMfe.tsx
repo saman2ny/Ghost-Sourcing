@@ -16,8 +16,8 @@ export function TermsMfe() {
       </section>
       <section className="section">
         <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: 22, maxWidth: 920, margin: '0 auto' }}>
-          <div><h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 8 }}>1. Acceptance of Terms</h2><p className="card-desc">By accessing JobScout as a Super Admin, Organization Admin, Staffing Partner, or Individual Candidate, you agree to these Terms &amp; Conditions and our <Link to="/privacy" style={{ color: 'var(--accent)', fontWeight: 600 }}>Privacy Policy</Link>.</p></div>
-          <div><h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 8 }}>2. Account Roles &amp; Tenant Isolation</h2><p className="card-desc">JobScout operates as a multi-tenant platform with strict role-based separation across Super Admin, Organization Console, and Candidate Portal accounts.</p></div>
+          <div><h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 8 }}>1. Acceptance of Terms</h2><p className="card-desc">By accessing JobScout as an Organization Admin, Hiring Employer, Staffing Partner, or Individual Candidate, you agree to these Terms &amp; Conditions and our <Link to="/privacy" style={{ color: 'var(--accent)', fontWeight: 600 }}>Privacy Policy</Link>.</p></div>
+          <div><h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 8 }}>2. Account Roles &amp; Tenant Isolation</h2><p className="card-desc">JobScout operates as a multi-tenant platform with strict role-based separation across Organization Console, Employer Hiring Console, and Candidate Portal accounts.</p></div>
           <div><h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 8 }}>3. Third-Party Job Portals &amp; Acceptable Use</h2><p className="card-desc">Users must provide truthful candidate data and respect daily rate limits and portal verification flows. JobScout does not circumvent CAPTCHAs, anti-bot gates, or unauthorized access controls.</p></div>
           <div><h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 8 }}>4. Subscriptions, Candidate Seats &amp; AI Token Wallets</h2><p className="card-desc">Paid plans are billed monthly or annually in USD (excluding GST, VAT, or applicable taxes). Seat top-ups and AI token recharges are provisioned upon approval and are non-refundable once consumed.</p></div>
           <div><h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 8 }}>5. Data Ownership &amp; API Fair Use</h2><p className="card-desc">Organizations and candidates retain full ownership of uploaded resumes and placement records. Partner API keys are subject to fair-use rate limits.</p></div>
@@ -96,7 +96,7 @@ export function SitemapMfe() {
             <span className="pill pill-green">Application Portals</span>
             <h3 className="card-title">Live Consoles</h3>
             <ul className="check-list" style={{ marginBottom: 0 }}>
-              <li><a href={`${CONSOLE_URL}/super-admin`} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>Super Admin Console</a></li>
+              <li><a href={`${CONSOLE_URL}/employer`} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>Employer Hiring Console</a></li>
               <li><a href={`${CONSOLE_URL}/candidates`} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>Organization Console</a></li>
               <li><a href={`${CONSOLE_URL}/candidate`} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>Candidate Portal</a></li>
               <li><a href={`${CONSOLE_URL}/markets`} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>Industry Talent Markets</a></li>

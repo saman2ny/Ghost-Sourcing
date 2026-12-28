@@ -177,6 +177,40 @@ interface SavedSignal {
           />
         </div>
 
+        <!-- Inline chip: Source / Feed -->
+        <div class="chip-wrap" (click)="$event.stopPropagation()">
+          <button type="button" class="chip" [class.chip-on]="!!selectedSource()" (click)="toggleMenu('source')">
+            <span>{{ selectedSource() ? 'Feed: ' + sourceLabel(selectedSource()) : 'Feed / Source +' }}</span>
+          </button>
+          @if (openMenu() === 'source') {
+            <div class="chip-menu">
+              <button type="button" class="menu-item" (click)="setSource(''); closeMenu()">All Feeds</button>
+              @for (f of feedOptions; track f.value) {
+                <button type="button" class="menu-item" [class.sel]="selectedSource() === f.value" (click)="setSource(f.value); closeMenu()">
+                  {{ f.label }}
+                </button>
+              }
+            </div>
+          }
+        </div>
+
+        <!-- Inline chip: Experience -->
+        <div class="chip-wrap" (click)="$event.stopPropagation()">
+          <button type="button" class="chip" [class.chip-on]="!!selectedExp()" (click)="toggleMenu('exp')">
+            <span>{{ selectedExp() ? 'Exp: ' + expLabel(selectedExp()) : 'Experience +' }}</span>
+          </button>
+          @if (openMenu() === 'exp') {
+            <div class="chip-menu">
+              <button type="button" class="menu-item" (click)="setExp(''); closeMenu()">All Experience</button>
+              @for (e of expOptions; track e.value) {
+                <button type="button" class="menu-item" [class.sel]="selectedExp() === e.value" (click)="setExp(e.value); closeMenu()">
+                  {{ e.label }}
+                </button>
+              }
+            </div>
+          }
+        </div>
+
         <!-- Inline chip: Skills -->
         <div class="chip-wrap" (click)="$event.stopPropagation()">
           <button type="button" class="chip" [class.chip-on]="!!selectedSkill()" (click)="toggleMenu('skill')">
@@ -429,7 +463,7 @@ interface SavedSignal {
                     <td class="col-title">
                       <div class="title-main">{{ job.title }}</div>
                       <div class="title-sub">
-                        {{ job.location }} &middot; {{ sourceLabel(job.source) }}
+                        {{ job.location }} &middot; {{ sourceLabel(job.source, job.boardSlug) }}
                         @if (job.isRemote) {
                           <span class="mini-tag mini-rem">Remote</span>
                         }
@@ -610,16 +644,44 @@ export class TalentMarketsMfeComponent implements OnInit, OnDestroy {
 
   readonly activeHubSlug = signal('all');
   readonly query = signal('');
-  readonly selectedCountry = signal('India');
+  readonly selectedCountry = signal('');
   readonly selectedCity = signal('');
   readonly selectedDepartment = signal('');
   readonly selectedSeniority = signal('');
   readonly selectedCompany = signal('');
   readonly selectedSkill = signal('');
+  readonly selectedSource = signal('');
+  readonly selectedExp = signal('');
   readonly postedWithin = signal('');
+
+  readonly expOptions: Array<{ value: string; label: string }> = [
+    { value: '0-1', label: 'Fresher (0–1 yr)' },
+    { value: '1-3', label: '1–3 years' },
+    { value: '3-5', label: '3–5 years' },
+    { value: '5-8', label: '5–8 years' },
+    { value: '8+', label: '8+ years' },
+  ];
   readonly remoteOnly = signal(false);
   readonly hasSalary = signal(false);
   readonly hideStale = signal(false);
+
+  readonly feedOptions: Array<{ value: string; label: string }> = [
+    { value: 'weworkremotely', label: 'WeWorkRemotely' },
+    { value: 'remoteok', label: 'RemoteOK' },
+    { value: 'remotive', label: 'Remotive' },
+    { value: 'himalayas', label: 'Himalayas' },
+    { value: 'jobicy', label: 'Jobicy' },
+    { value: 'arbeitnow', label: 'Arbeitnow' },
+    { value: 'naukri_jobspy', label: 'Naukri' },
+    { value: 'indeed_jobspy', label: 'Indeed' },
+    { value: 'glassdoor_jobspy', label: 'Glassdoor' },
+    { value: 'linkedin_jobspy', label: 'LinkedIn' },
+    { value: 'workday', label: 'Workday (Direct)' },
+    { value: 'greenhouse', label: 'Greenhouse (Direct)' },
+    { value: 'smartrecruiters', label: 'SmartRecruiters' },
+    { value: 'lever', label: 'Lever (Direct)' },
+    { value: 'ashby', label: 'Ashby (Direct)' },
+  ];
 
   readonly openMenu = signal<string | null>(null);
   readonly menuSearch = signal('');
@@ -646,7 +708,9 @@ export class TalentMarketsMfeComponent implements OnInit, OnDestroy {
         this.selectedSeniority() ||
         this.selectedCompany() ||
         this.selectedSkill() ||
-        this.selectedCountry() !== 'India' ||
+        this.selectedSource() ||
+        this.selectedExp() ||
+        this.selectedCountry() ||
         this.postedWithin() ||
         this.remoteOnly() ||
         this.hasSalary() ||
@@ -716,6 +780,16 @@ export class TalentMarketsMfeComponent implements OnInit, OnDestroy {
   }
 
   setSkill(v: string): void { this.selectedSkill.set(v); this.page.set(1); void this.loadPage(); }
+  setSource(v: string): void {
+    this.selectedSource.set(v);
+    if (['weworkremotely', 'remoteok', 'remotive', 'himalayas', 'jobicy', 'arbeitnow'].includes(v)) {
+      this.selectedCountry.set('');
+    }
+    this.page.set(1);
+    void this.loadPage();
+  }
+  setExp(v: string): void { this.selectedExp.set(v); this.page.set(1); void this.loadPage(); }
+  expLabel(v: string): string { return this.expOptions.find((e) => e.value === v)?.label || v; }
   setCompany(v: string): void { this.selectedCompany.set(v); this.page.set(1); void this.loadPage(); }
   setCity(v: string): void { this.selectedCity.set(v); this.page.set(1); void this.loadPage(); }
   setDepartment(v: string): void { this.selectedDepartment.set(v); this.page.set(1); void this.loadPage(); }
@@ -733,12 +807,14 @@ export class TalentMarketsMfeComponent implements OnInit, OnDestroy {
 
   resetFilters(): void {
     this.query.set('');
-    this.selectedCountry.set('India');
+    this.selectedCountry.set('');
     this.selectedCity.set('');
     this.selectedDepartment.set('');
     this.selectedSeniority.set('');
     this.selectedCompany.set('');
     this.selectedSkill.set('');
+    this.selectedSource.set('');
+    this.selectedExp.set('');
     this.postedWithin.set('');
     this.remoteOnly.set(false);
     this.hasSalary.set(false);
@@ -785,8 +861,14 @@ export class TalentMarketsMfeComponent implements OnInit, OnDestroy {
     return `${job.ageDays}d ago`;
   }
 
-  sourceLabel(src: string): string {
+  sourceLabel(src: string, boardSlug?: string): string {
     const m: Record<string, string> = {
+      weworkremotely: 'WeWorkRemotely',
+      remoteok: 'RemoteOK',
+      remotive: 'Remotive',
+      himalayas: 'Himalayas',
+      jobicy: 'Jobicy',
+      arbeitnow: 'Arbeitnow',
       greenhouse: 'Greenhouse',
       lever: 'Lever',
       ashby: 'Ashby',
@@ -801,7 +883,8 @@ export class TalentMarketsMfeComponent implements OnInit, OnDestroy {
       linkedin_jobspy: 'LinkedIn',
       glassdoor_jobspy: 'Glassdoor',
     };
-    return m[src.toLowerCase()] || src;
+    const key = (src === 'aggregator' && boardSlug ? boardSlug : src).toLowerCase();
+    return m[key] || m[src.toLowerCase()] || src;
   }
 
   openDrawer(row: MarketJobRow): void {
@@ -975,7 +1058,7 @@ export class TalentMarketsMfeComponent implements OnInit, OnDestroy {
           r.department,
           r.seniority,
           r.skills.join('; '),
-          this.sourceLabel(r.source),
+          this.sourceLabel(r.source, r.boardSlug),
           r.applyUrl,
         ]
           .map(esc)
@@ -1032,6 +1115,8 @@ export class TalentMarketsMfeComponent implements OnInit, OnDestroy {
       if (this.selectedSeniority()) params.set('seniority', this.selectedSeniority());
       if (this.selectedCompany()) params.set('company', this.selectedCompany());
       if (this.selectedSkill()) params.set('skill', this.selectedSkill());
+      if (this.selectedSource()) params.set('source', this.selectedSource());
+      if (this.selectedExp()) params.set('exp', this.selectedExp());
       if (this.query().trim()) params.set('q', this.query().trim());
       if (this.postedWithin()) params.set('postedWithin', this.postedWithin());
       if (this.remoteOnly()) params.set('remoteOnly', 'true');

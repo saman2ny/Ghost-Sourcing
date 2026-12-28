@@ -21,6 +21,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Candidate, InstituteStore } from '@mfe/shared-api';
+import { PortalQuotaCardComponent } from './portal-quota-card.component';
 
 interface SetupStatusResponse {
   sessionId: string;
@@ -35,7 +36,7 @@ type NaukriTab = 'queue' | 'signup' | 'invite';
 @Component({
   selector: 'mfe-autopilot',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, PortalQuotaCardComponent],
   template: `
     <section class="saas-card">
       <div class="card-head">
@@ -376,6 +377,82 @@ type NaukriTab = 'queue' | 'signup' | 'invite';
       <!-- TAB 1: DITTO NAUKRI SIGNUP (NEW ACCOUNT REGISTRATION)              -->
       <!-- ================================================================== -->
       @if (activeTab() === 'signup') {
+        <mfe-portal-quota-card
+          portal="naukri"
+          [candidateId]="(naukriOnboardMode() === 'existing' ? connTargetId() : signupTargetId()) !== '__NEW__' ? (naukriOnboardMode() === 'existing' ? connTargetId() : signupTargetId()) : ''"
+          [selectedMode]="naukriOnboardMode()"
+          [refreshKey]="quotaRefreshKey()"
+          (modeChange)="naukriOnboardMode.set($event)"
+        />
+        @if (naukriOnboardMode() === 'existing') {
+          <div class="panel-card">
+            <div class="panel-head">
+              <div>
+                <h3>Connect Existing Naukri Account</h3>
+                <p class="muted">Sign in to an existing Naukri account with OTP verification. Existing Naukri CV is never modified or overwritten.</p>
+              </div>
+              <span class="badge badge-green">Zero CV Overwrite</span>
+            </div>
+
+            @if (connectStatus() === 'CONNECTED') {
+              <div class="notice notice-green">
+                <span><strong>Existing Naukri Account Connected!</strong> Ready for Apply Queue.</span>
+                <button type="button" class="btn btn-sm btn-accent" style="margin-left:auto" (click)="switchTab('queue')">Go to Apply Queue</button>
+              </div>
+            } @else if (connectStatus() === 'OTP_REQUIRED') {
+              <form class="otp-box" (ngSubmit)="submitFlowOtp('connect')">
+                <div class="otp-title">Enter Existing Naukri Login OTP</div>
+                <p class="muted">{{ connectPrompt() || 'Enter the 6-digit OTP sent by Naukri to verify login.' }}</p>
+                @if (connectError()) { <div class="field-err">{{ connectError() }}</div> }
+                <div class="otp-row">
+                  <input type="text" name="connOtpTop" maxlength="8" placeholder="Enter 6-digit OTP" [ngModel]="connectOtp()" (ngModelChange)="connectOtp.set($event)" required />
+                  <button type="submit" class="btn btn-accent" [disabled]="connectSubmittingOtp()">
+                    {{ connectSubmittingOtp() ? 'Verifying…' : 'Verify & Connect' }}
+                  </button>
+                </div>
+              </form>
+            } @else if (connectStatus() === 'SETUP_IN_PROGRESS') {
+              <div class="notice notice-blue">
+                <span><strong>Connecting Existing Naukri…</strong> {{ connectPrompt() || 'Signing in cleanly (CV will not be modified)...' }}</span>
+              </div>
+            } @else {
+              <form class="form-grid" (ngSubmit)="submitConnectExisting()" novalidate>
+                @if (connectError()) {
+                  <div class="notice notice-red">
+                    <span class="notice-dot">!</span>
+                    <span>{{ connectError() }}</span>
+                  </div>
+                }
+                <div class="three-col">
+                  <label class="field">
+                    <span>Candidate Profile</span>
+                    <select [ngModel]="connTargetId()" (ngModelChange)="onConnTargetChange($event)" name="connTargetIdTop">
+                      @for (c of store.students(); track c.id) {
+                        <option [value]="c.id">{{ c.locked_full_name }} ({{ c.email }})</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>Existing Naukri Email ID <em class="req">*</em></span>
+                    <input type="email" name="connEmailTop" placeholder="existing&#64;domain.com" [ngModel]="connEmail()" (ngModelChange)="connEmail.set($event)" />
+                    @if (connErrors()['email']) { <span class="field-err">{{ connErrors()['email'] }}</span> }
+                  </label>
+                  <label class="field">
+                    <span>Existing Naukri Password <em class="req">*</em></span>
+                    <div class="pw-wrap">
+                      <input [type]="showConnPw() ? 'text' : 'password'" name="connPwTop" placeholder="Naukri password" [ngModel]="connPassword()" (ngModelChange)="connPassword.set($event)" />
+                      <button type="button" class="pw-eye" (click)="showConnPw.set(!showConnPw())">{{ showConnPw() ? 'Hide' : 'Show' }}</button>
+                    </div>
+                    @if (connErrors()['password']) { <span class="field-err">{{ connErrors()['password'] }}</span> }
+                  </label>
+                </div>
+                <button type="submit" class="btn btn-accent" [disabled]="connectStarting()">
+                  {{ connectStarting() ? 'Connecting…' : 'Connect Existing Naukri Account & Verify OTP' }}
+                </button>
+              </form>
+            }
+          </div>
+        } @else {
         <div class="panel-card">
           <div class="panel-head">
             <div>
@@ -422,19 +499,32 @@ type NaukriTab = 'queue' | 'signup' | 'invite';
                 <div class="notice notice-red">
                   <span class="notice-dot">!</span>
                   <span>{{ signupError() }}</span>
+                  @if ((signupError() || '').toLowerCase().includes('already') || (signupError() || '').toLowerCase().includes('exists')) {
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-accent"
+                      style="margin-left:auto"
+                      (click)="connEmail.set(suEmail()); naukriOnboardMode.set('existing')"
+                    >
+                      Login / Connect Existing &rarr;
+                    </button>
+                  }
                 </div>
               }
 
               <div class="section-label">Candidate Link</div>
               <div class="two-col">
                 <label class="field">
-                  <span>Register For</span>
+                  <span>Register For <em class="req">*</em></span>
                   <select [ngModel]="signupTargetId()" (ngModelChange)="onSignupTargetChange($event)" name="signupTargetId">
-                    <option value="__NEW__">+ Create Brand New Candidate &amp; Naukri Account</option>
+                    @if (!store.students().length) {
+                      <option value="">No enrolled candidates — enroll in Candidates tab first</option>
+                    }
                     @for (c of store.students(); track c.id) {
                       <option [value]="c.id">{{ c.locked_full_name }} ({{ c.email }})</option>
                     }
                   </select>
+                  @if (suErrors()['candidate']) { <span class="field-err">{{ suErrors()['candidate'] }}</span> }
                 </label>
                 <label class="field">
                   <span>Full Name <em class="req">*</em></span>
@@ -447,8 +537,32 @@ type NaukriTab = 'queue' | 'signup' | 'invite';
               <div class="three-col">
                 <label class="field">
                   <span>Email ID <em class="req">*</em></span>
-                  <input type="email" name="suEmail" placeholder="name&#64;domain.com" [ngModel]="suEmail()" (ngModelChange)="suEmail.set($event)" />
-                  @if (suErrors()['email']) { <span class="field-err">{{ suErrors()['email'] }}</span> }
+                  <input
+                    type="email"
+                    name="suEmail"
+                    placeholder="name&#64;domain.com"
+                    [class.input-err]="suEmailDbStatus() === 'taken' || !!suErrors()['email']"
+                    [ngModel]="suEmail()"
+                    (ngModelChange)="suEmail.set($event); suEmailDbStatus.set('idle')"
+                    (blur)="checkNaukriEmailDb()"
+                  />
+                  @if (suErrors()['email']) {
+                    <span class="field-err">{{ suErrors()['email'] }}</span>
+                  } @else if (suEmailDbStatus() === 'checking') {
+                    <span class="muted" style="font-size:11px">Checking JobScout registry...</span>
+                  } @else if (suEmailDbStatus() === 'taken') {
+                    <span class="field-err">
+                      An account with this email already exists in JobScout.
+                      <button type="button" class="inline-link" (click)="connEmail.set(suEmail()); naukriOnboardMode.set('existing')">Login / Connect Existing</button>
+                    </span>
+                  } @else if (suEmailDbStatus() === 'available') {
+                    <span style="font-size:11px;color:#059669;font-weight:600">&#10003; Clear in JobScout registry &middot; Live Naukri check runs on submit</span>
+                  } @else {
+                    <span class="muted" style="font-size:11px">
+                      Already registered on Naukri?
+                      <button type="button" class="inline-link" (click)="connEmail.set(suEmail()); naukriOnboardMode.set('existing')">Switch to Connect Existing</button>
+                    </span>
+                  }
                 </label>
                 <label class="field">
                   <span>Password (min 6 chars) <em class="req">*</em></span>
@@ -460,11 +574,25 @@ type NaukriTab = 'queue' | 'signup' | 'invite';
                 </label>
                 <label class="field">
                   <span>Mobile Number (+91) <em class="req">*</em></span>
-                  <div class="phone-wrap">
+                  <div class="phone-wrap" [class.input-err]="suPhoneDbStatus() === 'taken' || !!suErrors()['phone']">
                     <span class="phone-cc">+91</span>
-                    <input type="tel" name="suPhone" maxlength="10" placeholder="10-digit mobile number" [ngModel]="suPhone()" (ngModelChange)="suPhone.set($event)" />
+                    <input
+                      type="tel"
+                      name="suPhone"
+                      maxlength="10"
+                      placeholder="10-digit mobile number"
+                      [ngModel]="suPhone()"
+                      (ngModelChange)="suPhone.set($event); suPhoneDbStatus.set('idle')"
+                      (blur)="checkNaukriPhoneDb()"
+                    />
                   </div>
-                  @if (suErrors()['phone']) { <span class="field-err">{{ suErrors()['phone'] }}</span> }
+                  @if (suErrors()['phone']) {
+                    <span class="field-err">{{ suErrors()['phone'] }}</span>
+                  } @else if (suPhoneDbStatus() === 'taken') {
+                    <span class="field-err">This mobile number is already active in JobScout for Naukri (duplicate blocked).</span>
+                  } @else if (suPhoneDbStatus() === 'available') {
+                    <span style="font-size:11px;color:#059669;font-weight:600">&#10003; Mobile clear in JobScout registry</span>
+                  }
                 </label>
               </div>
 
@@ -603,6 +731,7 @@ type NaukriTab = 'queue' | 'signup' | 'invite';
             </form>
           }
         </div>
+        }
       }
 
       <!-- ================================================================== -->
@@ -770,9 +899,11 @@ type NaukriTab = 'queue' | 'signup' | 'invite';
                 }
 
                 <label class="field">
-                  <span>Portal Candidate</span>
+                  <span>Portal Candidate <em class="req">*</em></span>
                   <select [ngModel]="connTargetId()" (ngModelChange)="onConnTargetChange($event)" name="connTargetId">
-                    <option value="__NEW__">+ Add New Candidate &amp; Connect Existing Naukri</option>
+                    @if (!store.students().length) {
+                      <option value="">No enrolled candidates — enroll in Candidates tab first</option>
+                    }
                     @for (c of store.students(); track c.id) {
                       <option [value]="c.id">{{ c.locked_full_name }} ({{ c.email }})</option>
                     }
@@ -972,6 +1103,8 @@ type NaukriTab = 'queue' | 'signup' | 'invite';
     .field select { padding: 8px 32px 8px 11px; font-size: 13px; border: 1px solid #cbd5e1; border-radius: 8px; background-color: #fff; width: 100%; box-sizing: border-box; }
     .req { color: #dc2626; font-style: normal; }
     .field-err { font-size: 11.5px; color: #dc2626; font-weight: 500; }
+    .input-err { border-color: #dc2626 !important; box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.12); }
+    .inline-link { border: none; background: transparent; color: #0071e3; font-weight: 700; font-size: 11.5px; padding: 0 3px; cursor: pointer; text-decoration: underline; }
     .pw-wrap, .phone-wrap { display: flex; align-items: stretch; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff; }
     .pw-wrap input, .phone-wrap input { border: none; outline: none; flex: 1; padding: 8px 10px; font-size: 13px; }
     .pw-eye { border: none; border-left: 1px solid #e2e8f0; background: #f8fafc; color: #475569; padding: 0 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; }
@@ -1029,12 +1162,49 @@ export class NaukriMfeComponent implements OnInit, OnDestroy {
   readonly generatingAi = signal(false);
 
   // --- TAB 1: DITTO NAUKRI SIGNUP STATE ---
+  readonly naukriOnboardMode = signal<'existing' | 'fresh'>('existing');
   readonly signupTargetId = signal<string>('__NEW__');
   readonly suFullName = signal('');
   readonly suEmail = signal('');
+  readonly suEmailDbStatus = signal<'idle' | 'checking' | 'available' | 'taken'>('idle');
   readonly suPassword = signal('');
   readonly showSuPw = signal(false);
   readonly suPhone = signal('');
+  readonly suPhoneDbStatus = signal<'idle' | 'checking' | 'available' | 'taken'>('idle');
+
+  async checkNaukriEmailDb(): Promise<void> {
+    const email = this.suEmail().trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      this.suEmailDbStatus.set('idle');
+      return;
+    }
+    this.suEmailDbStatus.set('checking');
+    try {
+      const res = await this.store.api<{ emailExists: boolean }>(
+        `/api/portal-accounts/naukri/check?email=${encodeURIComponent(email)}`
+      );
+      this.suEmailDbStatus.set(res?.emailExists ? 'taken' : 'available');
+    } catch {
+      this.suEmailDbStatus.set('idle');
+    }
+  }
+
+  async checkNaukriPhoneDb(): Promise<void> {
+    const digits = this.suPhone().replace(/[^0-9]/g, '');
+    if (digits.length < 10) {
+      this.suPhoneDbStatus.set('idle');
+      return;
+    }
+    this.suPhoneDbStatus.set('checking');
+    try {
+      const res = await this.store.api<{ phoneExists: boolean }>(
+        `/api/portal-accounts/naukri/check?phone=${encodeURIComponent('91' + digits)}`
+      );
+      this.suPhoneDbStatus.set(res?.phoneExists ? 'taken' : 'available');
+    } catch {
+      this.suPhoneDbStatus.set('idle');
+    }
+  }
   readonly suWorkStatus = signal<'EXPERIENCED' | 'FRESHER'>('EXPERIENCED');
   readonly suCity = signal('');
   readonly suKeywords = signal('');
@@ -1056,6 +1226,7 @@ export class NaukriMfeComponent implements OnInit, OnDestroy {
   readonly signupPrompt = signal<string | null>(null);
   readonly signupError = signal<string | null>(null);
   readonly signupStarting = signal(false);
+  readonly quotaRefreshKey = signal(0);
   readonly signupOtp = signal('');
   readonly signupSubmittingOtp = signal(false);
 
@@ -1404,6 +1575,9 @@ export class NaukriMfeComponent implements OnInit, OnDestroy {
 
   async submitDittoSignup(): Promise<void> {
     const errs: Record<string, string> = {};
+    if (!this.signupTargetId() || this.signupTargetId() === '__NEW__') {
+      errs['candidate'] = 'Select an enrolled candidate first (enroll from Candidates tab).';
+    }
     if (this.suFullName().trim().length < 2) errs['fullName'] = 'Enter candidate full name (min 2 chars).';
     if (!this.isValidEmail(this.suEmail())) errs['email'] = 'Enter a valid email address.';
     if (this.suPassword().trim().length < 6) errs['password'] = 'Password must be at least 6 characters.';
@@ -1422,6 +1596,8 @@ export class NaukriMfeComponent implements OnInit, OnDestroy {
       if (isNaN(yr) || yr < 1995 || yr > 2030) errs['passingYear'] = 'Enter a valid passing year.';
     }
 
+    if (this.suEmailDbStatus() === 'taken') errs['email'] = 'An account with this email already exists in JobScout for Naukri.';
+    if (this.suPhoneDbStatus() === 'taken') errs['phone'] = 'This mobile number is already active in JobScout for Naukri.';
     this.suErrors.set(errs);
     if (Object.keys(errs).length) return;
 
@@ -1473,8 +1649,10 @@ export class NaukriMfeComponent implements OnInit, OnDestroy {
       this.signupSessionId.set(res.sessionId);
       this.signupStatus.set('SETUP_IN_PROGRESS');
       this.signupPrompt.set('Submitting Naukri registration...');
+      this.quotaRefreshKey.update((k) => k + 1);
       this.pollFlow('signup');
     } catch (err) {
+      this.quotaRefreshKey.update((k) => k + 1);
       this.signupError.set(this.sanitizeSetupError(err instanceof Error ? err.message : 'Signup failed'));
     } finally {
       this.signupStarting.set(false);

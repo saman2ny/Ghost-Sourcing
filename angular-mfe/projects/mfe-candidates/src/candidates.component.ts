@@ -31,13 +31,18 @@ interface OrgCandidateGroup {
   template: `
     @if (!store.isFatherAdmin()) {
       <section class="saas-card flow-card">
-        <div class="flow-head">
-          <div>
-            <div class="flow-eyebrow">4-STEP PLACEMENT WORKFLOW</div>
-            <strong>Seat Quota: {{ store.createdCandidates() }} / {{ store.maxCandidates() }} used ({{ store.remainingSeats() }} left)</strong>
+          <div class="flow-head">
+            <div>
+              <div class="flow-eyebrow">4-STEP PLACEMENT WORKFLOW</div>
+              <strong>Seat Quota: {{ store.createdCandidates() }} / {{ store.maxCandidates() }} used ({{ store.remainingSeats() }} left)</strong>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <button type="button" class="btn btn-sm btn-accent" (click)="shareVerifiedShortlist()" [disabled]="sharingShortlist() || store.candidateCount() === 0">
+                {{ sharingShortlist() ? 'Generating…' : 'Share Verified Shortlist Link ↗' }}
+              </button>
+              <span class="badge badge-blue">{{ store.remainingSeats() }} seats available</span>
+            </div>
           </div>
-          <span class="badge badge-blue">{{ store.remainingSeats() }} seats available</span>
-        </div>
         <div class="flow-grid">
           <div class="flow-step done">
             <span class="step-num">1</span>
@@ -93,7 +98,10 @@ interface OrgCandidateGroup {
             </div>
           </div>
           <div class="row-actions">
-            <button type="button" class="btn btn-sm btn-accent" (click)="copyEnrolled(ec)">Copy Credentials</button>
+            <button type="button" class="btn btn-sm btn-accent" (click)="openCvStudioFor(ec.candidateId)">
+              Open ATS CV Studio for {{ ec.fullName }} &rarr;
+            </button>
+            <button type="button" class="btn btn-sm" (click)="copyEnrolled(ec)">Copy Credentials</button>
             <button type="button" class="btn btn-sm" (click)="enrolledCreds.set(null)">Dismiss</button>
           </div>
         </div>
@@ -325,17 +333,18 @@ interface OrgCandidateGroup {
               </div>
               <label class="m-field">
                 <span>Work Status *</span>
-                <select formControlName="workStatus">
+                <select formControlName="workStatus" (change)="onWorkStatusChange($any($event.target).value)">
                   <option value="FRESHER">Fresher (0 yrs)</option>
                   <option value="EXPERIENCED">Experienced</option>
                 </select>
               </label>
               <label class="m-field">
-                <span>Experience (Years)</span>
-                <input type="number" min="0" max="45" formControlName="totalExperienceYears" />
-                @if (ctrlError('totalExperienceYears', 'min') || ctrlError('totalExperienceYears', 'max')) {
-                  <small class="err-txt">Must be 0–45 years.</small>
-                }
+                <span>Experience *</span>
+                <select formControlName="totalExperienceYears" (change)="onExpChange(+$any($event.target).value)">
+                  @for (opt of expDropdownOptions; track opt.value) {
+                    <option [ngValue]="opt.value">{{ opt.label }}</option>
+                  }
+                </select>
               </label>
             </div>
 
@@ -496,6 +505,31 @@ export class CandidatesMfeComponent {
   readonly skillInputVal = signal('');
   readonly showPw = signal(false);
   readonly checkingEmail = signal(false);
+  readonly expDropdownOptions: Array<{ value: number; label: string }> = [
+    { value: 0, label: 'Fresher (0 yrs)' },
+    { value: 1, label: '1 year' },
+    { value: 2, label: '2 years' },
+    { value: 3, label: '3 years' },
+    { value: 4, label: '4 years' },
+    { value: 5, label: '5 years' },
+    { value: 6, label: '6 years' },
+    { value: 7, label: '7 years' },
+    { value: 8, label: '8 years' },
+    { value: 10, label: '10 years' },
+    { value: 12, label: '12+ years' },
+    { value: 15, label: '15+ years' },
+  ];
+
+  onWorkStatusChange(st: string): void {
+    if (st === 'FRESHER') this.candidateForm.patchValue({ totalExperienceYears: 0 });
+    else if ((this.candidateForm.controls.totalExperienceYears.value || 0) === 0) {
+      this.candidateForm.patchValue({ totalExperienceYears: 1 });
+    }
+  }
+
+  onExpChange(yrs: number): void {
+    this.candidateForm.patchValue({ workStatus: yrs === 0 ? 'FRESHER' : 'EXPERIENCED' });
+  }
   readonly enrolledCreds = signal<{
     fullName: string;
     email: string;
@@ -966,6 +1000,36 @@ export class CandidatesMfeComponent {
       return a.orgName.localeCompare(b.orgName);
     });
   });
+
+  readonly sharingShortlist = signal(false);
+
+  async shareVerifiedShortlist(): Promise<void> {
+    const ids = this.store.students().map((s) => s.id);
+    if (!ids.length) return;
+    this.sharingShortlist.set(true);
+    try {
+      const orgName = this.store.institute()?.name || 'Partner Institute';
+      const res = await this.store.api<{ sharePath: string }>('/api/employer/shortlists', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: `${orgName} — Verified Job-Ready Shortlist`,
+          roleFocus: this.store.students()[0]?.target_roles?.[0] || 'Engineering & Tech',
+          candidateIds: ids,
+        }),
+      });
+      const fullUrl = `${window.location.origin}${res.sharePath}`;
+      await navigator.clipboard?.writeText(fullUrl).catch(() => {});
+      this.store.showToast(`Verified Shortlist link copied: ${fullUrl}`);
+    } catch (err) {
+      this.store.showToast(err instanceof Error ? err.message : 'Failed to create shortlist link');
+    } finally {
+      this.sharingShortlist.set(false);
+    }
+  }
+
+  openCvStudioFor(candidateId: string): void {
+    this.router.navigate(['/cv-builder'], { queryParams: { candidateId } });
+  }
 
   copyEnrolled(ec: { email: string; password: string; userId: string; candidateId: string; role: string; portalLabel: string }): void {
     navigator.clipboard?.writeText(

@@ -18,6 +18,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { InstituteStore } from '@mfe/shared-api';
+import { PortalQuotaCardComponent } from './portal-quota-card.component';
 
 type ChannelKey = 'copilot' | 'fasttrack';
 type ChannelTab = 'queue' | 'invite' | 'onboarding';
@@ -65,7 +66,7 @@ interface ChannelInvite {
 @Component({
   selector: 'mfe-copilot-fasttrack',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, PortalQuotaCardComponent],
   template: `
     <section class="saas-card stack">
       <div class="head">
@@ -248,23 +249,30 @@ interface ChannelInvite {
 
       <!-- TAB 3: COMPLETE PORTAL ONBOARDING & DIRECT CONNECT (INDEED 3-STEP / SHINE FULL FORM) -->
       @if (activeTab() === 'onboarding') {
+        <mfe-portal-quota-card
+          [portal]="channel() === 'copilot' ? 'indeed' : 'shine'"
+          [candidateId]="obCandId()"
+          [selectedMode]="onboardMode() === 'CONNECT' ? 'existing' : 'fresh'"
+          [refreshKey]="quotaRefreshKey()"
+          (modeChange)="onQuotaModeChange($event)"
+        />
         @if (channel() === 'copilot') {
           <!-- EXACT VERIFIED INDEED INDIA 3-STEP FLOW (secure.indeed.com/auth -> 6-digit Email Code -> in.indeed.com/onboarding) -->
           <div class="stepper">
-            <span class="step-pill" [class.step-on]="indeedStep() >= 1">1. Email (Sign In / Create)</span>
+            <span class="step-pill" [class.step-on]="indeedStep() >= 1">1. Email ({{ onboardMode() === 'CONNECT' ? 'Connect Existing' : 'Create Fresh' }})</span>
             <span class="step-arr">&rarr;</span>
             <span class="step-pill" [class.step-on]="indeedStep() >= 2">2. 6-Digit Email Code</span>
             <span class="step-arr">&rarr;</span>
-            <span class="step-pill" [class.step-on]="indeedStep() >= 3">3. Job Preferences &amp; CV</span>
+            <span class="step-pill" [class.step-on]="indeedStep() >= 3">3. {{ onboardMode() === 'CONNECT' ? 'Verify & Sync Queue' : 'Job Preferences & CV' }}</span>
           </div>
 
           <div class="notice">
-            <strong>Live Indeed India Flow:</strong> Indeed uses a unified passwordless first screen (<code>secure.indeed.com/auth</code>) with Email + 6-digit code, followed by Job Seeker onboarding (<code>in.indeed.com/onboarding</code>). If Indeed shows a human verification check, it pauses cleanly for manual completion.
+            <strong>Live Indeed India Flow ({{ onboardMode() === 'CONNECT' ? 'Connect Existing — Zero CV Overwrite' : 'Create Fresh Account' }}):</strong> Indeed uses a unified passwordless first screen (<code>secure.indeed.com/auth</code>) with Email + 6-digit code, followed by Job Seeker onboarding (<code>in.indeed.com/onboarding</code>). If Indeed shows a human verification check, it pauses cleanly for manual completion.
           </div>
 
           @if (indeedStep() === 1) {
             <form class="onboard-form" (ngSubmit)="submitIndeedStep1()">
-              <div class="sec-hdr">Ready to take the next step? Create an account or sign in.</div>
+              <div class="sec-hdr">{{ onboardMode() === 'CONNECT' ? 'Connect Your Existing Indeed Account (Zero CV Overwrite)' : 'Create Fresh Indeed Account (secure.indeed.com/auth)' }}</div>
               <div class="form-grid-2">
                 <label class="field">
                   <span>Candidate Profile <em class="req">*</em></span>
@@ -278,12 +286,30 @@ interface ChannelInvite {
                 </label>
                 <label class="field">
                   <span>Email address <em class="req">*</em></span>
-                  <input type="email" name="inEmail" placeholder="candidate@email.com" [ngModel]="obEmail()" (ngModelChange)="obEmail.set($event)" required />
+                  <input type="email" name="inEmail" placeholder="candidate@email.com" [class.input-err]="emailCheckStatus() === 'taken' || !!obErrors()['email']" [ngModel]="obEmail()" (ngModelChange)="onObEmailChange($event)" required />
                   @if (obErrors()['email']) { <span class="field-err">{{ obErrors()['email'] }}</span> }
+                  @else if (emailCheckStatus() === 'checking') { <span class="field-hint">Checking JobScout registry...</span> }
+                  @else if (emailCheckStatus() === 'taken') {
+                    <span class="field-err">
+                      {{ emailCheckMsg() }}
+                      @if (onboardMode() === 'CREATE') {
+                        <button type="button" class="inline-link" (click)="onQuotaModeChange('existing')">Login / Connect Existing</button>
+                      }
+                    </span>
+                  }
+                  @else if (emailCheckStatus() === 'available') { <span class="field-ok">{{ emailCheckMsg() }}</span> }
+                  @else if (onboardMode() === 'CREATE') {
+                    <span class="field-hint">
+                      Already registered on Indeed?
+                      <button type="button" class="inline-link" (click)="onQuotaModeChange('existing')">Switch to Connect Existing</button>
+                    </span>
+                  }
                 </label>
               </div>
               <div>
-                <button type="submit" class="btn btn-accent">Continue &rarr;</button>
+                <button type="submit" class="btn btn-accent" [disabled]="emailCheckStatus() === 'taken'">
+                  {{ onboardMode() === 'CONNECT' ? 'Connect Existing & Send Code →' : 'Create Fresh & Send Code →' }}
+                </button>
               </div>
             </form>
           } @else if (indeedStep() === 2) {
@@ -348,18 +374,9 @@ interface ChannelInvite {
             </form>
           }
         } @else {
-          <!-- SHINE COMPLETE REGISTRATION & DIRECT CONNECT -->
-          <div class="mode-tabs">
-            <button type="button" class="btn btn-sm" [class.btn-accent]="onboardMode() === 'CREATE'" (click)="onboardMode.set('CREATE')">
-              1. Create New {{ channelTitle() }} Account (Full Signup)
-            </button>
-            <button type="button" class="btn btn-sm" [class.btn-accent]="onboardMode() === 'CONNECT'" (click)="onboardMode.set('CONNECT')">
-              2. Connect Existing {{ channelTitle() }} Account (Keep Existing CV)
-            </button>
-          </div>
-
+          <!-- SHINE COMPLETE REGISTRATION & DIRECT CONNECT (Controlled by Quota Card mode bar above) -->
           <div class="notice">
-            <strong>{{ channelTitle() }} Verification &amp; Safety:</strong> Complete all native {{ channelTitle() }} fields below. Verification uses your 6-digit email/mobile OTP. If {{ channelTitle() }} presents a human verification / CAPTCHA check, automation pauses cleanly for manual completion.
+            <strong>{{ channelTitle() }} Verification &amp; Safety ({{ onboardMode() === 'CONNECT' ? 'Connect Existing — Zero CV Overwrite' : 'Create Fresh Account' }}):</strong> Complete all native {{ channelTitle() }} fields below. Verification uses your 6-digit email/mobile OTP. If {{ channelTitle() }} presents a human verification / CAPTCHA check, automation pauses cleanly for manual completion.
           </div>
 
           <form class="onboard-form" (ngSubmit)="submitOnboard()">
@@ -377,8 +394,24 @@ interface ChannelInvite {
               </label>
               <label class="field">
                 <span>{{ channelTitle() }} Email Address <em class="req">*</em></span>
-                <input type="email" name="obEmail" placeholder="candidate@email.com" [ngModel]="obEmail()" (ngModelChange)="obEmail.set($event)" required />
+                <input type="email" name="obEmail" placeholder="candidate@email.com" [class.input-err]="emailCheckStatus() === 'taken' || !!obErrors()['email']" [ngModel]="obEmail()" (ngModelChange)="onObEmailChange($event)" required />
                 @if (obErrors()['email']) { <span class="field-err">{{ obErrors()['email'] }}</span> }
+                @else if (emailCheckStatus() === 'checking') { <span class="field-hint">Checking JobScout registry...</span> }
+                @else if (emailCheckStatus() === 'taken') {
+                  <span class="field-err">
+                    {{ emailCheckMsg() }}
+                    @if (onboardMode() === 'CREATE') {
+                      <button type="button" class="inline-link" (click)="onQuotaModeChange('existing')">Login / Connect Existing</button>
+                    }
+                  </span>
+                }
+                @else if (emailCheckStatus() === 'available') { <span class="field-ok">{{ emailCheckMsg() }}</span> }
+                @else if (onboardMode() === 'CREATE') {
+                  <span class="field-hint">
+                    Already registered on {{ channelTitle() }}?
+                    <button type="button" class="inline-link" (click)="onQuotaModeChange('existing')">Switch to Connect Existing</button>
+                  </span>
+                }
               </label>
             </div>
 
@@ -393,9 +426,12 @@ interface ChannelInvite {
                   <span>Mobile Number (+91) <em class="req">*</em></span>
                   <div class="phone-wrap">
                     <span class="phone-cc">+91</span>
-                    <input type="tel" name="obPhone" maxlength="10" placeholder="10-digit mobile" [ngModel]="obPhone()" (ngModelChange)="obPhone.set($event)" required />
+                    <input type="tel" name="obPhone" maxlength="10" placeholder="10-digit mobile" [ngModel]="obPhone()" (ngModelChange)="onObPhoneChange($event)" required />
                   </div>
                   @if (obErrors()['phone']) { <span class="field-err">{{ obErrors()['phone'] }}</span> }
+                  @else if (phoneCheckStatus() === 'checking') { <span class="field-hint">Checking mobile...</span> }
+                  @else if (phoneCheckStatus() === 'taken') { <span class="field-err">{{ phoneCheckMsg() }}</span> }
+                  @else if (phoneCheckStatus() === 'available') { <span class="field-ok">{{ phoneCheckMsg() }}</span> }
                 </label>
                 <label class="field">
                   <span>Shine Account Password <em class="req">*</em></span>
@@ -527,7 +563,7 @@ interface ChannelInvite {
             }
 
             <div>
-              <button type="submit" class="btn btn-accent">
+              <button type="submit" class="btn btn-accent" [disabled]="emailCheckStatus() === 'taken' || (onboardMode() === 'CREATE' && phoneCheckStatus() === 'taken')">
                 {{ onboardMode() === 'CREATE' ? 'Register ' + channelTitle() + ' Profile & Send Verification Code' : 'Connect Existing ' + channelTitle() + ' Account & Send Code' }}
               </button>
             </div>
@@ -582,6 +618,10 @@ interface ChannelInvite {
     .sec-hdr { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; margin-top: 4px; }
     .req { color: #dc2626; font-style: normal; }
     .field-err { font-size: 11px; color: #dc2626; font-weight: 500; }
+    .input-err { border-color: #dc2626 !important; box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.12); }
+    .inline-link { border: none; background: transparent; color: #0071e3; font-weight: 700; font-size: 11px; padding: 0 3px; cursor: pointer; text-decoration: underline; }
+    .field-ok { font-size: 11px; color: #059669; font-weight: 600; }
+    .field-hint { font-size: 11px; color: #64748b; font-weight: 500; }
     .pw-wrap, .phone-wrap { display: flex; align-items: stretch; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff; }
     .pw-wrap input, .phone-wrap input { border: none; outline: none; flex: 1; padding: 8px 10px; font-size: 13px; min-width: 0; }
     .pw-eye { border: none; border-left: 1px solid #e2e8f0; background: #f8fafc; color: #475569; padding: 0 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; }
@@ -627,7 +667,13 @@ export class IndeedShineMfeComponent implements OnInit {
 
   // Onboarding form
   readonly indeedStep = signal<1 | 2 | 3>(1);
-  readonly onboardMode = signal<'CREATE' | 'CONNECT'>('CREATE');
+  readonly onboardMode = signal<'CREATE' | 'CONNECT'>('CONNECT');
+  readonly quotaRefreshKey = signal(0);
+  readonly emailCheckStatus = signal<'idle' | 'checking' | 'available' | 'taken'>('idle');
+  readonly emailCheckMsg = signal('');
+  readonly phoneCheckStatus = signal<'idle' | 'checking' | 'available' | 'taken'>('idle');
+  readonly phoneCheckMsg = signal('');
+  private checkTimer: ReturnType<typeof setTimeout> | null = null;
   readonly obCandId = signal('');
   readonly obEmail = signal('');
   readonly obFullName = signal('');
@@ -728,10 +774,99 @@ export class IndeedShineMfeComponent implements OnInit {
       this.dailyCap.set(res.dailyCap || 50);
       this.candidates.set(res.candidates || []);
       this.invites.set(res.invites || []);
+      if (!this.obCandId() && (res.candidates || []).length > 0) {
+        this.onSelectOnboardCand(res.candidates[0].id);
+      }
     } catch (err) {
       this.store.showToast(err instanceof Error ? err.message : 'Failed to load apply channel');
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  onQuotaModeChange(m: 'existing' | 'fresh'): void {
+    this.onboardMode.set(m === 'existing' ? 'CONNECT' : 'CREATE');
+    this.indeedStep.set(1);
+    this.obErrors.set({});
+    this.schedulePortalCheck();
+  }
+
+  onObEmailChange(v: string): void {
+    this.obEmail.set(v);
+    this.schedulePortalCheck();
+  }
+
+  onObPhoneChange(v: string): void {
+    this.obPhone.set(v);
+    this.schedulePortalCheck();
+  }
+
+  private schedulePortalCheck(): void {
+    if (this.checkTimer) clearTimeout(this.checkTimer);
+    const email = this.obEmail().trim();
+    const phone = this.obPhone().replace(/\D/g, '');
+    const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    const phoneValid = phone.length >= 10;
+
+    if (!emailValid) {
+      this.emailCheckStatus.set('idle');
+      this.emailCheckMsg.set('');
+    } else {
+      this.emailCheckStatus.set('checking');
+    }
+
+    if (!phoneValid) {
+      this.phoneCheckStatus.set('idle');
+      this.phoneCheckMsg.set('');
+    } else {
+      this.phoneCheckStatus.set('checking');
+    }
+
+    if (!emailValid && !phoneValid) return;
+
+    this.checkTimer = setTimeout(() => {
+      void this.runPortalCheck(emailValid ? email : '', phoneValid ? phone : '');
+    }, 300);
+  }
+
+  private async runPortalCheck(email: string, phone: string): Promise<void> {
+    const portal = this.channel() === 'copilot' ? 'indeed' : 'shine';
+    const label = this.channelTitle();
+    const qs = new URLSearchParams();
+    if (email) qs.set('email', email);
+    if (phone) qs.set('phone', phone);
+    try {
+      const res = await this.store.api<{
+        emailExists: boolean;
+        phoneExists: boolean;
+      }>(`/api/portal-accounts/${portal}/check?${qs.toString()}`);
+
+      if (email) {
+        if (res.emailExists) {
+          this.emailCheckStatus.set('taken');
+          this.emailCheckMsg.set(`An account with this email already exists in JobScout for ${label}.`);
+        } else {
+          this.emailCheckStatus.set('available');
+          this.emailCheckMsg.set(
+            this.onboardMode() === 'CONNECT'
+              ? `Clear in JobScout registry · Ready to connect existing ${label} account.`
+              : `Clear in JobScout registry · Live ${label} check runs on submit.`
+          );
+        }
+      }
+
+      if (phone) {
+        if (res.phoneExists) {
+          this.phoneCheckStatus.set('taken');
+          this.phoneCheckMsg.set(`This mobile number is already active on ${label} in JobScout.`);
+        } else {
+          this.phoneCheckStatus.set('available');
+          this.phoneCheckMsg.set(`Mobile number available for ${label}.`);
+        }
+      }
+    } catch {
+      this.emailCheckStatus.set('idle');
+      this.phoneCheckStatus.set('idle');
     }
   }
 
@@ -747,6 +882,7 @@ export class IndeedShineMfeComponent implements OnInit {
       this.obWorkStatus.set(Number(c.experienceYears || 0) > 0 ? 'EXPERIENCED' : 'FRESHER');
       this.obJobTitles.set((c.keywords || []).slice(0, 4).join(', '));
       this.obSkills.set((c.keywords || []).slice(0, 10).join(', '));
+      this.schedulePortalCheck();
     }
   }
 
@@ -863,9 +999,14 @@ export class IndeedShineMfeComponent implements OnInit {
         this.store.showToast(`${this.channelTitle()} connected.`);
         this.switchTab('queue');
       }
+      this.quotaRefreshKey.update((k) => k + 1);
       await this.loadOverview();
     } catch (err) {
-      this.store.showToast(err instanceof Error ? err.message : 'Onboarding failed');
+      const msg = err instanceof Error ? err.message : 'Onboarding failed';
+      if (msg.toLowerCase().includes('email')) this.obErrors.set({ ...this.obErrors(), email: msg });
+      else if (msg.toLowerCase().includes('mobile') || msg.toLowerCase().includes('phone')) this.obErrors.set({ ...this.obErrors(), phone: msg });
+      this.quotaRefreshKey.update((k) => k + 1);
+      this.store.showToast(msg);
     }
   }
 
@@ -880,7 +1021,7 @@ export class IndeedShineMfeComponent implements OnInit {
       await this.store.api('/api/apply-channels/indeed/onboard', {
         method: 'POST',
         body: JSON.stringify({
-          mode: 'CREATE',
+          mode: this.onboardMode(),
           candidateId: this.obCandId(),
           portalEmail: this.obEmail(),
           fullName: this.obFullName(),
@@ -888,9 +1029,15 @@ export class IndeedShineMfeComponent implements OnInit {
       });
       this.otpCandId.set(this.obCandId());
       this.indeedStep.set(2);
+      this.quotaRefreshKey.update((k) => k + 1);
       this.store.showToast(`Indeed verification code step ready for ${this.obEmail()}.`);
     } catch (err) {
-      this.store.showToast(err instanceof Error ? err.message : 'Step 1 failed');
+      const msg = err instanceof Error ? err.message : 'Step 1 failed';
+      if (msg.toLowerCase().includes('email') || msg.toLowerCase().includes('limit')) {
+        this.obErrors.set({ ...this.obErrors(), email: msg });
+      }
+      this.quotaRefreshKey.update((k) => k + 1);
+      this.store.showToast(msg);
     }
   }
 

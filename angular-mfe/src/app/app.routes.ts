@@ -47,6 +47,38 @@ export const APP_ROUTES: Routes = [
     data: { section: 'leads' },
     loadComponent: () => import('@mfe/father').then((m) => m.FatherMfeComponent),
   },
+  {
+    path: 'super-admin/employers',
+    loadComponent: () => import('./employer/super-admin-employers.component').then((m) => m.SuperAdminEmployersComponent),
+  },
+  {
+    path: 'employer',
+    data: { section: 'talent' },
+    loadComponent: () => import('./employer/employer-console.component').then((m) => m.EmployerConsoleComponent),
+  },
+  {
+    path: 'employer/jobs',
+    data: { section: 'jobs' },
+    loadComponent: () => import('./employer/employer-console.component').then((m) => m.EmployerConsoleComponent),
+  },
+  {
+    path: 'employer/interviews',
+    data: { section: 'interviews' },
+    loadComponent: () => import('./employer/employer-console.component').then((m) => m.EmployerConsoleComponent),
+  },
+  {
+    path: 'employer/assessments',
+    data: { section: 'assessments' },
+    loadComponent: () => import('./employer/employer-console.component').then((m) => m.EmployerConsoleComponent),
+  },
+  {
+    path: 'shortlist/:token',
+    loadComponent: () => import('./employer/public-shortlist.component').then((m) => m.PublicShortlistComponent),
+  },
+  {
+    path: 'assess/:token',
+    loadComponent: () => import('./screening/public-assessment.component').then((m) => m.PublicAssessmentComponent),
+  },
   { path: 'father', redirectTo: 'super-admin', pathMatch: 'full' },
   {
     path: 'candidate',
@@ -132,6 +164,10 @@ export const APP_ROUTES: Routes = [
   {
     path: 'cv-builder',
     loadComponent: () => import('@mfe/cv-studio').then((m) => m.CvStudioMfeComponent),
+  },
+  {
+    path: 'l1-screening',
+    loadComponent: () => import('./screening/l1-screening.component').then((m) => m.L1ScreeningComponent),
   },
   {
     path: 'insights',

@@ -54,7 +54,7 @@ export default function FeaturesMfe() {
 
           <div className="glass-card">
             <span className="pill pill-orange">Governance &amp; B2B</span>
-            <h3 className="card-title">Super Admin Feature Matrix &amp; Business Modules</h3>
+            <h3 className="card-title">Enterprise Feature Controls &amp; Business Modules</h3>
             <p className="card-desc">Turn modules on or off per organization in real time — monetization, compliance, and white-label control out of the box.</p>
             <ul className="check-list">
               <li>Batches &amp; Outcomes cohort placement tracker</li>

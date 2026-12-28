@@ -1848,6 +1848,51 @@ async function fetchAggregatorJobs(
     } finally {
       clearTimeout(timer);
     }
+  } else if (board.slug === 'remoteok') {
+    const data = await fetchJsonWithRetry<Array<{
+      id?: string | number;
+      slug?: string;
+      company?: string;
+      position?: string;
+      location?: string;
+      description?: string;
+      url?: string;
+      apply_url?: string;
+      date?: string;
+    }>>('https://remoteok.com/api', timeoutMs, maxRetries);
+    const list = Array.isArray(data) ? data.filter((item) => item && item.position && item.company) : [];
+    fetchedTotal = list.length;
+    for (const item of list) {
+      const location = String(item.location || 'Worldwide Remote').trim() || 'Worldwide Remote';
+      const meta = parseLocationMeta(location, null, true);
+      const html = String(item.description || '');
+      const text = stripHtmlToText(html);
+      const salary = normalizeIndiaCtc(`${item.position || ''} ${text}`);
+      const jobUrl = String(item.apply_url || item.url || '');
+      if (!jobUrl) continue;
+      results.push({
+        source: 'aggregator',
+        externalId: `remoteok:${item.id || item.slug || Math.random().toString(36).slice(2)}`,
+        boardSlug: 'remoteok',
+        company: String(item.company || 'RemoteOK Startup').trim(),
+        title: String(item.position || 'Open Role').trim(),
+        location,
+        country: meta.country,
+        city: meta.city,
+        isRemote: true,
+        descriptionHtml: html,
+        descriptionText: text,
+        applyUrl: jobUrl,
+        hostedUrl: jobUrl,
+        postedAt: item.date && !Number.isNaN(Date.parse(item.date)) ? new Date(item.date).toISOString() : null,
+        lastSeenAt: nowIso,
+        status: 'active',
+        salaryMinInrLpa: salary.salaryMinInrLpa,
+        salaryMaxInrLpa: salary.salaryMaxInrLpa,
+        salarySource: salary.salarySource,
+        hiringContacts: [],
+      });
+    }
   }
 
   return { fetchedTotal, jobs: results };

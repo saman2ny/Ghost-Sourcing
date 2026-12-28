@@ -21,6 +21,9 @@ import { createAtsJobsRoutes } from './routes/atsJobs.routes';
 import { createBusinessRoutes } from './routes/business.routes';
 import { createMultiChannelApplyRoutes } from './routes/indeedShine.routes';
 import { createGeoRoutes } from './routes/geo.routes';
+import { createPortalAccountsRoutes } from './routes/portalAccounts.routes';
+import { createEmployerRoutes } from './routes/employer.routes';
+import { createL1ScreeningRoutes } from './routes/l1Screening.routes';
 import { startAtsSyncScheduler } from './workers/atsSyncScheduler';
 
 const WEB_CONSOLE_DIR = path.resolve(__dirname, '../../../apps/web-console');
@@ -181,6 +184,12 @@ async function start() {
   app.use('/api/business', createBusinessRoutes(supabase, redis, requireAuth, mailer));
   // Brand-safe Multi-Channel Apply (Co-Pilot Apply & FastTrack Apply)
   app.use('/api/apply-channels', createMultiChannelApplyRoutes(supabase, redis, requireAuth, fastTrackQueue));
+  // Lifetime 3-account-per-portal quota & soft-delete audit tracker (Naukri, Indeed, Shine)
+  app.use('/api/portal-accounts', createPortalAccountsRoutes(supabase, requireAuth));
+  // Self-Serve Employer Portal, Direct Jobs, Interviews & Institute Verified Shortlist Links
+  app.use('/api/employer', createEmployerRoutes(env, supabase, requireAuth));
+  // Strict L1 Domain Screening Engine (real fail gate + proctoring)
+  app.use('/api/l1-screening', createL1ScreeningRoutes(supabase, requireAuth));
 
   // API routes
   app.use('/api/auth', createAuthRoutes(env, supabase, requireAuth));

@@ -443,7 +443,7 @@ export function createInstituteRoutes(
       const allowedSet = new Set<string>(institute.granted_modules || []);
       const requestedMods = Array.isArray(body.grantedModules) && body.grantedModules.length
         ? body.grantedModules.filter((m) => allowedSet.has(m))
-        : (institute.granted_modules || ['naukri']).slice(0, 1);
+        : (institute.granted_modules && institute.granted_modules.length ? [...institute.granted_modules] : ['naukri']);
       if (!requestedMods.length) {
         return res.status(400).json({ error: 'Select at least one granted Job Portal' });
       }

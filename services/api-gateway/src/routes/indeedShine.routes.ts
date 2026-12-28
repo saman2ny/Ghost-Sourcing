@@ -20,6 +20,7 @@ import express, { Request, RequestHandler } from 'express';
 import type { SupabaseClient } from '@autoshortlist/shared-core';
 import type Redis from 'ioredis';
 import type { Queue } from 'bullmq';
+import { reservePortalAccountSlot } from './portalAccounts.routes';
 
 interface AuthedRequest extends Request {
   user?: {
@@ -236,6 +237,19 @@ export function createMultiChannelApplyRoutes(
       if (!/^\+?\d{10,13}$/.test(phone)) {
         return res.status(400).json({ error: 'Valid 10-digit mobile number is required' });
       }
+    }
+
+    // Enforce atomic 3-per-portal lifetime quota & global active email/phone uniqueness on submit
+    const portalKey: 'indeed' | 'shine' = channel === 'copilot' ? 'indeed' : 'shine';
+    const slot = await reservePortalAccountSlot(supabase, {
+      candidateId,
+      portal: portalKey,
+      email: portalEmail,
+      phone: phone || null,
+      actorUserId: req.user?.id || null,
+    });
+    if (!slot.ok) {
+      return res.status(slot.status).json({ error: slot.error });
     }
 
     const st = await loadState(orgId, channel, candidateId);

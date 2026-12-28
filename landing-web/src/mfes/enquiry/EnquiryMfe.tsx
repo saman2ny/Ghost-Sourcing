@@ -139,7 +139,7 @@ export default function EnquiryMfe() {
               <ul className="check-list" style={{ marginBottom: 0 }}>
                 <li>Live preview of Industry Talent Markets for your target regions</li>
                 <li>Demo of Global ATS, Indeed &amp; multi-portal apply queues</li>
-                <li>Super Admin feature matrix &amp; white-label setup review</li>
+                <li>White-label branding, L1 screening &amp; workspace role setup review</li>
                 <li>Custom seat &amp; AI token pricing proposal in USD (excl. taxes)</li>
               </ul>
             </div>

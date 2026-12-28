@@ -78,7 +78,7 @@ export default function PricingMfe() {
           <div>
             <span className="pill pill-green">7-Day Free Institute Pilot &middot; 5 Seats</span>
             <h3 className="card-title" style={{ marginTop: 8 }}>Try JobScout with your academy's logo before paying</h3>
-            <p className="card-desc">Super Admin provisions your isolated Organization Console, white-label branding, and 5 pilot student seats within 24 hours. Academies can also bundle student seats into course fees.</p>
+            <p className="card-desc">Our onboarding team provisions your isolated Organization Console, white-label branding, and 5 pilot student seats within 24 hours. Academies can also bundle student seats into course fees.</p>
           </div>
           <Link to="/enquiry?interest=7-Day+Free+Institute+Pilot" className="btn btn-primary">
             Request Free 7-Day Pilot &rarr;
@@ -115,13 +115,60 @@ export default function PricingMfe() {
       </section>
 
       <section className="section">
+        <div className="glass-card" style={{ borderColor: 'rgba(34,211,238,0.35)' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+            <div>
+              <span className="pill pill-blue">For Employers &amp; Hiring Partners &middot; Zero-Setup Self-Serve</span>
+              <h3 className="card-title" style={{ margin: '8px 0 4px' }}>Hire pre-vetted talent in 60 seconds &mdash; no agency commissions or 6-month ATS setup</h3>
+              <p className="card-desc" style={{ margin: 0 }}>Transparent flat pricing vs. 8%&ndash;15% agency fees and opaque enterprise ATS contracts.</p>
+            </div>
+            <a href="http://localhost:4200/employer" className="btn btn-primary">
+              Start Free Employer Pilot (60s) &rarr;
+            </a>
+          </div>
+          <div className="grid-3">
+            <div style={{ padding: 16, borderRadius: 12, background: '#f8fafc', border: '1px solid var(--line)' }}>
+              <span className="pill pill-green">Free Pilot</span>
+              <div style={{ fontSize: 22, fontWeight: 800, margin: '8px 0 2px' }}>$0 <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--ink-muted)' }}>/ forever</span></div>
+              <ul className="check-list">
+                <li>60-second self-serve signup (work email auto-verified)</li>
+                <li>Browse ATS-verified talent across partner institutes</li>
+                <li>Up to 3 active Direct Jobs &amp; 10 Interview Requests/mo</li>
+                <li>0% placement or agency commission</li>
+              </ul>
+            </div>
+            <div style={{ padding: 16, borderRadius: 12, background: '#f0f9ff', border: '1.5px solid #7dd3fc' }}>
+              <span className="pill pill-orange">Hiring Pro</span>
+              <div style={{ fontSize: 22, fontWeight: 800, margin: '8px 0 2px' }}>{annual ? '$63' : '$79'} <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--ink-muted)' }}>USD / mo excl. tax</span></div>
+              <ul className="check-list">
+                <li>Unlimited Direct Jobs &amp; Hiring Drives</li>
+                <li>Unlimited 1-click Interview Requests</li>
+                <li>Verified Institute Shortlist access &amp; instant contact unlock</li>
+                <li>Zero IT / HRIS integration required</li>
+              </ul>
+            </div>
+            <div style={{ padding: 16, borderRadius: 12, background: '#f8fafc', border: '1px solid var(--line)' }}>
+              <span className="pill pill-blue">Hiring Scale</span>
+              <div style={{ fontSize: 22, fontWeight: 800, margin: '8px 0 2px' }}>{annual ? '$159' : '$199'} <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--ink-muted)' }}>USD / mo excl. tax</span></div>
+              <ul className="check-list">
+                <li>Multi-recruiter seats &amp; bulk institute drives</li>
+                <li>Direct webhook / ATS export (Greenhouse, Lever, Workday)</li>
+                <li>Dedicated institute placement coordinator</li>
+                <li>Transparent flat billing &mdash; no hidden enterprise lock-in</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="section">
         <div className="glass-card">
           <h3 className="card-title" style={{ marginTop: 0 }}>Add-On Top-Ups (USD, Excl. Taxes)</h3>
           <div className="grid-3" style={{ marginTop: 14 }}>
             <div>
               <div className="stat-label">+10 Candidate Seats</div>
               <div style={{ fontSize: 20, fontWeight: 800, margin: '4px 0' }}>$59 <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--ink-muted)' }}>excl. tax</span></div>
-              <p className="card-desc">Instant seat expansion approved directly from Super Admin.</p>
+              <p className="card-desc">Instant seat expansion activated on demand for your organization.</p>
             </div>
             <div>
               <div className="stat-label">+500K AI Tokens</div>

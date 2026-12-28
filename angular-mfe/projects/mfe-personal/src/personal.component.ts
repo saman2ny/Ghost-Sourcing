@@ -235,12 +235,42 @@ import { Candidate, InstituteStore } from '@mfe/shared-api';
                     @if (isRunning(me, 'naukri')) {
                       <button type="button" class="btn btn-sm btn-danger" (click)="store.stopPortalRun(me.id, 'naukri')">Stop</button>
                     }
+                  } @else {
+                    <button type="button" class="btn btn-sm btn-accent" (click)="go('/naukri/onboarding')">Connect / Sign Up</button>
                   }
                 </div>
               </div>
               @if (me.naukriFlag?.message) {
                 <div class="notice">{{ me.naukriFlag?.message }}</div>
               }
+            </div>
+
+            <div class="portal-box">
+              <div class="portal-top">
+                <div class="title-row">
+                  <strong>Indeed</strong>
+                  <span class="badge badge-blue">CO-PILOT APPLY</span>
+                </div>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-sm btn-accent" (click)="go('/indeed')">Apply Queue</button>
+                  <button type="button" class="btn btn-sm" (click)="go('/indeed/onboarding')">Onboarding</button>
+                </div>
+              </div>
+              <div class="muted" style="font-size:12px">Connect existing Indeed account or onboard freshly for assisted Easy Apply.</div>
+            </div>
+
+            <div class="portal-box">
+              <div class="portal-top">
+                <div class="title-row">
+                  <strong>Shine</strong>
+                  <span class="badge badge-blue">FASTTRACK APPLY</span>
+                </div>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-sm btn-accent" (click)="go('/shine')">Apply Queue</button>
+                  <button type="button" class="btn btn-sm" (click)="go('/shine/onboarding')">Onboarding</button>
+                </div>
+              </div>
+              <div class="muted" style="font-size:12px">Connect existing Shine account or sign up freshly to queue applications.</div>
             </div>
           </div>
         </section>
