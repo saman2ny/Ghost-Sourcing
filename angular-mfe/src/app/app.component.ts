@@ -240,6 +240,7 @@ import { InstituteStore } from '@mfe/shared-api';
                 <span>Seats &amp; Token Usage</span>
               </a>
             } @else {
+              <div class="nav-divider" style="margin-top:0;padding-top:4px">TALENT &amp; PREP</div>
               <a routerLink="/candidates" routerLinkActive="active" class="nav-link">
                 <span>Candidates</span>
                 <span class="badge badge-slate">{{ store.candidateCount() }}</span>
@@ -250,6 +251,8 @@ import { InstituteStore } from '@mfe/shared-api';
               @if (store.hasFeature('ai_interview_prep')) {
                 <a routerLink="/prep" routerLinkActive="active" class="nav-link"><span>AI Interview Prep</span></a>
               }
+
+              <div class="nav-divider">JOB CHANNELS</div>
               @if (store.hasFeature('markets')) {
                 <a routerLink="/markets" routerLinkActive="active" class="nav-link"><span>Industry Talent Markets</span></a>
               }
@@ -327,6 +330,7 @@ import { InstituteStore } from '@mfe/shared-api';
                   </div>
                 </div>
               }
+              <div class="nav-divider">PLACEMENTS &amp; ANALYTICS</div>
               @if (store.hasFeature('interviews')) {
                 <a routerLink="/interviews" routerLinkActive="active" class="nav-link">
                   <span>Interviews</span>
