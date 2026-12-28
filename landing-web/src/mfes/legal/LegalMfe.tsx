@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { CONSOLE_URL } from '../../shared/api';
 
 export function TermsMfe() {
   useEffect(() => {
@@ -93,13 +92,13 @@ export function SitemapMfe() {
           </div>
 
           <div className="glass-card">
-            <span className="pill pill-green">Application Portals</span>
-            <h3 className="card-title">Live Consoles</h3>
+            <span className="pill pill-green">Customer Solutions</span>
+            <h3 className="card-title">Request Access</h3>
             <ul className="check-list" style={{ marginBottom: 0 }}>
-              <li><a href={`${CONSOLE_URL}/employer`} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>Employer Hiring Console</a></li>
-              <li><a href={`${CONSOLE_URL}/candidates`} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>Organization Console</a></li>
-              <li><a href={`${CONSOLE_URL}/candidate`} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>Candidate Portal</a></li>
-              <li><a href={`${CONSOLE_URL}/markets`} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>Industry Talent Markets</a></li>
+              <li><Link to="/enquiry?interest=Employer+Hiring+Console" style={{ color: 'inherit', textDecoration: 'none' }}>Employer Hiring Console</Link></li>
+              <li><Link to="/enquiry?interest=Organization+Console" style={{ color: 'inherit', textDecoration: 'none' }}>Organization Console</Link></li>
+              <li><Link to="/enquiry?interest=Candidate+Portal" style={{ color: 'inherit', textDecoration: 'none' }}>Candidate Portal</Link></li>
+              <li><Link to="/features" style={{ color: 'inherit', textDecoration: 'none' }}>Platform Features &amp; Markets</Link></li>
             </ul>
           </div>
         </div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CONSOLE_URL, fetchMarketSummary, type MarketSummary } from '../../shared/api';
+import { fetchMarketSummary, type MarketSummary } from '../../shared/api';
 import { ALL_FAQS, FAQ_CATEGORIES } from '../../shared/faqData';
 
 const TRACKS = [
@@ -32,8 +32,8 @@ const PERSONAS = [
     after: '+ Seat-tracked batches, Strict L1 Domain Gate, 1-click Employer Shortlists',
     edge: ['Batch enrollment with global unique email & Argon2id logins', '150,000+ global city directory & ATS CV Studio (0-100 strict score)', '7-day free pilot with your academy white-label logo'],
     add: ['Share 1-click Verified Shortlist links with hiring managers', 'Track Naukri, Indeed & Shine queues (atomic 3/3 lifetime quota)', 'Prove real placement velocity with L1 Verified candidate badges'],
-    cta: 'Open Organization Console →',
-    href: `${CONSOLE_URL}/candidates`,
+    cta: 'Request Institute Pilot →',
+    href: '/enquiry?interest=7-Day+Free+Institute+Pilot',
   },
   {
     idx: '02',
@@ -43,8 +43,8 @@ const PERSONAS = [
     after: '+ 60-second free signup, L1 Domain Verified talent pool, 0% commission',
     edge: ['Corporate work-email auto-verification (disposable emails blocked)', 'Filter exclusively for L1 Verified candidates who passed >= 75/100', 'Post Direct Jobs & Hiring Drives in under 2 minutes'],
     add: ['1-click Interview Requests directly to institutes & candidates', 'Open zero-login Verified Shortlist links from partner academies', 'Transparent $0 Free Pilot & flat $79/mo Hiring Pro — zero lock-in'],
-    cta: 'Start Free Employer Signup (60s) →',
-    href: `${CONSOLE_URL}/employer`,
+    cta: 'Request Employer Access →',
+    href: '/enquiry?interest=Employer+Hiring+Console',
   },
   {
     idx: '03',
@@ -54,8 +54,8 @@ const PERSONAS = [
     after: '+ Strict ATS CV Studio, proctored L1 Verified badge, 3-portal apply queues',
     edge: ['Live Industry Talent Markets across Greenhouse, Lever, Workday & RemoteOK', 'Strict ATS Readiness scoring with 1-click missing keyword fixes', 'Direct Naukri, Indeed & Shine onboarding with zero CV overwrite'],
     add: ['Pass Strict L1 Domain Screening to stand out in Employer Talent Pools', 'Receive direct Employer Interview Requests without cold outreach', 'Real-time seat & AI token usage tracker under one workspace'],
-    cta: 'Open Candidate Portal →',
-    href: `${CONSOLE_URL}/candidate`,
+    cta: 'Request Candidate Access →',
+    href: '/enquiry?interest=Candidate+Portal',
   },
 ];
 
@@ -154,9 +154,9 @@ export default function HomeMfe() {
             <Link to="/enquiry?interest=Employer+Hiring+Console" className="btn btn-lime">
               Request Employer Access &rarr;
             </Link>
-            <a href={CONSOLE_URL} target="_blank" rel="noopener noreferrer" className="btn">
-              Sign In to Console
-            </a>
+            <Link to="/features" className="btn">
+              Explore Features
+            </Link>
           </div>
         </div>
 
@@ -335,9 +335,9 @@ export default function HomeMfe() {
               </div>
             </div>
             <div style={{ padding: '0 20px 20px', display: 'flex', justifyContent: 'flex-end' }}>
-              <a href={activePersona.href} target="_blank" rel="noopener noreferrer" className="btn btn-primary">
+              <Link to={activePersona.href} className="btn btn-primary">
                 {activePersona.cta}
-              </a>
+              </Link>
             </div>
           </div>
         </div>
@@ -361,7 +361,7 @@ export default function HomeMfe() {
                 <div className="stat-bar-row"><span>Batch &amp; Seat Control</span><div className="stat-track"><div className="stat-fill" style={{ width: '96%', background: 'var(--violet)' }} /></div></div>
                 <div className="stat-bar-row"><span>Shortlist Sharing</span><div className="stat-track"><div className="stat-fill" style={{ width: '92%', background: 'var(--violet)' }} /></div></div>
                 <p className="card-desc" style={{ margin: '6px 0 0' }}>Enroll cohorts, build ATS CVs, run L1 screening, and share verified shortlists in 1 click.</p>
-                <a href={`${CONSOLE_URL}/candidates`} target="_blank" rel="noopener noreferrer" className="btn" style={{ marginTop: 'auto' }}>Open Org Console &rarr;</a>
+                <Link to="/enquiry?interest=Organization+Console" className="btn" style={{ marginTop: 'auto' }}>Request Org Pilot &rarr;</Link>
               </div>
             </div>
 
@@ -373,8 +373,8 @@ export default function HomeMfe() {
               <div className="rpg-body">
                 <div className="stat-bar-row"><span>L1 Verified Filtering</span><div className="stat-track"><div className="stat-fill" style={{ width: '100%', background: 'var(--teal)' }} /></div></div>
                 <div className="stat-bar-row"><span>Zero-Setup Speed</span><div className="stat-track"><div className="stat-fill" style={{ width: '98%', background: 'var(--teal)' }} /></div></div>
-                <p className="card-desc" style={{ margin: '6px 0 0' }}>Sign up free in 60s, post Direct Jobs, and invite L1-verified candidates to interviews.</p>
-                <a href={`${CONSOLE_URL}/employer`} target="_blank" rel="noopener noreferrer" className="btn btn-lime" style={{ marginTop: 'auto' }}>Free Employer Login &rarr;</a>
+                <p className="card-desc" style={{ margin: '6px 0 0' }}>Post Direct Jobs, assign Strict L1 checks, embed branded careers pages, and invite verified candidates.</p>
+                <Link to="/enquiry?interest=Employer+Hiring+Console" className="btn btn-lime" style={{ marginTop: 'auto' }}>Request Employer Access &rarr;</Link>
               </div>
             </div>
 
@@ -386,8 +386,8 @@ export default function HomeMfe() {
               <div className="rpg-body">
                 <div className="stat-bar-row"><span>ATS CV Readiness</span><div className="stat-track"><div className="stat-fill" style={{ width: '94%', background: 'var(--coral)' }} /></div></div>
                 <div className="stat-bar-row"><span>Multi-Portal Reach</span><div className="stat-track"><div className="stat-fill" style={{ width: '90%', background: 'var(--coral)' }} /></div></div>
-                <p className="card-desc" style={{ margin: '6px 0 0' }}>Master CV Studio, L1 Domain Screening, Industry Talent Markets, and Naukri/Indeed/Shine queues.</p>
-                <a href={`${CONSOLE_URL}/candidate`} target="_blank" rel="noopener noreferrer" className="btn" style={{ marginTop: 'auto' }}>Open Candidate &rarr;</a>
+                <p className="card-desc" style={{ margin: '6px 0 0' }}>Master CV Studio, Industry Talent Markets, and Naukri/Indeed/Shine queues under one seat.</p>
+                <Link to="/enquiry?interest=Candidate+Portal" className="btn" style={{ marginTop: 'auto' }}>Request Candidate Access &rarr;</Link>
               </div>
             </div>
           </div>
@@ -424,9 +424,9 @@ export default function HomeMfe() {
             <h3 className="card-title">{activeL1.title} — L1 Strict Gate</h3>
             <p className="card-desc" style={{ marginBottom: 0 }}>{activeL1.test}</p>
           </div>
-          <a href={`${CONSOLE_URL}/l1-screening`} target="_blank" rel="noopener noreferrer" className="btn btn-primary">
-            Try L1 Screening &rarr;
-          </a>
+          <Link to="/enquiry?interest=Strict+L1+Domain+Screening+Demo" className="btn btn-primary">
+            Book L1 Screening Demo &rarr;
+          </Link>
         </div>
       </section>
 

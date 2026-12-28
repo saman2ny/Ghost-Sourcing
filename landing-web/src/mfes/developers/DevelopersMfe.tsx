@@ -86,28 +86,30 @@ export default function DevelopersMfe() {
         </div>
         <div className="grid-2">
           <div className="glass-card">
-            <div><span className="method m-post">MCP</span><code>POST /mcp</code></div>
+            <div><span className="method m-post">MCP</span><code>POST /mcp</code> <span className="pill pill-orange" style={{ marginLeft: 6 }}>PAID · METERED</span></div>
             <h3 className="card-title">Client Configuration (Claude / Cursor / Antigravity)</h3>
-            <p className="card-desc">Add JobScout as a remote Streamable HTTP MCP server with your tenant API key:</p>
+            <p className="card-desc">Add JobScout as a remote Streamable HTTP MCP server using your paid Bearer token (included in Growth Academy &amp; Hiring Pro, or $29 / 10,000 MCP credits):</p>
             <pre className="code-box" style={{ marginTop: 12 }}>{`{
   "mcpServers": {
     "jobscout": {
       "url": "https://api.jobscout.app/mcp",
-      "headers": { "x-api-key": "YOUR_TENANT_MCP_KEY" }
+      "headers": {
+        "Authorization": "Bearer js_mcp_live_YOUR_KEY"
+      }
     }
   }
 }`}</pre>
           </div>
 
           <div className="glass-card">
-            <span className="pill pill-blue">5 Built-In Tools</span>
-            <h3 className="card-title">Available MCP &amp; Agent Tools</h3>
+            <span className="pill pill-blue">5 Metered Tools · HTTP 402 Guard</span>
+            <h3 className="card-title">Available MCP &amp; Credit Metering</h3>
             <ul className="check-list" style={{ marginBottom: 0 }}>
-              <li><code>get_market_summary</code> — Live global totals &amp; 8 industry hubs</li>
-              <li><code>search_talent_markets</code> — Filter by role, country, remote, freshness &amp; salary</li>
-              <li><code>list_hiring_companies</code> — Active hiring companies &amp; open counts</li>
-              <li><code>match_candidate_skills</code> — Score skills &amp; surface top missing market skills</li>
-              <li><code>get_placement_insights</code> — Tenant hiring velocity &amp; hub overview</li>
+              <li><code>get_market_summary</code> (<strong>1 credit</strong>) — Live global totals &amp; 8 industry hubs</li>
+              <li><code>list_hiring_companies</code> (<strong>1 credit</strong>) — Active hiring companies &amp; open counts</li>
+              <li><code>search_talent_markets</code> (<strong>2 credits</strong>) — Filter by role, country, remote &amp; salary</li>
+              <li><code>match_candidate_skills</code> (<strong>5 credits</strong>) — Score skills &amp; surface missing market skills</li>
+              <li><code>get_placement_insights</code> (<strong>5 credits</strong>) — Tenant hiring velocity &amp; hub overview</li>
             </ul>
           </div>
         </div>

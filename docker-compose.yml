@@ -319,6 +319,7 @@ services:
     environment:
       PORT: 4010
       MARKETS_SERVICE_URL: http://talent-markets-service:4005
+      API_GATEWAY_URL: http://api-gateway:3001
     ports:
       - "4010:4010"
     depends_on:

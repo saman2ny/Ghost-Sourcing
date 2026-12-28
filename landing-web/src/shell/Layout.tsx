@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { CONSOLE_URL } from '../shared/api';
 
 const NAV = [
   { to: '/', label: 'Home', end: true },
@@ -47,9 +46,9 @@ export function Layout({ children }: { children: ReactNode }) {
           </nav>
 
           <div className="nav-ctas">
-            <a href={CONSOLE_URL} target="_blank" rel="noopener noreferrer" className="btn">
-              Sign In
-            </a>
+            <Link to="/pricing" className="btn">
+              Pricing
+            </Link>
             <Link to="/enquiry" className="btn btn-primary">
               Book Live Demo &rarr;
             </Link>
@@ -82,9 +81,9 @@ export function Layout({ children }: { children: ReactNode }) {
           <Link to="/enquiry?interest=Employer+Hiring+Console" onClick={() => setOpen(false)}>
             Request Employer Access &rarr;
           </Link>
-          <a href={CONSOLE_URL} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--violet)' }}>
-            Sign In to Workspace Console &rarr;
-          </a>
+          <Link to="/enquiry?interest=7-Day+Free+Institute+Pilot" onClick={() => setOpen(false)} style={{ color: 'var(--violet)' }}>
+            Start 7-Day Free Pilot &rarr;
+          </Link>
         </div>
       </div>
 
@@ -110,7 +109,7 @@ export function Layout({ children }: { children: ReactNode }) {
                 <li><Link to="/pricing">Plans &amp; Employer Pricing</Link></li>
                 <li><Link to="/faq">Complete FAQ</Link></li>
                 <li><Link to="/roadmap">Product Roadmap</Link></li>
-                <li><a href={`${CONSOLE_URL}/markets`} target="_blank" rel="noopener noreferrer">Live Talent Markets</a></li>
+                <li><Link to="/developers">Live API &amp; MCP</Link></li>
               </ul>
             </div>
 
@@ -136,12 +135,12 @@ export function Layout({ children }: { children: ReactNode }) {
             </div>
 
             <div>
-              <h4>Customer Portals</h4>
+              <h4>Customer Solutions</h4>
               <ul>
-                <li><a href={`${CONSOLE_URL}/candidates`} target="_blank" rel="noopener noreferrer">Organization Console</a></li>
-                <li><a href={`${CONSOLE_URL}/employer`} target="_blank" rel="noopener noreferrer">Employer Hiring Console</a></li>
-                <li><a href={`${CONSOLE_URL}/candidate`} target="_blank" rel="noopener noreferrer">Candidate Portal</a></li>
-                <li><a href={`${CONSOLE_URL}/l1-screening`} target="_blank" rel="noopener noreferrer">Strict L1 Screening</a></li>
+                <li><Link to="/enquiry?interest=Organization+Console">Organization Console</Link></li>
+                <li><Link to="/enquiry?interest=Employer+Hiring+Console">Employer Hiring Console</Link></li>
+                <li><Link to="/enquiry?interest=Candidate+Portal">Candidate Portal</Link></li>
+                <li><Link to="/enquiry?interest=Strict+L1+Domain+Screening">Strict L1 Screening</Link></li>
               </ul>
             </div>
           </div>
@@ -162,9 +161,9 @@ export function Layout({ children }: { children: ReactNode }) {
           <span className="live-dot" />
           <span>LIVE: 27,000+ ROLES &middot; 6 L1 TRACKS &middot; $0 EMPLOYER PILOT</span>
         </div>
-        <a href={CONSOLE_URL} target="_blank" rel="noopener noreferrer" className="btn btn-lime" style={{ padding: '7px 16px', fontSize: 12 }}>
-          Launch JobScout &rarr;
-        </a>
+        <Link to="/enquiry?interest=Book+Live+Demo" className="btn btn-lime" style={{ padding: '7px 16px', fontSize: 12 }}>
+          Book Live Demo &rarr;
+        </Link>
       </div>
     </>
   );

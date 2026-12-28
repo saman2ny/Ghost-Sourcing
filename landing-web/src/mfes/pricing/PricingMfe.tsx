@@ -137,9 +137,9 @@ export default function PricingMfe() {
               <h3 className="card-title" style={{ margin: '8px 0 4px' }}>Hire pre-vetted talent in 60 seconds &mdash; no agency commissions or 6-month ATS setup</h3>
               <p className="card-desc" style={{ margin: 0 }}>Transparent flat pricing vs. 8%&ndash;15% agency fees and opaque enterprise ATS contracts.</p>
             </div>
-            <a href="http://localhost:4200/employer" className="btn btn-primary">
-              Start Free Employer Pilot (60s) &rarr;
-            </a>
+            <Link to="/enquiry?interest=Employer+Hiring+Console" className="btn btn-primary">
+              Request Employer Pilot &rarr;
+            </Link>
           </div>
           <div className="grid-3">
             <div style={{ padding: 16, borderRadius: 12, background: '#f8fafc', border: '1px solid var(--line)' }}>

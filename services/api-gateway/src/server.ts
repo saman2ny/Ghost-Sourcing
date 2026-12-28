@@ -24,6 +24,7 @@ import { createGeoRoutes } from './routes/geo.routes';
 import { createPortalAccountsRoutes } from './routes/portalAccounts.routes';
 import { createEmployerRoutes } from './routes/employer.routes';
 import { createL1ScreeningRoutes } from './routes/l1Screening.routes';
+import { createMcpKeyRoutes } from './routes/mcpKeys.routes';
 import { startAtsSyncScheduler } from './workers/atsSyncScheduler';
 
 const WEB_CONSOLE_DIR = path.resolve(__dirname, '../../../apps/web-console');
@@ -190,6 +191,8 @@ async function start() {
   app.use('/api/employer', createEmployerRoutes(env, supabase, requireAuth));
   // Strict L1 Domain Screening Engine (real fail gate + proctoring)
   app.use('/api/l1-screening', createL1ScreeningRoutes(supabase, requireAuth));
+  // Paid MCP API Keys & Per-Call Credit Metering
+  app.use('/api/mcp-keys', createMcpKeyRoutes(env, supabase, requireAuth));
 
   // API routes
   app.use('/api/auth', createAuthRoutes(env, supabase, requireAuth));

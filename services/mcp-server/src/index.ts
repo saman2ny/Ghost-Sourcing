@@ -12,6 +12,44 @@ import {
 } from './tools.js';
 
 const PORT = Number(process.env.PORT || 4010);
+const API_GATEWAY_URL = (process.env.API_GATEWAY_URL || 'http://api-gateway:3001').replace(/\/+$/, '');
+const INTERNAL_SECRET = process.env.MCP_INTERNAL_SECRET || process.env.DB_ENCRYPTION_SECRET || '';
+
+function extractMcpKey(req: express.Request): string {
+  const auth = typeof req.headers.authorization === 'string' ? req.headers.authorization.trim() : '';
+  if (auth.toLowerCase().startsWith('bearer ')) return auth.slice(7).trim();
+  return typeof req.headers['x-api-key'] === 'string' ? req.headers['x-api-key'].trim() : '';
+}
+
+async function meterMcpRequest(apiKey: string, toolName: string): Promise<{
+  ok: boolean;
+  status: number;
+  error?: string;
+  creditsCharged?: number;
+  creditsRemaining?: number;
+}> {
+  const resp = await fetch(`${API_GATEWAY_URL}/api/mcp-keys/meter`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-internal-secret': INTERNAL_SECRET,
+    },
+    body: JSON.stringify({ apiKey, toolName }),
+  });
+  const data = (await resp.json().catch(() => ({}))) as {
+    ok?: boolean;
+    error?: string;
+    creditsCharged?: number;
+    creditsRemaining?: number;
+  };
+  return {
+    ok: resp.ok && Boolean(data.ok),
+    status: resp.status,
+    error: data.error,
+    creditsCharged: data.creditsCharged,
+    creditsRemaining: data.creditsRemaining,
+  };
+}
 
 function createMcpServer(apiKey?: string) {
   const server = new McpServer({
@@ -87,9 +125,34 @@ app.get('/health', (_req, res) => {
   res.json({ ok: true, service: 'jobscout-mcp', tools: 5 });
 });
 
-// Stateless Streamable HTTP MCP Endpoint (POST /mcp)
+// Paid & Credit-Metered Streamable HTTP MCP Endpoint (POST /mcp)
 app.post('/mcp', async (req, res) => {
-  const apiKey = typeof req.headers['x-api-key'] === 'string' ? req.headers['x-api-key'] : undefined;
+  const apiKey = extractMcpKey(req);
+  const rpcMethod = typeof req.body?.method === 'string' ? req.body.method : 'unknown';
+  const toolName = rpcMethod === 'tools/call' && typeof req.body?.params?.name === 'string'
+    ? req.body.params.name
+    : rpcMethod;
+
+  try {
+    const meter = await meterMcpRequest(apiKey, toolName);
+    if (!meter.ok) {
+      return res.status(meter.status || 401).json({
+        jsonrpc: '2.0',
+        id: req.body?.id ?? null,
+        error: {
+          code: meter.status === 402 ? -32002 : -32001,
+          message: meter.error || 'Paid JobScout MCP API key required.',
+        },
+      });
+    }
+    res.setHeader('X-MCP-Credits-Charged', String(meter.creditsCharged ?? 0));
+    res.setHeader('X-MCP-Credits-Remaining', String(meter.creditsRemaining ?? 0));
+  } catch (err) {
+    return res.status(503).json({
+      error: err instanceof Error ? err.message : 'MCP metering service unavailable',
+    });
+  }
+
   const server = createMcpServer(apiKey);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   res.on('close', () => {

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CONSOLE_URL, submitEnquiry } from '../../shared/api';
+import { submitEnquiry } from '../../shared/api';
 import { useToast } from '../../shared/Toast';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -253,10 +253,7 @@ export default function EnquiryMfe() {
               </button>
 
               <div style={{ textAlign: 'center', paddingTop: 6, borderTop: '1px solid var(--line)', fontSize: 12.5, color: 'var(--ink-soft)' }}>
-                Already have a provisioned JobScout workspace?{' '}
-                <a href={CONSOLE_URL} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', fontWeight: 700, textDecoration: 'none' }}>
-                  Sign In to Console &rarr;
-                </a>
+                Private workspace credentials &amp; login URLs are provisioned directly by our onboarding team upon approval.
               </div>
             </form>
           </div>

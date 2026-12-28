@@ -641,6 +641,50 @@ interface InterviewRow {
               </div>
             </div>
           </div>
+
+          <!-- PAID MCP API KEYS & CREDIT METERING -->
+          <div class="embed-card" style="background:#ffffff">
+            <div class="sec-head">
+              <div>
+                <div class="title-row">
+                  <strong>Paid MCP API Keys (Claude / Cursor / AI Agents)</strong>
+                  <span class="badge badge-amber">Credit-Metered · 1–5 credits/call</span>
+                </div>
+                <p class="muted" style="font-size:12px">Mint a scoped <code>js_mcp_live_...</code> Bearer token to connect external AI agents. Returns <code>HTTP 402</code> when credits reach 0.</p>
+              </div>
+              <button type="button" class="btn btn-sm btn-accent" (click)="mintMcpKey()" [disabled]="mintingMcp()">
+                {{ mintingMcp() ? 'Creating…' : '+ Create Paid MCP Key' }}
+              </button>
+            </div>
+            @if (freshMcpKey()) {
+              <div class="ai-verdict" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+                <div>
+                  <div style="font-size:11px;color:#0369a1">SAVE NOW — SHOWN ONCE ONLY</div>
+                  <code style="font-size:12px">{{ freshMcpKey() }}</code>
+                </div>
+                <button type="button" class="btn btn-sm btn-accent" (click)="copyText(freshMcpKey()!, 'MCP Bearer key copied!')">Copy Key</button>
+              </div>
+            }
+            @for (k of mcpKeys(); track k.id) {
+              <div class="row-card" style="padding:10px 12px">
+                <div>
+                  <div class="title-row">
+                    <strong>{{ k.label }}</strong>
+                    <code>{{ k.key_prefix }}…</code>
+                    <span class="badge" [class.badge-green]="k.is_active && k.credits_balance > 0" [class.badge-rose]="!k.is_active || k.credits_balance === 0">
+                      {{ !k.is_active ? 'REVOKED' : (k.credits_balance + ' credits left') }}
+                    </span>
+                    <span class="badge badge-slate">{{ k.credits_used }} used</span>
+                  </div>
+                </div>
+                @if (k.is_active) {
+                  <button type="button" class="btn btn-sm" (click)="revokeMcpKey(k.id)">Revoke</button>
+                }
+              </div>
+            } @empty {
+              <div class="muted" style="font-size:12px">No MCP keys minted yet. Click <strong>+ Create Paid MCP Key</strong> above.</div>
+            }
+          </div>
         </section>
       }
 
@@ -854,6 +898,9 @@ export class EmployerConsoleComponent implements OnInit {
   readonly ssoMode = signal<'OPTIONAL' | 'CORPORATE_SSO_ONLY'>('OPTIONAL');
   readonly allowedOriginsText = signal('');
   readonly savingEmbed = signal(false);
+  readonly mcpKeys = signal<Array<{ id: string; label: string; key_prefix: string; credits_balance: number; credits_used: number; is_active: boolean }>>([]);
+  readonly freshMcpKey = signal<string | null>(null);
+  readonly mintingMcp = signal(false);
   readonly loading = signal(false);
   readonly employer = signal<EmployerProfile | null>(null);
   readonly stats = signal<EmployerStats>({
@@ -934,6 +981,7 @@ export class EmployerConsoleComponent implements OnInit {
     if (sec === 'jobs') void this.loadJobs();
     if (sec === 'interviews') void this.loadInterviews();
     if (sec === 'assessments') void this.loadAssessments();
+    if (sec === 'careers') void this.loadMcpKeys();
   }
 
   async loadAssessments(): Promise<void> {
@@ -1368,6 +1416,42 @@ export class EmployerConsoleComponent implements OnInit {
   async copyText(text: string, toast: string): Promise<void> {
     await navigator.clipboard?.writeText(text).catch(() => {});
     this.store.showToast(toast);
+  }
+
+  async loadMcpKeys(): Promise<void> {
+    try {
+      const res = await this.store.api<{ keys: Array<any> }>('/api/mcp-keys');
+      this.mcpKeys.set(res.keys || []);
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  async mintMcpKey(): Promise<void> {
+    this.mintingMcp.set(true);
+    try {
+      const res = await this.store.api<{ apiKey: string }>('/api/mcp-keys', {
+        method: 'POST',
+        body: JSON.stringify({ label: `${this.employer()?.company_name || 'Employer'} MCP Key` }),
+      });
+      this.freshMcpKey.set(res.apiKey);
+      this.store.showToast('Paid MCP key created! Copy it now — shown once only.');
+      await this.loadMcpKeys();
+    } catch (err) {
+      this.store.showToast(err instanceof Error ? err.message : 'Failed to create MCP key');
+    } finally {
+      this.mintingMcp.set(false);
+    }
+  }
+
+  async revokeMcpKey(id: string): Promise<void> {
+    try {
+      await this.store.api(`/api/mcp-keys/${id}`, { method: 'DELETE' });
+      this.store.showToast('MCP API key revoked.');
+      await this.loadMcpKeys();
+    } catch (err) {
+      this.store.showToast(err instanceof Error ? err.message : 'Failed to revoke key');
+    }
   }
 
   nextInterviewStage(status: InterviewRow['status']): { status: InterviewRow['status']; label: string } | null {

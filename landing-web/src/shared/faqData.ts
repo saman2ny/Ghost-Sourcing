@@ -133,7 +133,7 @@ export const ALL_FAQS: FaqItem[] = [
   },
   {
     category: 'Security, API & MCP',
-    q: 'Can we connect Claude, ChatGPT, Cursor, or custom agents to JobScout?',
-    a: 'Yes. JobScout ships with a Streamable HTTP Model Context Protocol (MCP) server (POST /mcp) exposing 5 live placement tools plus authenticated REST endpoints (/api/markets/summary, /api/markets/jobs, /api/agent/ask, /api/jobs/ingest). Visit /developers to test live in the sandbox.',
+    q: 'Can we connect Claude, ChatGPT, Cursor, or custom agents to JobScout? Is MCP free?',
+    a: 'JobScout ships with a paid, credit-metered Streamable HTTP MCP server (POST /mcp) requiring a scoped Bearer API key (js_mcp_live_...). Each tool call deducts 1–5 MCP credits (returning HTTP 402 Payment Required when exhausted) and is included in Growth Academy ($249/mo), Hiring Pro ($79/mo), Enterprise, or standalone credit packs ($29 / 10,000 credits).',
   },
 ];
