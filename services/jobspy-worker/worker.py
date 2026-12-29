@@ -49,7 +49,20 @@ SUPPORTED_SITES = {
     "hellowork",
     "zip_recruiter",
 }
-DEFAULT_INDIA_HUBS = ["Chennai", "Bengaluru", "Hyderabad", "Pune", "Mumbai"]
+DEFAULT_INDIA_HUBS = [
+    "Bengaluru",
+    "Chennai",
+    "Hyderabad",
+    "Pune",
+    "Mumbai",
+    "Noida",
+    "Gurugram",
+    "Delhi",
+    "Kolkata",
+    "Ahmedabad",
+    "Kochi",
+    "Coimbatore",
+]
 DEFAULT_GLOBAL_HUBS: list[tuple[str, str]] = [
     ("New York, NY", "USA"),
     ("San Francisco, CA", "USA"),
@@ -93,12 +106,55 @@ FRESH_24H_DOMAIN_MATRIX: list[tuple[str, str, str, str]] = [
 ]
 _SWEEP_LOCK = threading.Lock()
 DEFAULT_DEPARTMENT_MATRIX: dict[str, list[str]] = {
-    "AI & Forward Deployed": ["Forward Deployed Engineer", "AI Engineer", "GenAI Engineer", "Data Engineer"],
-    "Tech & Engineering": ["Software Engineer", "Full Stack Developer", "React", "Python", "DevOps"],
+    "AI & Forward Deployed": ["Forward Deployed Engineer", "AI Engineer", "GenAI Engineer", "Data Engineer", "Data Scientist"],
+    "Tech & Engineering": [
+        "Software Engineer",
+        "Java Developer",
+        "Python Developer",
+        "Full Stack Developer",
+        "React",
+        "Node.js",
+        "DevOps",
+        "Cloud Engineer",
+        "QA Automation",
+        ".NET Developer",
+        "Cybersecurity",
+        "SAP",
+    ],
+    "Product & Design": ["Product Manager", "UI UX Designer", "Business Analyst"],
     "HR & Recruiting": ["HR", "Talent Acquisition", "HRBP"],
-    "Finance & Operations": ["Accountant", "Finance", "Operations", "Supply Chain"],
-    "Sales & Marketing": ["Business Development", "Marketing", "Sales"],
+    "Finance & Operations": ["Accountant", "Finance", "Chartered Accountant", "Operations", "Supply Chain"],
+    "Sales & Marketing": ["Business Development", "Digital Marketing", "Sales"],
+    "Healthcare & Core Engineering": ["Healthcare", "Pharma", "Mechanical Engineer"],
 }
+NAUKRI_DEEP_TERMS: list[tuple[str, str]] = [
+    ("Tech & Engineering", "Software Engineer"),
+    ("Tech & Engineering", "Java Developer"),
+    ("Tech & Engineering", "Python Developer"),
+    ("Tech & Engineering", "Full Stack Developer"),
+    ("Tech & Engineering", "React"),
+    ("Tech & Engineering", "Node.js"),
+    ("Tech & Engineering", "DevOps"),
+    ("Tech & Engineering", "Cloud Engineer"),
+    ("Tech & Engineering", "QA Automation"),
+    ("Tech & Engineering", ".NET Developer"),
+    ("Tech & Engineering", "Cybersecurity"),
+    ("Tech & Engineering", "SAP"),
+    ("AI & Forward Deployed", "AI Engineer"),
+    ("AI & Forward Deployed", "Data Engineer"),
+    ("AI & Forward Deployed", "Data Scientist"),
+    ("Product & Design", "Product Manager"),
+    ("Product & Design", "Business Analyst"),
+    ("HR & Recruiting", "HR"),
+    ("HR & Recruiting", "Talent Acquisition"),
+    ("Finance & Operations", "Finance"),
+    ("Finance & Operations", "Accountant"),
+    ("Finance & Operations", "Operations"),
+    ("Sales & Marketing", "Business Development"),
+    ("Sales & Marketing", "Digital Marketing"),
+    ("Healthcare & Core Engineering", "Healthcare"),
+    ("Healthcare & Core Engineering", "Mechanical Engineer"),
+]
 CHUNK_SIZE = 50
 
 
@@ -335,16 +391,29 @@ def _post_chunks(
         }
         if preserve_sync_status:
             payload["preserveSyncStatus"] = True
-        try:
-            resp = requests.post(url, json=payload, headers=headers, timeout=60)
-            if resp.ok:
-                data = resp.json()
-                total_added += int(data.get("added", 0))
-                total_updated += int(data.get("updated", 0))
-            else:
+        posted = False
+        for attempt in range(1, 4):
+            try:
+                resp = requests.post(url, json=payload, headers=headers, timeout=60)
+                if resp.ok:
+                    data = resp.json()
+                    total_added += int(data.get("added", 0))
+                    total_updated += int(data.get("updated", 0))
+                    posted = True
+                    break
+                if resp.status_code >= 500 and attempt < 3:
+                    time.sleep(2 * attempt)
+                    continue
                 logger.warning("Ingest chunk %s rejected: HTTP %s", idx // CHUNK_SIZE + 1, resp.status_code)
-        except Exception as exc:
-            logger.error("Ingest POST failed: %s", type(exc).__name__)
+                posted = True
+                break
+            except Exception as exc:
+                if attempt < 3:
+                    time.sleep(2 * attempt)
+                    continue
+                logger.error("Ingest POST failed after retries: %s", type(exc).__name__)
+        if not posted:
+            logger.error("Dropped ingest chunk %s (%s rows)", idx // CHUNK_SIZE + 1, len(chunk))
 
     return total_added, total_updated
 
@@ -369,22 +438,31 @@ def run_sync_once() -> None:
     agg_warnings: dict[str, str] = {}
     error_counts_by_site: dict[str, int] = {}
 
-    primary_sites = ["indeed"] if "indeed" in sites else sites[:1]
+    # Treat both Indeed and Naukri as primary boards (Naukri auto-skips non-India hubs inside _scrape_single_query).
+    # Keep stricter WAF/rate-limited boards (LinkedIn / Glassdoor) in secondary_sites.
+    primary_sites = [s for s in ("indeed", "naukri") if s in sites] or sites[:1]
     secondary_sites = [s for s in sites if s not in primary_sites]
     linkedin_429_streak = 0
+    naukri_406_blocked = False
 
     for query in queries:
         dept = str(query.get("department", "General")).strip() or "General"
-        # Pass 1: Indeed first (lowest rate-limit friction) across every term and India hub.
-        rows, errs, warns = _scrape_single_query(query, primary_sites, hours_old, results_wanted, proxies)
+        # Pass 1: Primary boards (Indeed + Naukri for India; Indeed for Global) across every term and hub.
+        # Stop querying Naukri for the remainder of the cycle if it returns HTTP 406 (reCAPTCHA gate).
+        active_primary = [s for s in primary_sites if not (s == "naukri" and naukri_406_blocked)] or ["indeed"]
+        rows, errs, warns = _scrape_single_query(query, active_primary, hours_old, results_wanted, proxies)
         all_jobs.extend(rows)
         counts_by_department[dept] = counts_by_department.get(dept, 0) + len(rows)
         agg_errors.update(errs)
         agg_warnings.update(warns)
         for site_name in errs:
             error_counts_by_site[site_name] = error_counts_by_site.get(site_name, 0) + 1
+        if "406" in str(errs.get("naukri", "")) or "recaptcha" in str(errs.get("naukri", "")).lower():
+            if not naukri_406_blocked:
+                logger.warning("Naukri returned HTTP 406 (reCAPTCHA required); pausing Naukri for remainder of sync cycle")
+            naukri_406_blocked = True
 
-        # Pass 2: Secondary boards (Naukri / LinkedIn / Glassdoor) paced with retry/backoff.
+        # Pass 2: Secondary boards (LinkedIn / Glassdoor) paced with retry/backoff.
         # Without proxies, restrict secondary boards to the primary term per department/hub
         # and cool down LinkedIn after consecutive 429s to prevent IP blocks.
         if secondary_sites and (proxies or bool(query.get("primary_for_dept", False))):
@@ -486,7 +564,7 @@ def _run_ondemand_task(
     if "indeed" in clean_sites:
         clean_sites = ["indeed"] + [s for s in clean_sites if s != "indeed"]
 
-    primary_sites = ["indeed"] if "indeed" in clean_sites else clean_sites[:1]
+    primary_sites = [s for s in ("indeed", "naukri") if s in clean_sites] or clean_sites[:1]
     secondary_sites = [s for s in clean_sites if s not in primary_sites]
     query = {"term": search_term, "location": location, "country_indeed": country_indeed}
 
@@ -752,7 +830,8 @@ def run_fresh_24h_sweep() -> None:
 
         for industry, term, city, country in FRESH_24H_DOMAIN_MATRIX:
             q = {"term": term, "location": city, "country_indeed": country}
-            rows, errs, warns = _scrape_single_query(q, ["indeed"], 24, results_per_query, proxies)
+            fresh_sites = ["indeed", "naukri"] if country.lower() == "india" else ["indeed"]
+            rows, errs, warns = _scrape_single_query(q, fresh_sites, 24, results_per_query, proxies)
             for r in rows:
                 r["industry"] = industry
             all_jobs.extend(rows)
@@ -776,14 +855,91 @@ def run_fresh_24h_sweep() -> None:
         _SWEEP_LOCK.release()
 
 
+def run_naukri_deep_sweep() -> None:
+    """
+    Deep Naukri-focused sweep across all 12 major Indian hiring hubs and 26 high-volume
+    Indian roles (Tech, AI, Product, HR, Finance, Sales, Healthcare, Core Engineering).
+    Posts chunks incrementally after each city so live Industry Talent Markets updates
+    immediately without waiting for the entire sweep to finish.
+    """
+    api_base = os.getenv("API_GATEWAY_URL", "http://api-gateway:3001").strip()
+    secret = os.getenv("JOB_INGEST_SECRET", "").strip()
+    proxies = _load_proxies()
+    hubs = _load_hubs()
+    hours_old = int(os.getenv("NAUKRI_DEEP_HOURS_OLD", "168") or "168")
+    results_per_query = int(os.getenv("NAUKRI_DEEP_RESULTS", "60") or "60")
+
+    total_scraped = 0
+    total_added = 0
+    total_updated = 0
+    per_city: dict[str, int] = {}
+    agg_errors: dict[str, str] = {}
+    agg_warnings: dict[str, str] = {}
+
+    for city in hubs:
+        city_jobs: list[dict[str, Any]] = []
+        city_depts: dict[str, int] = {}
+        city_scraped = 0
+        for idx, (dept, term) in enumerate(NAUKRI_DEEP_TERMS, start=1):
+            q = {"term": term, "location": city, "country_indeed": "India"}
+            rows, errs, warns = _scrape_single_query(q, ["naukri"], hours_old, results_per_query, proxies)
+            if "406" in str(errs.get("naukri", "")) or "recaptcha" in str(errs.get("naukri", "")).lower():
+                logger.warning("Naukri returned HTTP 406 (reCAPTCHA required); stopping deep sweep cleanly")
+                return
+            city_jobs.extend(rows)
+            city_scraped += len(rows)
+            city_depts[dept] = city_depts.get(dept, 0) + len(rows)
+            agg_errors.update(errs)
+            agg_warnings.update(warns)
+            time.sleep(0.35)
+
+            if len(city_jobs) >= 200 or idx == len(NAUKRI_DEEP_TERMS):
+                if city_jobs:
+                    added, updated = _post_chunks(
+                        api_base,
+                        secret,
+                        city_jobs,
+                        city_depts,
+                        agg_errors,
+                        agg_warnings,
+                        preserve_sync_status=True,
+                    )
+                    total_added += added
+                    total_updated += updated
+                    city_jobs = []
+
+        per_city[city] = city_scraped
+        total_scraped += city_scraped
+        logger.info(
+            "Naukri deep city=%s done: scraped=%s cumulative_added=%s cumulative_updated=%s",
+            city,
+            city_scraped,
+            total_added,
+            total_updated,
+        )
+
+    logger.info(
+        "Naukri deep sweep complete: scraped=%s added=%s updated=%s per_city=%s errors=%s",
+        total_scraped,
+        total_added,
+        total_updated,
+        json.dumps(per_city),
+        json.dumps(agg_errors),
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Direct Career Boards JobSpy worker")
     parser.add_argument("--once", action="store_true", help="Run a single sync and exit")
     parser.add_argument("--chennai-sweep", action="store_true", help="Run dedicated Chennai volume sweep and exit")
     parser.add_argument("--global-sweep", action="store_true", help="Run incremental Global Hubs sweep and exit")
     parser.add_argument("--fresh-24h", action="store_true", help="Run Hot <24h domain sweep and exit")
+    parser.add_argument("--naukri-deep", action="store_true", help="Run deep Naukri India multi-city sweep and exit")
     args = parser.parse_args()
 
+    if args.naukri_deep:
+        run_naukri_deep_sweep()
+        return 0
     if args.fresh_24h:
         run_fresh_24h_sweep()
         return 0

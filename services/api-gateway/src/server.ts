@@ -30,6 +30,10 @@ import { createRealPayRoutes } from './routes/realpay.routes';
 import { createSwipeDeckRoutes } from './routes/swipeDeck.routes';
 import { createNotificationRoutes } from './routes/notifications.routes';
 import { createMatchesRoutes } from './routes/matches.routes';
+import { createHiringImporterRoutes } from './routes/hiringImporter.routes';
+import { Pool } from 'pg';
+import { ensureGeoAliasesSeeded } from './services/geoAliasSeed.service';
+import { ensureEmailDomainListsSeeded } from './services/emailDomainCheck.service';
 import {
   createGlobalErrorHandler,
   createRequestLoggerMiddleware,
@@ -235,6 +239,8 @@ async function start() {
   const matchesRouter = createMatchesRoutes(supabase, redis, requireAuth);
   app.use('/api/v1/matches', matchesRouter);
   app.use('/api/v1/recruiter', matchesRouter);
+  // Global Hiring-Post Importer (Text / Screenshot) & Direct-Email Co-Pilot + Public Intake/Takedown
+  app.use('/api/v1', createHiringImporterRoutes(supabase, redis, requireAuth));
   // Unified Backend & Frontend System Logs (strict multi-tenant institute & employer isolation)
   app.use('/api/system-logs', createSystemLogRoutes(env, supabase, requireAuth));
 
@@ -293,7 +299,18 @@ async function start() {
   app.use(createGlobalErrorHandler(env, supabase));
 
   startScheduledRentSync(supabase, redis);
-  void ensureGlobalGeoSeeded();
+  void ensureGlobalGeoSeeded().then(async () => {
+    if (!process.env.DATABASE_URL) return;
+    const seedPool = new Pool({ connectionString: process.env.DATABASE_URL });
+    try {
+      await ensureGeoAliasesSeeded(seedPool);
+      await ensureEmailDomainListsSeeded(seedPool);
+    } catch (e) {
+      console.warn('[Bootstrap] Optional geo-alias/domain seed warning:', (e as Error).message);
+    } finally {
+      await seedPool.end().catch(() => {});
+    }
+  });
 
   app.listen(env.PORT, () => {
     console.log(`[api-gateway] Listening on http://localhost:${env.PORT}`);

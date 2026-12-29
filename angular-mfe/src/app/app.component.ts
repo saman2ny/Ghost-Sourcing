@@ -169,6 +169,9 @@ import { NotificationBellComponent } from './shared/notification-bell.component'
               <a routerLink="/swipe" routerLinkActive="active" class="nav-link">
                 <span>RealPay Swipe Deck</span>
               </a>
+              <a routerLink="/importer" routerLinkActive="active" class="nav-link">
+                <span>Hiring-Post Importer</span>
+              </a>
               <a routerLink="/matches" routerLinkActive="active" class="nav-link">
                 <span>Matches &amp; Chat</span>
               </a>
@@ -274,6 +277,7 @@ import { NotificationBellComponent } from './shared/notification-bell.component'
                 <a routerLink="/markets" routerLinkActive="active" class="nav-link"><span>Industry Talent Markets</span></a>
               }
               <a routerLink="/swipe" routerLinkActive="active" class="nav-link"><span>RealPay Swipe Deck</span></a>
+              <a routerLink="/importer" routerLinkActive="active" class="nav-link"><span>Hiring-Post Importer</span></a>
               @if (store.hasFeature('naukri')) {
                 <div class="nav-group">
                   <button
@@ -710,10 +714,10 @@ export class AppComponent implements OnInit {
       return ['/employer', '/shortlist'].some((p) => clean.startsWith(p));
     }
     if (this.store.isPersonalUser()) {
-      return ['/candidate', '/markets', '/swipe', '/cv-builder', '/prep', '/naukri', '/indeed', '/shine', '/interviews', '/insights', '/logs', '/assess'].some((p) => clean.startsWith(p));
+      return ['/candidate', '/markets', '/swipe', '/importer', '/cv-builder', '/prep', '/naukri', '/indeed', '/shine', '/interviews', '/insights', '/logs', '/assess'].some((p) => clean.startsWith(p));
     }
     // INSTITUTE_ADMIN
-    return ['/candidates', '/cv-builder', '/naukri', '/indeed', '/shine', '/markets', '/swipe', '/interviews', '/insights', '/logs', '/billing', '/batches', '/prep', '/shortlist', '/offers', '/team', '/alerts', '/branding'].some((p) => clean.startsWith(p));
+    return ['/candidates', '/cv-builder', '/naukri', '/indeed', '/shine', '/markets', '/swipe', '/importer', '/interviews', '/insights', '/logs', '/billing', '/batches', '/prep', '/shortlist', '/offers', '/team', '/alerts', '/branding'].some((p) => clean.startsWith(p));
   }
   readonly autoApplyExpanded = signal(false);
   readonly copilotExpanded = signal(false);

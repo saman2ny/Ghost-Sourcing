@@ -368,7 +368,7 @@ services:
       JOBSPY_SITES: ${JOBSPY_SITES:-indeed,naukri,linkedin,glassdoor}
       JOBSPY_HOURS_OLD: ${JOBSPY_HOURS_OLD:-72}
       JOBSPY_RESULTS_WANTED: ${JOBSPY_RESULTS_WANTED:-50}
-      JOBSPY_HUBS: ${JOBSPY_HUBS:-Chennai,Bengaluru,Hyderabad,Pune,Mumbai}
+      JOBSPY_HUBS: ${JOBSPY_HUBS:-Bengaluru,Chennai,Hyderabad,Pune,Mumbai,Noida,Gurugram,Delhi,Kolkata,Ahmedabad,Kochi,Coimbatore}
       JOBSPY_ENABLE_GLOBAL: ${JOBSPY_ENABLE_GLOBAL:-true}
       JOBSPY_PROXIES: ${JOBSPY_PROXIES:-}
       JOBSPY_CRON: ${JOBSPY_CRON:-0 */2 * * *}

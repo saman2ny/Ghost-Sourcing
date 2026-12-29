@@ -16,6 +16,12 @@ const SwipeMfe = lazy(() => import('../mfes/swipe/SwipeMfe'));
 const TermsMfe = lazy(() => import('../mfes/legal/LegalMfe').then((m) => ({ default: m.TermsMfe })));
 const PrivacyMfe = lazy(() => import('../mfes/legal/LegalMfe').then((m) => ({ default: m.PrivacyMfe })));
 const SitemapMfe = lazy(() => import('../mfes/legal/LegalMfe').then((m) => ({ default: m.SitemapMfe })));
+const HiringIntakeMfe = lazy(() =>
+  import('../mfes/legal/HiringIntakeTakedownMfe').then((m) => ({ default: m.HiringIntakeMfe }))
+);
+const TakedownRequestMfe = lazy(() =>
+  import('../mfes/legal/HiringIntakeTakedownMfe').then((m) => ({ default: m.TakedownRequestMfe }))
+);
 
 function ScrollHandler() {
   const { pathname, hash } = useLocation();
@@ -66,6 +72,8 @@ export function App() {
             <Route path="/privacy.html" element={<Navigate to="/privacy" replace />} />
             <Route path="/sitemap" element={<SitemapMfe />} />
             <Route path="/sitemap.html" element={<Navigate to="/sitemap" replace />} />
+            <Route path="/hiring-intake" element={<HiringIntakeMfe />} />
+            <Route path="/takedown" element={<TakedownRequestMfe />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>

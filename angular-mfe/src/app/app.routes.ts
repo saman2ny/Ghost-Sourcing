@@ -89,6 +89,10 @@ export const APP_ROUTES: Routes = [
     loadComponent: () => import('./employer/company-careers.component').then((m) => m.CompanyCareersComponent),
   },
   {
+    path: 'importer',
+    loadComponent: () => import('./importer/hiring-importer.component').then((m) => m.HiringImporterComponent),
+  },
+  {
     path: 'error',
     loadComponent: () => import('./shared/error-page.component').then((m) => m.ErrorPageComponent),
   },
