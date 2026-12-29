@@ -8,7 +8,7 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY sanitize.py worker.py ./
+COPY sanitize.py open_ats_feeds.py worker.py ./
 
 RUN useradd --create-home --shell /usr/sbin/nologin worker \
     && chown -R worker:worker /app

@@ -12,7 +12,7 @@ import { AppEnv } from './env';
 
 export type ModuleName = 'naukri' | 'global';
 export type TenantType = 'INSTITUTE' | 'INDIVIDUAL';
-export type PlatformRole = 'FATHER_ADMIN' | 'INSTITUTE_ADMIN' | 'INDIVIDUAL_USER' | 'OPS_SUPPORT' | 'EMPLOYER_USER';
+export type PlatformRole = 'FATHER_ADMIN' | 'INSTITUTE_ADMIN' | 'INDIVIDUAL_USER' | 'OPS_SUPPORT' | 'EMPLOYER_USER' | 'CONCIERGE_OPERATOR';
 export type PortalStatus =
   | 'NOT_CONNECTED'
   | 'SETUP_IN_PROGRESS'

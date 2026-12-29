@@ -83,7 +83,13 @@ interface PlanOption {
         </div>
       }
 
-      @if (summary(); as s) {
+      <div style="display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--border-subtle,#dbe2ec);padding-bottom:10px">
+        <button type="button" class="btn btn-sm" [class.btn-accent]="activeTab() === 'overview'" (click)="activeTab.set('overview')">Overview</button>
+        <button type="button" class="btn btn-sm" [class.btn-accent]="activeTab() === 'usage'" (click)="activeTab.set('usage')">Usage &amp; Limits ({{ totalFiltered() }})</button>
+        <button type="button" class="btn btn-sm" [class.btn-accent]="activeTab() === 'health'" (click)="activeTab.set('health'); loadHealth()">Data Health &amp; Moderation</button>
+      </div>
+
+      @if (activeTab() === 'overview' && summary(); as s) {
         <div class="kpi-grid">
           <div class="saas-card kpi">
             <span class="muted">B2C Direct Users</span>
@@ -108,6 +114,7 @@ interface PlanOption {
         </div>
       }
 
+      @if (activeTab() === 'usage') {
       <div class="saas-card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
           <h3 style="margin:0;font-size:15px">Accounts &amp; Subscriptions ({{ totalFiltered() }} total &middot; Page {{ page() }} / {{ totalPages() }})</h3>
@@ -155,6 +162,27 @@ interface PlanOption {
           </table>
         </div>
       </div>
+      }
+
+      @if (activeTab() === 'health' && dataHealth(); as dh) {
+        <div class="kpi-grid">
+          <div class="saas-card kpi">
+            <span class="muted">Global Geography</span>
+            <strong>{{ dh.counts['geoCountries'] }} countries</strong>
+            <span class="sub">{{ dh.counts['geoCities'] }} cities &middot; {{ dh.counts['geoAliases'] }} aliases</span>
+          </div>
+          <div class="saas-card kpi">
+            <span class="muted">Email Domain &amp; FX Cache</span>
+            <strong>{{ dh.counts['emailDomains'] }} domains</strong>
+            <span class="sub">{{ dh.counts['fxRates'] }} FX rate pairs cached</span>
+          </div>
+          <div class="saas-card kpi">
+            <span class="muted">Moderation Queue</span>
+            <strong>{{ dh.counts['pendingTakedowns'] }} takedowns</strong>
+            <span class="sub">{{ dh.counts['pendingIntakes'] }} recruiter intake drafts pending</span>
+          </div>
+        </div>
+      }
 
       @if (editing(); as target) {
         <div class="modal-bg" (click)="editing.set(null)">
@@ -213,6 +241,8 @@ export class AdminRealpayOverviewComponent implements OnInit {
   readonly totalFiltered = signal(0);
   readonly editing = signal<AccountRow | null>(null);
   readonly notice = signal<string | null>(null);
+  readonly activeTab = signal<'overview' | 'usage' | 'health'>('overview');
+  readonly dataHealth = signal<{ counts: Record<string, number> } | null>(null);
 
   assignPlanCode = 'institute_starter_in';
   assignSeats: number | null = 25;
@@ -233,6 +263,13 @@ export class AdminRealpayOverviewComponent implements OnInit {
     this.availablePlans.set(Array.isArray(d.availablePlans) ? d.availablePlans : []);
     this.totalPages.set(Number(d.pagination?.totalPages || 1));
     this.totalFiltered.set(Number(d.pagination?.totalFiltered || 0));
+  }
+
+  async loadHealth(): Promise<void> {
+    const r = await fetch('/api/v1/admin/data-health', { credentials: 'include' });
+    if (!r.ok) return;
+    const d = await r.json();
+    this.dataHealth.set(d);
   }
 
   openAssign(row: AccountRow): void {

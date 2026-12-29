@@ -30,6 +30,7 @@ from apscheduler.schedulers.blocking import BlockingScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from sanitize import sanitize_jobspy_row
+from open_ats_feeds import sync_open_ats_and_remote_feeds
 
 logging.basicConfig(
     level=logging.INFO,
@@ -928,6 +929,36 @@ def run_naukri_deep_sweep() -> None:
     )
 
 
+def run_open_ats_sync() -> None:
+    """
+    Syncs Open Public ATS APIs (Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee,
+    Personio) plus the 5 No-Key Remote Feeds (Remotive, Himalayas, Jobicy, Arbeitnow,
+    RemoteOK) with zero proxy overhead and posts chunks to /api/jobs/ingest.
+    """
+    api_base = os.getenv("API_GATEWAY_URL", "http://api-gateway:3001").strip()
+    secret = os.getenv("JOB_INGEST_SECRET", "").strip()
+    rows, counts, errors = sync_open_ats_and_remote_feeds()
+    added, updated = (0, 0)
+    if rows:
+        added, updated = _post_chunks(
+            api_base,
+            secret,
+            rows,
+            {},
+            errors,
+            {},
+            preserve_sync_status=True,
+        )
+    logger.info(
+        "Open ATS & Remote feed sync complete: scraped=%s added=%s updated=%s sources=%s errors=%s",
+        len(rows),
+        added,
+        updated,
+        json.dumps(counts),
+        json.dumps(errors),
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Direct Career Boards JobSpy worker")
     parser.add_argument("--once", action="store_true", help="Run a single sync and exit")
@@ -935,7 +966,12 @@ def main() -> int:
     parser.add_argument("--global-sweep", action="store_true", help="Run incremental Global Hubs sweep and exit")
     parser.add_argument("--fresh-24h", action="store_true", help="Run Hot <24h domain sweep and exit")
     parser.add_argument("--naukri-deep", action="store_true", help="Run deep Naukri India multi-city sweep and exit")
+    parser.add_argument("--open-ats-sync", action="store_true", help="Run Open Public ATS + 5 No-Key Remote Feeds sync and exit")
     args = parser.parse_args()
+
+    if args.open_ats_sync:
+        run_open_ats_sync()
+        return 0
 
     if args.naukri_deep:
         run_naukri_deep_sweep()
@@ -956,10 +992,12 @@ def main() -> int:
     _start_internal_server()
     cron_expr = os.getenv("JOBSPY_CRON", "0 */2 * * *").strip()
     fresh_cron = os.getenv("JOBSPY_FRESH_CRON", "*/30 * * * *").strip()
+    open_ats_cron = os.getenv("JOBSPY_OPEN_ATS_CRON", "15 */4 * * *").strip()
     scheduler = BlockingScheduler(timezone="UTC")
     scheduler.add_job(run_sync_once, CronTrigger.from_crontab(cron_expr), id="jobspy-sync")
     scheduler.add_job(run_fresh_24h_sweep, CronTrigger.from_crontab(fresh_cron), id="jobspy-fresh-24h")
-    logger.info("Scheduled JobSpy worker: full='%s', hot-24h='%s'", cron_expr, fresh_cron)
+    scheduler.add_job(run_open_ats_sync, CronTrigger.from_crontab(open_ats_cron), id="jobspy-open-ats")
+    logger.info("Scheduled JobSpy worker: full='%s', hot-24h='%s', open-ats='%s'", cron_expr, fresh_cron, open_ats_cron)
     scheduler.start()
     return 0
 

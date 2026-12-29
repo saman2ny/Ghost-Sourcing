@@ -31,6 +31,7 @@ import { createSwipeDeckRoutes } from './routes/swipeDeck.routes';
 import { createNotificationRoutes } from './routes/notifications.routes';
 import { createMatchesRoutes } from './routes/matches.routes';
 import { createHiringImporterRoutes } from './routes/hiringImporter.routes';
+import { createConciergeRoutes } from './routes/concierge.routes';
 import { Pool } from 'pg';
 import { ensureGeoAliasesSeeded } from './services/geoAliasSeed.service';
 import { ensureEmailDomainListsSeeded } from './services/emailDomainCheck.service';
@@ -241,6 +242,8 @@ async function start() {
   app.use('/api/v1/recruiter', matchesRouter);
   // Global Hiring-Post Importer (Text / Screenshot) & Direct-Email Co-Pilot + Public Intake/Takedown
   app.use('/api/v1', createHiringImporterRoutes(supabase, redis, requireAuth));
+  // Optional Done-For-You Concierge Add-On (strictly isolated CONCIERGE_OPERATOR queue)
+  app.use('/api/v1/concierge', createConciergeRoutes(requireAuth));
   // Unified Backend & Frontend System Logs (strict multi-tenant institute & employer isolation)
   app.use('/api/system-logs', createSystemLogRoutes(env, supabase, requireAuth));
 

@@ -93,6 +93,10 @@ export const APP_ROUTES: Routes = [
     loadComponent: () => import('./importer/hiring-importer.component').then((m) => m.HiringImporterComponent),
   },
   {
+    path: 'concierge',
+    loadComponent: () => import('./concierge/concierge-console.component').then((m) => m.ConciergeConsoleComponent),
+  },
+  {
     path: 'error',
     loadComponent: () => import('./shared/error-page.component').then((m) => m.ErrorPageComponent),
   },

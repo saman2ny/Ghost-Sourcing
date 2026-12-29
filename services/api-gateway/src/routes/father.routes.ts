@@ -894,5 +894,44 @@ export function createFatherRoutes(
     return res.json({ ok: true, subscription: sub });
   });
 
+  // --------------------------------------------------------------------------
+  // Data Health & Moderation Inbox (Super Admin 3-tab RealPay & Alerts — zero sidebar bloat)
+  // --------------------------------------------------------------------------
+  router.get('/data-health', async (_req, res) => {
+    try {
+      const [rentRuns, geoCountries, geoCities, geoAliases, emailDomains, fxRates, atsBoards, pendingTakedowns, pendingIntakes] =
+        await Promise.all([
+          supabase.from('rent_sync_runs').select('id, provider, status, rows_upserted, error_summary, ran_at').order('ran_at', { ascending: false }).limit(10),
+          supabase.from('geo_countries').select('iso2', { count: 'exact', head: true }),
+          supabase.from('geo_cities').select('id', { count: 'exact', head: true }),
+          supabase.from('geo_place_aliases').select('id', { count: 'exact', head: true }),
+          supabase.from('email_domain_classifications').select('domain', { count: 'exact', head: true }),
+          supabase.from('fx_rates').select('base_currency', { count: 'exact', head: true }),
+          supabase.from('ats_boards').select('id, company, ats_provider, slug, enabled, last_synced_at, last_error').order('updated_at', { ascending: false }).limit(20),
+          supabase.from('public_takedown_requests').select('id, requester_email, target_domain_or_email, reason, status, created_at').eq('status', 'pending').order('created_at', { ascending: false }).limit(20),
+          supabase.from('imported_hiring_posts').select('id, title, company_name, application_domain, domain_classification, created_at').eq('moderation_status', 'pending_review').order('created_at', { ascending: false }).limit(20),
+        ]);
+
+      return res.json({
+        ok: true,
+        counts: {
+          geoCountries: geoCountries.count || 0,
+          geoCities: geoCities.count || 0,
+          geoAliases: geoAliases.count || 0,
+          emailDomains: emailDomains.count || 0,
+          fxRates: fxRates.count || 0,
+          pendingTakedowns: (pendingTakedowns.data || []).length,
+          pendingIntakes: (pendingIntakes.data || []).length,
+        },
+        rentSyncRuns: rentRuns.data || [],
+        atsBoards: atsBoards.data || [],
+        pendingTakedowns: pendingTakedowns.data || [],
+        pendingIntakes: pendingIntakes.data || [],
+      });
+    } catch (e) {
+      return res.status(500).json({ error: (e as Error).message });
+    }
+  });
+
   return router;
 }
