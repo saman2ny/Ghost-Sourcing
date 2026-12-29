@@ -57,10 +57,10 @@ const LAYOUTS: Array<{
   { id: 'stone_sidebar', label: 'Soft Stone Sidebar', category: 'Modern', tags: ['Popular', 'Modern', 'Photo', 'Creative'], accent: '#1f2937', secondary: '#64748b' },
   { id: 'harvard_compact', label: 'Harvard Clean', category: 'Compact', tags: ['Simple', 'Compact', 'First Job'], accent: '#0f172a', secondary: '#334155', compact: true },
   { id: 'modern_right_date', label: 'Modern Clean', category: 'Simple', tags: ['Simple', 'Modern', 'First Job'], accent: '#1e293b', secondary: '#0284c7' },
-  { id: 'timeline_studio', label: 'Visual Timeline', category: 'Creative', tags: ['Modern', 'Creative'], accent: '#0d9488', secondary: '#0284c7' },
-  { id: 'split_magazine', label: 'Editorial Split', category: 'Creative', tags: ['Creative', 'Compact'], accent: '#be123c', secondary: '#f43f5e' },
-  { id: 'swiss_grid', label: 'Swiss Grid', category: 'Simple', tags: ['Simple', 'Modern', 'Compact'], accent: '#4a1c24', secondary: '#b91c1c' },
-  { id: 'tech_terminal', label: 'Creative Dev', category: 'Creative', tags: ['Creative', 'Modern'], accent: '#0f172a', secondary: '#0ea5e9' },
+  { id: 'timeline_studio', label: 'True Blue', category: 'Modern', tags: ['Popular', 'Simple', 'Modern', 'First Job'], accent: '#1d4ed8', secondary: '#2563eb' },
+  { id: 'split_magazine', label: 'Editorial Rule', category: 'Simple', tags: ['Simple', 'Compact', 'First Job'], accent: '#111827', secondary: '#374151', compact: true },
+  { id: 'swiss_grid', label: 'Minimal Swiss', category: 'Modern', tags: ['Simple', 'Modern', 'Compact'], accent: '#0f172a', secondary: '#475569' },
+  { id: 'tech_terminal', label: 'Forest Sidebar Right', category: 'Creative', tags: ['Creative', 'Modern', 'Photo'], accent: '#1e3a2f', secondary: '#2d5a47' },
 ];
 
 const FONTS: Array<{ id: FontKind; label: string; body: string; heading: string }> = [

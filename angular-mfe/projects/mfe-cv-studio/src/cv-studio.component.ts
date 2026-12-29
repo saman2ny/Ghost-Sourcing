@@ -162,13 +162,13 @@ const DEFAULT_CUSTOMIZE: CustomizeConfig = {
   dateFormat: 'MMM YYYY',
   pageFormat: 'A4',
   sidebarSide: 'left',
-  sidebarWidthPct: 40,
+  sidebarWidthPct: 38,
   nameSizePx: 24,
   headingSizePx: 10.5,
   entryTitlePx: 12,
   entryGapPx: 14,
-  marginX: 24,
-  marginY: 22,
+  marginX: 38,
+  marginY: 34,
   datePosition: 'below',
   subtitleStyle: 'regular',
   headingStyle: 'auto',
@@ -1164,23 +1164,23 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
                       <div class="fcv-stepper-row">
                         <span>Left &amp; Right Margin</span>
                         <div class="fcv-stepper">
-                          <button type="button" (click)="patchCust({ marginX: clampNum(cust().marginX - 2, 12, 34) })">&minus;</button>
+                          <button type="button" (click)="patchCust({ marginX: clampNum(cust().marginX - 2, 18, 52) })">&minus;</button>
                           <strong>{{ cust().marginX }}px</strong>
-                          <button type="button" (click)="patchCust({ marginX: clampNum(cust().marginX + 2, 12, 34) })">+</button>
+                          <button type="button" (click)="patchCust({ marginX: clampNum(cust().marginX + 2, 18, 52) })">+</button>
                         </div>
                       </div>
-                      <input type="range" min="12" max="34" step="2" style="width:100%" [ngModel]="cust().marginX" (ngModelChange)="patchCust({ marginX: +$event })" />
+                      <input type="range" min="18" max="52" step="2" style="width:100%" [ngModel]="cust().marginX" (ngModelChange)="patchCust({ marginX: +$event })" />
                     </div>
                     <div>
                       <div class="fcv-stepper-row">
                         <span>Top &amp; Bottom Margin</span>
                         <div class="fcv-stepper">
-                          <button type="button" (click)="patchCust({ marginY: clampNum(cust().marginY - 2, 12, 34) })">&minus;</button>
+                          <button type="button" (click)="patchCust({ marginY: clampNum(cust().marginY - 2, 18, 52) })">&minus;</button>
                           <strong>{{ cust().marginY }}px</strong>
-                          <button type="button" (click)="patchCust({ marginY: clampNum(cust().marginY + 2, 12, 34) })">+</button>
+                          <button type="button" (click)="patchCust({ marginY: clampNum(cust().marginY + 2, 18, 52) })">+</button>
                         </div>
                       </div>
-                      <input type="range" min="12" max="34" step="2" style="width:100%" [ngModel]="cust().marginY" (ngModelChange)="patchCust({ marginY: +$event })" />
+                      <input type="range" min="18" max="52" step="2" style="width:100%" [ngModel]="cust().marginY" (ngModelChange)="patchCust({ marginY: +$event })" />
                     </div>
                   </div>
                 </section>
@@ -1519,29 +1519,42 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
         </div>
       }
 
-      <!-- 200-TEMPLATE GALLERY MODAL -->
+      <!-- FLOWCV-STYLE RESUME TEMPLATES MODAL -->
       @if (galleryOpen()) {
         <div class="gal-backdrop" (click)="galleryOpen.set(false)">
           <div class="gal-modal" (click)="$event.stopPropagation()">
             <div class="gal-head">
               <div>
-                <h3>ATS Resume Template Gallery (200 Presets)</h3>
+                <h3>Resume Templates</h3>
                 <p class="muted" style="margin:2px 0 0;font-size:12.5px">
-                  10 ATS-safe layouts &times; 5 typography pairings &times; 4 header styles &mdash; pair any template with your custom accent color.
+                  Choose a layout — switch templates anytime without losing your content.
                 </p>
               </div>
-              <button type="button" class="btn btn-sm" (click)="galleryOpen.set(false)">Close</button>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <div class="seg-row">
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    [class.active]="galleryUniqueOnly()"
+                    (click)="galleryUniqueOnly.set(true); galleryPage.set(1)"
+                  >
+                    Unique Designs (10)
+                  </button>
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    [class.active]="!galleryUniqueOnly()"
+                    (click)="galleryUniqueOnly.set(false); galleryPage.set(1)"
+                  >
+                    All 200 Variations
+                  </button>
+                </div>
+                <button type="button" class="addc-close" (click)="galleryOpen.set(false)" title="Close">&times;</button>
+              </div>
             </div>
 
             <div class="gal-filters">
-              <input
-                type="search"
-                class="gal-search"
-                [ngModel]="gallerySearch()"
-                (ngModelChange)="gallerySearch.set($event); galleryPage.set(1)"
-                placeholder="Search 200 templates (e.g. Executive, Serif, Tech, Compact, #045)..."
-              />
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
                 <div class="gal-cats">
                   @for (cat of galleryCategories; track cat) {
                     <button
@@ -1554,12 +1567,23 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
                     </button>
                   }
                 </div>
-                <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:#475569">
-                  <button type="button" class="btn btn-sm" [disabled]="galleryPage() <= 1" (click)="galleryPage.set(galleryPage() - 1)">&larr; Prev</button>
-                  <span>Page {{ galleryPage() }} / {{ galleryTotalPages() }} ({{ filteredGalleryTemplates().length }})</span>
-                  <button type="button" class="btn btn-sm" [disabled]="galleryPage() >= galleryTotalPages()" (click)="galleryPage.set(galleryPage() + 1)">Next &rarr;</button>
-                </div>
+                @if (!galleryUniqueOnly()) {
+                  <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:#475569">
+                    <button type="button" class="btn btn-sm" [disabled]="galleryPage() <= 1" (click)="galleryPage.set(galleryPage() - 1)">&larr; Prev</button>
+                    <span>Page {{ galleryPage() }} / {{ galleryTotalPages() }} ({{ filteredGalleryTemplates().length }})</span>
+                    <button type="button" class="btn btn-sm" [disabled]="galleryPage() >= galleryTotalPages()" (click)="galleryPage.set(galleryPage() + 1)">Next &rarr;</button>
+                  </div>
+                }
               </div>
+              @if (!galleryUniqueOnly()) {
+                <input
+                  type="search"
+                  class="gal-search"
+                  [ngModel]="gallerySearch()"
+                  (ngModelChange)="gallerySearch.set($event); galleryPage.set(1)"
+                  placeholder="Search 200 variations (e.g. Atlantic, Mercury, Harvard, Serif, Mono, #045)..."
+                />
+              }
             </div>
 
             <div class="gal-grid">
@@ -1575,12 +1599,12 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
                   </div>
                   <div class="gal-card-meta">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-                      <strong>{{ t.name }}</strong>
+                      <strong>{{ galleryUniqueOnly() ? t.layoutLabel : t.name }}</strong>
                       <span class="gal-ats-tag" [class.safe]="isLinearAtsLayout(t.layout)">
                         {{ isLinearAtsLayout(t.layout) ? 'ATS 99%' : '2-Col' }}
                       </span>
                     </div>
-                    <small>{{ t.fontLabel }} &middot; {{ t.headerStyleLabel }}</small>
+                    <small>{{ t.fontLabel }} &middot; {{ t.tags.slice(0, 3).join(' · ') }}</small>
                   </div>
                 </button>
               }
@@ -1751,23 +1775,24 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
     .fcv-entry-row-main strong { font-size: 13px; color: #0f172a; }
     .fcv-entry-row-main small { font-size: 11.5px; color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .fcv-entry-row-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-    .gal-modal { background: #fff; border-radius: 18px; max-width: 1180px; width: 100%; max-height: 92vh; display: flex; flex-direction: column; padding: 22px 24px; gap: 14px; box-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.35); }
+    .gal-modal { background: #f4f4f1; border-radius: 18px; max-width: 1180px; width: 100%; max-height: 92vh; display: flex; flex-direction: column; padding: 24px 28px; gap: 16px; box-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.38); }
     .gal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-    .gal-head h3 { margin: 0; font-size: 20px; font-weight: 800; color: var(--brand-navy, #0f172a); }
+    .gal-head h3 { margin: 0; font-size: 22px; font-weight: 800; color: var(--brand-navy, #0f172a); }
     .gal-filters { display: flex; flex-direction: column; gap: 10px; }
-    .gal-search { width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 13.5px; box-sizing: border-box; }
-    .gal-cats { display: flex; gap: 7px; flex-wrap: wrap; }
-    .gal-cat-btn { padding: 6px 14px; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: all 0.14s ease; }
-    .gal-cat-btn:hover { border-color: var(--brand-navy, #0f172a); color: var(--brand-navy, #0f172a); }
-    .gal-cat-btn.active { background: var(--brand-navy, #0f172a); border-color: var(--brand-navy, #0f172a); color: #fff; }
-    .gal-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; overflow-y: auto; padding: 4px 4px 10px; }
-    @media (max-width: 980px) { .gal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 640px) { .gal-grid { grid-template-columns: 1fr; } }
-    .gal-card { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 14px; border: 1px solid #e2e8f0; background: #f8fafc; cursor: pointer; text-align: left; transition: all 0.15s ease; }
-    .gal-card:hover { border-color: var(--brand-primary, #0284c7); background: #fff; transform: translateY(-2px); box-shadow: 0 12px 26px -10px rgba(15,23,42,0.2); }
-    .gal-card.active { border-color: var(--brand-primary, #0284c7); background: var(--brand-primary-soft, #e0f2fe); box-shadow: 0 0 0 2px rgba(2,132,199,0.2); }
-    .gal-live-frame { position: relative; width: 100%; height: 370px; overflow: hidden; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; box-shadow: 0 4px 14px -6px rgba(15,23,42,0.12); }
-    .gal-live-sheet { width: 720px; padding: 0; transform: scale(0.44); transform-origin: top left; pointer-events: none; background: #fff; text-align: left; }
+    .gal-search { width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 13.5px; box-sizing: border-box; background: #fff; }
+    .gal-cats { display: flex; gap: 8px; flex-wrap: wrap; }
+    .gal-cat-btn { padding: 7px 16px; border-radius: 999px; border: 1px solid #cbd5e1; background: transparent; color: #1e293b; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.14s ease; }
+    .gal-cat-btn:hover { background: #fff; border-color: #64748b; }
+    .gal-cat-btn.active { background: #fff; border-color: #fff; color: #0f172a; box-shadow: 0 2px 8px rgba(15,23,42,0.08); }
+    .gal-grid { display: grid; grid-template-columns: repeat(3, 320px); justify-content: space-between; gap: 28px 20px; overflow-y: auto; padding: 8px 6px 18px; }
+    @media (max-width: 1100px) { .gal-grid { grid-template-columns: repeat(2, 320px); justify-content: center; } }
+    @media (max-width: 740px) { .gal-grid { grid-template-columns: 320px; justify-content: center; } }
+    .gal-card { width: 320px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 0; border: none; background: transparent; cursor: pointer; text-align: left; transition: transform 0.16s ease; }
+    .gal-card:hover { transform: translateY(-4px); }
+    .gal-live-frame { position: relative; box-sizing: border-box; width: 320px; height: 452px; overflow: hidden; border-radius: 6px; background: #fff; box-shadow: 0 10px 28px -8px rgba(15,23,42,0.16), 0 0 0 1px rgba(15,23,42,0.06); flex-shrink: 0; transition: box-shadow 0.16s ease; }
+    .gal-card:hover .gal-live-frame { box-shadow: 0 18px 38px -10px rgba(15,23,42,0.24), 0 0 0 2px var(--brand-primary, #0284c7); }
+    .gal-card.active .gal-live-frame { box-shadow: 0 16px 34px -10px rgba(2,132,199,0.28), 0 0 0 2.5px var(--brand-primary, #0284c7); }
+    .gal-live-sheet { position: absolute; top: 0; left: 0; width: 794px; height: 1123px; box-sizing: border-box; padding: 0; transform: scale(0.40302); transform-origin: top left; pointer-events: none; background: #fff; text-align: left; overflow: hidden; }
     .gal-card-meta { display: flex; flex-direction: column; gap: 2px; }
     .gal-card-meta strong { font-size: 12.5px; color: #0f172a; }
     .gal-card-meta small { font-size: 11px; color: #64748b; }
@@ -1861,9 +1886,10 @@ export class CvStudioMfeComponent implements OnInit {
   readonly projectLinkOpen = signal(false);
   readonly addContentCatalog = ADD_CONTENT_CATALOG;
   readonly gallerySearch = signal('');
-  readonly galleryCategory = signal('Popular');
+  readonly galleryCategory = signal('All');
+  readonly galleryUniqueOnly = signal(true);
   readonly galleryPage = signal(1);
-  readonly galleryPageSize = 9;
+  readonly galleryPageSize = 12;
   readonly galleryCategories = ['All', 'Popular', 'Simple', 'Modern', 'Creative', 'Photo', 'Compact', 'First Job'];
 
   readonly stage3d = signal(false);
@@ -2073,7 +2099,8 @@ export class CvStudioMfeComponent implements OnInit {
   readonly filteredGalleryTemplates = computed(() => {
     const q = this.gallerySearch().trim().toLowerCase();
     const cat = this.galleryCategory();
-    return this.allTemplates.filter((t) => {
+    const pool = this.galleryUniqueOnly() ? this.allTemplates.slice(0, 10) : this.allTemplates;
+    return pool.filter((t) => {
       if (cat !== 'All' && !t.tags.includes(cat) && t.category !== cat) return false;
       if (!q) return true;
       return (
@@ -2099,98 +2126,90 @@ export class CvStudioMfeComponent implements OnInit {
   renderGalleryPreview(templateId: string): SafeHtml {
     const f = this.form();
     const preset = resolveTemplatePreset(templateId);
-    const previewForm: MasterCvForm = {
-      ...f,
-      templateId,
-      accentColor: preset.defaultAccent,
-      fullName: f.fullName || 'Priya Nair',
-      headline: f.headline || 'Senior Cloud & DevOps Engineer',
-      email: f.email || 'priya.nair@email.com',
-      phone: f.phone || '+91 98765 43210',
-      location: f.location || 'Bengaluru, India',
-      summary:
-        f.summary && f.summary.length > 80
-          ? f.summary
-          : 'Cloud & Platform Engineer with 4+ years building reliable Kubernetes clusters, automated CI/CD pipelines, and cost-efficient AWS infrastructure.',
-      skillsText:
-        this.skillsList().length >= 5
-          ? f.skillsText
-          : 'AWS, Kubernetes, Docker, Terraform, Jenkins, Linux, Python, Prometheus, CI/CD, PostgreSQL',
-      experience:
-        f.experience.length > 0
-          ? f.experience
-          : [
-              {
-                role: 'Cloud DevOps Engineer',
-                company: 'Acme Cloud Systems',
-                startMonth: 'Jun',
-                startYear: '2023',
-                endMonth: '',
-                endYear: '',
-                current: true,
-                location: 'Bengaluru',
-                bulletsText:
-                  'Cut deployment lead time by 62% by migrating 18 microservices to GitOps & EKS.\nReduced monthly AWS spend by 28% through autoscaling and spot node pools.\nBuilt end-to-end Prometheus & Grafana alerting with 99.95% uptime SLA.',
-              },
-              {
-                role: 'Systems Engineer',
-                company: 'Kaveri Tech Solutions',
-                startMonth: 'Jul',
-                startYear: '2021',
-                endMonth: 'May',
-                endYear: '2023',
-                current: false,
-                location: 'Chennai',
-                bulletsText:
-                  'Automated Terraform provisioning across staging and production VPCs.\nContainerized legacy Java & Node.js services with multi-stage Docker builds.',
-              },
-            ],
-      projects:
-        f.projects.length > 0
-          ? f.projects
-          : [
-              {
-                name: 'Zero-Downtime Blue/Green Release Pipeline',
-                techStack: 'Kubernetes, ArgoCD, GitHub Actions, Terraform',
-                bulletsText:
-                  'Designed automated canary rollouts with instant health-check rollback across 3 AWS regions.\nReduced release failures by 78% and cut mean recovery time from 25 min to under 2 min.',
-              },
-              {
-                name: 'Multi-Tenant Cloud Cost & Observability Hub',
-                techStack: 'Python, Prometheus, Grafana, PostgreSQL, Docker',
-                bulletsText:
-                  'Built real-time pod right-sizing alerts and FinOps dashboards tracking 40+ production services.\nIdentified idle compute & storage waste saving $4,200/month across staging environments.',
-              },
-              {
-                name: 'Self-Service Developer Platform (IDP) CLI',
-                techStack: 'Go, Docker, Helm, GitHub OIDC',
-                bulletsText:
-                  'Enabled engineers to scaffold compliant microservices with CI/CD & Vault secrets in 90 seconds.',
-              },
-            ],
-      education:
-        f.education.length > 0
-          ? f.education
-          : [
-              {
-                degree: 'B.E. Computer Science',
-                stream: 'Distributed Systems',
-                institution: 'Anna University',
-                year: '2021',
-                score: '8.7 CGPA',
-              },
-            ],
-      languages:
-        f.languages.length > 0
-          ? f.languages
-          : [
-              { name: 'English', level: 5 },
-              { name: 'Hindi', level: 4 },
-            ],
-      certificationsText:
-        f.certificationsText || 'AWS Certified Solutions Architect · Certified Kubernetes Administrator (CKA)',
-    };
-    return this.sanitizer.bypassSecurityTrustHtml(this.renderAtsHtml(previewForm));
+    const hasRichUserCv = f.experience.length >= 2 && f.education.length >= 1 && this.skillsList().length >= 5;
+    const previewForm: MasterCvForm = hasRichUserCv
+      ? { ...f, templateId, accentColor: preset.defaultAccent }
+      : {
+          ...f,
+          candidateType: 'EXPERIENCED',
+          templateId,
+          accentColor: preset.defaultAccent,
+          showPhoto: true,
+          fullName: f.fullName || 'Priya Nair',
+          headline: f.headline || 'Senior Cloud & Platform Engineer',
+          email: f.email || 'priya.nair@email.com',
+          phone: f.phone || '+91 98765 43210',
+          location: f.location || 'Bengaluru, India',
+          linkedinUrl: f.linkedinUrl || 'linkedin.com/in/priya-nair',
+          githubUrl: f.githubUrl || 'github.com/priyanair',
+          summary:
+            'Results-driven Cloud & Platform Engineer with 5+ years of experience designing high-availability Kubernetes infrastructure, GitOps release pipelines, and FinOps cost optimization across cloud-native environments.',
+          skillsText:
+            'Kubernetes & EKS, Terraform & IaC, AWS Architecture, GitOps & ArgoCD, Python & Go, Prometheus & Grafana, CI/CD Automation, PostgreSQL, Linux Security',
+          experience: [
+            {
+              role: 'Senior Cloud Platform Engineer',
+              company: 'BrightPath Cloud Systems',
+              startMonth: 'Jan',
+              startYear: '2023',
+              endMonth: '',
+              endYear: '',
+              current: true,
+              location: 'Bengaluru, India',
+              bulletsText:
+                'Cut deployment lead time by 62% by migrating 24 microservices to GitOps & Amazon EKS.\nReduced monthly AWS infrastructure spend by 28% via Karpenter autoscaling and spot pools.\nMaintained 99.98% uptime SLA with end-to-end OpenTelemetry, Prometheus, and Grafana.',
+            },
+            {
+              role: 'DevOps & Infrastructure Engineer',
+              company: 'Horizon FinTech Solutions',
+              startMonth: 'Jun',
+              startYear: '2021',
+              endMonth: 'Dec',
+              endYear: '2022',
+              current: false,
+              location: 'Hyderabad, India',
+              bulletsText:
+                'Automated multi-account AWS VPC and RDS provisioning using modular Terraform.\nBuilt zero-downtime canary CI/CD workflows reducing rollback recovery under 2 minutes.',
+            },
+            {
+              role: 'Systems Engineer',
+              company: 'Kaveri Digital Technologies',
+              startMonth: 'Jul',
+              startYear: '2019',
+              endMonth: 'May',
+              endYear: '2021',
+              current: false,
+              location: 'Chennai, India',
+              bulletsText:
+                'Containerized legacy Java and Node.js applications, shrinking image sizes by 54%.\nImplemented automated backup verification and disaster-recovery runbooks.',
+            },
+          ],
+          projects: [
+            {
+              name: 'Multi-Tenant Cloud FinOps & Observability Hub',
+              techStack: 'Go, Prometheus, PostgreSQL, Kubernetes',
+              bulletsText:
+                'Built real-time pod right-sizing recommendations across 40+ services, saving $4,200/month.',
+            },
+          ],
+          education: [
+            {
+              degree: 'B.E. in Computer Science & Engineering',
+              stream: '',
+              institution: 'Anna University',
+              year: '2015 – 2019',
+              score: '8.8 CGPA',
+            },
+          ],
+          languages: [
+            { name: 'English', level: 5 },
+            { name: 'Hindi', level: 4 },
+          ],
+          extraSections: [],
+          certificationsText:
+            'AWS Certified Solutions Architect · Certified Kubernetes Administrator (CKA)',
+        };
+    return this.sanitizer.bypassSecurityTrustHtml(this.renderAtsHtml(previewForm, true));
   }
 
   readonly paperTransform = computed(() => {
@@ -2296,12 +2315,11 @@ export class CvStudioMfeComponent implements OnInit {
   }
 
   isLinearAtsLayout(layout: string): boolean {
-    return !['dark_sidebar', 'stone_sidebar', 'split_magazine', 'swiss_grid'].includes(layout);
+    return !['dark_sidebar', 'stone_sidebar', 'swiss_grid', 'tech_terminal'].includes(layout);
   }
 
   isFullBleedLayout(): boolean {
-    const l = this.activePreset().layout;
-    return l === 'dark_sidebar' || l === 'mercury_flow' || l === 'stone_sidebar';
+    return true;
   }
 
   sectionLabel(sec: string): string {
@@ -3060,15 +3078,15 @@ export class CvStudioMfeComponent implements OnInit {
       .replace(/\*([^*]+)\*/g, '<em>$1</em>');
   }
 
-  private renderAtsHtml(f: MasterCvForm): string {
+  private renderAtsHtml(f: MasterCvForm, isGalleryThumb = false): string {
     const preset = resolveTemplatePreset(f.templateId);
-    const c = this.cust();
+    const c = isGalleryThumb ? DEFAULT_CUSTOMIZE : this.cust();
     const accent = sanitizeHexColor(f.accentColor, preset.defaultAccent);
     const gradEnd = shiftHexForGradient(accent);
     const softTint = hexToSoftTint(accent, 0.09);
     const borderTint = hexToBorderTint(accent);
-    const fontSize = `${this.customFontPx()}px`;
-    const lineHeight = String(this.customLineHeight());
+    const fontSize = `${isGalleryThumb ? 11.5 : this.customFontPx()}px`;
+    const lineHeight = String(isGalleryThumb ? 1.42 : this.customLineHeight());
 
     const fontMap: Record<string, string> = {
       serif: 'Georgia, "Times New Roman", serif',
@@ -3471,7 +3489,7 @@ export class CvStudioMfeComponent implements OnInit {
         ${docFooterHtml}
       </div>`;
 
-      return `<div style="${wrapStyle};display:flex;flex-direction:${c.sidebarSide === 'right' ? 'row-reverse' : 'row'};align-items:stretch;width:100%;min-height:920px;box-sizing:border-box">${left}${right}</div>`;
+      return `<div style="${wrapStyle};display:flex;flex-direction:${c.sidebarSide === 'right' ? 'row-reverse' : 'row'};align-items:stretch;width:100%;min-height:${isGalleryThumb ? '1123px' : '920px'};box-sizing:border-box">${left}${right}</div>`;
     }
 
     const orderSections = (map: Record<'summary' | 'skills' | 'experience' | 'projects' | 'education' | 'certs', string>) =>
@@ -3546,7 +3564,7 @@ export class CvStudioMfeComponent implements OnInit {
             .join('')}</div>`
         : '';
 
-      return `<div style="${wrapStyle};min-height:920px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between"><div>${mHeader}<div style="padding:10px ${c.marginX + 4}px ${c.marginY}px">${orderSections({
+      return `<div style="${wrapStyle};min-height:${isGalleryThumb ? '1123px' : '920px'};box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between"><div>${mHeader}<div style="padding:14px ${c.marginX + 6}px ${c.marginY}px">${orderSections({
         summary: f.summary ? `${mBanner('Summary')}<p style="margin:0;color:#2F363D;line-height:1.5">${this.esc(f.summary)}</p>` : '',
         experience: `${mBanner('Professional Experience')}${mExp}`,
         projects: f.projects.length ? `${mBanner(projTitle)}${renderProjBlocks(false)}` : '',
@@ -3655,7 +3673,7 @@ export class CvStudioMfeComponent implements OnInit {
         </div>
         ${docFooterHtml}
       </div>`;
-      return `<div style="${wrapStyle};display:flex;flex-direction:${c.sidebarSide === 'right' ? 'row-reverse' : 'row'};align-items:stretch;width:100%;min-height:920px;box-sizing:border-box">${sLeft}${sRight}</div>`;
+      return `<div style="${wrapStyle};display:flex;flex-direction:${c.sidebarSide === 'right' ? 'row-reverse' : 'row'};align-items:stretch;width:100%;min-height:${isGalleryThumb ? '1123px' : '920px'};box-sizing:border-box">${sLeft}${sRight}</div>`;
     }
 
     // 5. HARVARD CLEAN COMPACT (Olivia Bennett FlowCV style — Centered Serif Name + Thin Full Rules + Right Dates)
@@ -3713,7 +3731,7 @@ export class CvStudioMfeComponent implements OnInit {
             .map((e) => {
               const dates = formatDateRange(e);
               const bullets = e.bulletsText.split('\n').map((b) => b.trim()).filter(Boolean).map((b) => `<li style="margin-bottom:2px">${this.esc(b)}</li>`).join('');
-              return `<div style="display:flex;justify-content:space-between;gap:14px;margin-bottom:${c.entryGapPx}px"><div style="flex:1;min-width:0"><div><strong style="font-size:${c.entryTitlePx}px;color:#0f172a">${this.esc(e.role || 'Role')}</strong>, <em style="color:#334155">${this.esc(e.company || 'Company')}</em></div>${bullets ? `<ul style="margin:4px 0 0;padding-left:15px;color:#2F363D;line-height:1.45">${bullets}</ul>` : ''}</div><div style="flex:0 0 24%;width:24%;text-align:right;font-size:10.5px;color:${dateColor};line-height:1.4"><div>${dates}</div>${e.location ? `<div>${this.esc(e.location)}</div>` : ''}</div></div>`;
+              return `<div style="display:flex;justify-content:space-between;gap:14px;margin-bottom:${c.entryGapPx}px"><div style="flex:1;min-width:0"><div><strong style="font-size:${c.entryTitlePx}px;color:#0f172a">${this.esc(e.role || 'Role')}</strong>, <em style="color:#334155">${this.esc(e.company || 'Company')}</em></div>${bullets ? `<ul style="margin:4px 0 0;padding-left:15px;color:#2F363D;line-height:1.45">${bullets}</ul>` : ''}</div><div style="flex:0 0 26%;width:26%;text-align:right;font-size:10px;color:${dateColor};line-height:1.4;white-space:nowrap"><div>${dates}</div>${e.location ? `<div style="white-space:normal">${this.esc(e.location)}</div>` : ''}</div></div>`;
             })
             .join('')
         : emptyGuide(expTitle, 'Add roles in Content');
@@ -3722,7 +3740,7 @@ export class CvStudioMfeComponent implements OnInit {
             .map((ed) => `<div style="display:flex;justify-content:space-between;gap:14px;margin-bottom:8px"><span><strong>${this.esc(ed.degree)}${ed.stream ? ` — ${this.esc(ed.stream)}` : ''}</strong>, <em>${this.esc(ed.institution)}</em></span><span style="text-align:right;font-size:10.5px;color:${dateColor}">${this.esc(ed.year)}${ed.score ? ` · ${this.esc(ed.score)}` : ''}</span></div>`)
             .join('')
         : emptyGuide('Education', 'Add degree & university');
-      return `<div style="${wrapStyle};padding:${c.marginY}px ${c.marginX}px;min-height:900px;box-sizing:border-box">${aHdr}${orderSections({
+      return `<div style="${wrapStyle};padding:${Math.max(24, c.marginY)}px ${Math.max(28, c.marginX + 4)}px;min-height:920px;box-sizing:border-box">${aHdr}${orderSections({
         summary: f.summary ? `${aBanner('Summary')}<p style="margin:0;color:#2F363D;line-height:1.5">${this.esc(f.summary)}</p>` : '',
         experience: `${aBanner('Professional Experience')}${aExp}`,
         projects: visibleProjects.length ? `${aBanner(projTitle)}${renderProjBlocks(false)}` : '',
@@ -3732,53 +3750,119 @@ export class CvStudioMfeComponent implements OnInit {
       })}${renderExtraSectionsHtml((t) => aBanner(t))}${docFooterHtml}</div>`;
     }
 
-    // 7. VISUAL TIMELINE STUDIO (Bold colored top bar + vertical dot timeline)
+    // 7. TRUE BLUE (Exact FlowCV "True Blue" — Clean Sans/Serif, Royal Blue Headings & Thin Rules, Right Dates)
     if (preset.layout === 'timeline_studio') {
-      const hdr = `<div style="border-top:6px solid ${accent};padding-top:12px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;border-bottom:1px solid #e2e8f0;padding-bottom:10px">
-        <div><div style="font-family:${preset.headingFontFamily};font-size:22px;font-weight:800;color:#0f172a">${this.esc(fullName)}</div><div style="font-size:13px;font-weight:700;color:${accent};margin-top:2px">${this.esc(f.headline)}</div></div>
-        <div style="font-size:10.5px;color:#475569;text-align:right">${contactParts.slice(0, 3).join('<br>')}</div>
+      const tbSec = (title: string) =>
+        `<div style="font-family:${activeHeadingFont};font-size:${c.headingSizePx}px;font-weight:700;text-transform:${headingTextTransform};letter-spacing:.07em;color:${accent};border-bottom:1.5px solid ${borderTint};padding-bottom:3px;margin:15px 0 8px">${title}</div>`;
+      const tbHdr = `<div style="text-align:center;margin-bottom:10px">
+        <div style="font-family:${activeHeadingFont};font-size:${c.nameSizePx + 2}px;font-weight:700;color:#0f172a;line-height:1.15">${this.esc(fullName)}</div>
+        <div style="font-size:13px;font-weight:600;color:${accent};margin-top:3px">${this.esc(f.headline)}</div>
+        <div style="font-size:10.5px;color:#475569;margin-top:5px">${contactParts.join(' &middot; ')}</div>
       </div>`;
-      return `<div style="${wrapStyle}">${hdr}${orderSections({
-        summary: f.summary ? `${secHeading('About')}<p style="margin:0 0 8px;color:#334155">${this.esc(f.summary)}</p>` : '',
-        skills: skills.length ? `${secHeading('Skills & Stack')}${renderSkillPills()}` : '',
-        experience: expContent,
-        projects: projCardContent,
-        education: eduContent,
-        certs: certsBlock,
-      })}${renderExtraSectionsHtml()}${docFooterHtml}</div>`;
+      const tbExp = f.experience.length
+        ? f.experience
+            .map((e) => {
+              const dates = formatDateRange(e);
+              const bullets = e.bulletsText.split('\n').map((b) => b.trim()).filter(Boolean).map((b) => `<li style="margin-bottom:2px">${this.esc(b)}</li>`).join('');
+              return `<div style="margin-bottom:${c.entryGapPx}px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><span><strong style="font-size:${c.entryTitlePx}px;color:#0f172a">${this.esc(e.company || 'Company')}</strong>, <em style="color:${accent}">${this.esc(e.role || 'Role')}</em></span><span style="font-size:10.5px;color:${dateColor};white-space:nowrap">${dates}${e.location ? ` | ${this.esc(e.location)}` : ''}</span></div>${bullets ? `<ul style="margin:4px 0 0;padding-left:16px;color:#2F363D;line-height:1.45">${bullets}</ul>` : ''}</div>`;
+            })
+            .join('')
+        : emptyGuide(expTitle, 'Add roles in Content');
+      const tbEdu = f.education.length
+        ? f.education
+            .map((ed) => `<div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:6px"><span><strong>${this.esc(ed.degree)}${ed.stream ? ` — ${this.esc(ed.stream)}` : ''}</strong>, <em>${this.esc(ed.institution)}</em></span><span style="font-size:10.5px;color:${dateColor};white-space:nowrap">${this.esc(ed.year)}${ed.score ? ` | ${this.esc(ed.score)}` : ''}</span></div>`)
+            .join('')
+        : emptyGuide('Education', 'Add degree & university');
+      return `<div style="${wrapStyle};padding:${c.marginY}px ${c.marginX}px;min-height:${isGalleryThumb ? '1123px' : '920px'};box-sizing:border-box">${tbHdr}${orderSections({
+        summary: f.summary ? `${tbSec('Summary')}<p style="margin:0;color:#2F363D;line-height:1.48">${this.esc(f.summary)}</p>` : '',
+        experience: `${tbSec('Professional Experience')}${tbExp}`,
+        projects: visibleProjects.length ? `${tbSec(projTitle)}${renderProjBlocks(false)}` : '',
+        education: `${tbSec('Education')}${tbEdu}`,
+        skills: skills.length ? `${tbSec('Skills')}${renderSkillsCustom('grid3', false)}` : '',
+        certs: certs.length ? `${tbSec('Certificates')}<p style="margin:0;color:#2F363D">${certs.map((ct) => this.esc(ct)).join(' · ')}</p>` : '',
+      })}${renderExtraSectionsHtml((t) => tbSec(t))}${docFooterHtml}</div>`;
     }
 
-    // 4. EDITORIAL MAGAZINE SPLIT (Flex 63% left + 37% right skill meters)
+    // 8. EDITORIAL RULE (Exact FlowCV "Editorial Rule" — Left Classic Serif, Crisp Full Black Rules, Pipe-Separated Skills)
     if (preset.layout === 'split_magazine') {
-      const hdr = `<div style="padding-bottom:12px;margin-bottom:12px;border-bottom:3px solid ${accent}">
-        <div style="font-size:10px;text-transform:uppercase;letter-spacing:.2em;color:${accent};font-weight:800;margin-bottom:3px">CURRICULUM VITAE</div>
-        <div style="font-family:${activeHeadingFont};font-size:${c.nameSizePx}px;font-weight:800;letter-spacing:-.02em;color:#0f172a;line-height:1.1">${this.esc(fullName)}</div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:5px;flex-wrap:wrap;gap:6px"><span style="font-size:12.5px;font-weight:700;color:${accent}">${this.esc(f.headline)}</span><span style="font-size:10.5px;color:#475569">${contact}</span></div>
+      const erSec = (title: string) =>
+        `<div style="font-family:${activeHeadingFont};font-size:${c.headingSizePx}px;font-weight:700;text-transform:${headingTextTransform};letter-spacing:.08em;color:#111827;border-bottom:1.5px solid #111827;padding-bottom:3px;margin:15px 0 8px">${title}</div>`;
+      const erHdr = `<div style="border-bottom:2px solid #111827;padding-bottom:10px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
+        <div>
+          <div style="font-family:${activeHeadingFont};font-size:${c.nameSizePx + 2}px;font-weight:700;color:#111827;line-height:1.1">${this.esc(fullName)}</div>
+          <div style="font-size:13px;color:#374151;margin-top:3px">${this.esc(f.headline)}</div>
+        </div>
+        <div style="font-size:10.5px;color:#4B5563;text-align:right;line-height:1.45">${contactParts.slice(0, 2).join(' | ')}<br>${contactParts.slice(2, 4).join(' | ')}</div>
       </div>`;
-      const body = `<div style="display:flex;flex-direction:row;align-items:flex-start;gap:16px">
-        <div style="flex:1;min-width:0">${f.summary ? `${secHeading('Editorial Summary')}<p style="margin:0 0 8px;color:#334155">${this.esc(f.summary)}</p>` : ''}${f.experience.length ? `${secHeading(expTitle)}${renderExpBlocks(false, false)}` : ''}${visibleProjects.length ? `${secHeading(projTitle)}${renderProjBlocks(false)}` : ''}${renderExtraSectionsHtml()}</div>
-        <div style="flex:0 0 36%;width:36%;box-sizing:border-box;background:${softTint};padding:12px;border-radius:8px;border:1px solid ${borderTint}">${skills.length ? `${secHeading('Skill Strength')}${renderSkillMeters()}` : ''}${f.education.length ? `${secHeading('Education')}${renderEduBlocks()}` : ''}${certs.length ? `${secHeading('Certifications')}<div style="font-size:11px;color:#334155">${certs.map((ct) => this.esc(ct)).join('<br>')}</div>` : ''}</div>
-      </div>`;
-      return `<div style="${wrapStyle}">${hdr}${body}${docFooterHtml}</div>`;
+      const erExp = f.experience.length
+        ? f.experience
+            .map((e) => {
+              const dates = formatDateRange(e);
+              const bullets = e.bulletsText.split('\n').map((b) => b.trim()).filter(Boolean).map((b) => `<li style="margin-bottom:2px">${this.esc(b)}</li>`).join('');
+              return `<div style="margin-bottom:${c.entryGapPx}px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><strong style="font-size:${c.entryTitlePx}px;color:#111827">${this.esc(e.role || 'Role')} — ${this.esc(e.company || 'Company')}</strong><span style="font-size:10.5px;color:#4B5563;white-space:nowrap">${dates}${e.location ? `, ${this.esc(e.location)}` : ''}</span></div>${bullets ? `<ul style="margin:4px 0 0;padding-left:16px;color:#1F2937;line-height:1.44">${bullets}</ul>` : ''}</div>`;
+            })
+            .join('')
+        : emptyGuide(expTitle, 'Add roles in Content');
+      return `<div style="${wrapStyle};padding:${c.marginY}px ${c.marginX}px;min-height:${isGalleryThumb ? '1123px' : '920px'};box-sizing:border-box">${erHdr}${orderSections({
+        summary: f.summary ? `${erSec('Profile')}<p style="margin:0;color:#1F2937;line-height:1.46">${this.esc(f.summary)}</p>` : '',
+        experience: `${erSec('Experience')}${erExp}`,
+        projects: visibleProjects.length ? `${erSec(projTitle)}${renderProjBlocks(false)}` : '',
+        education: `${erSec('Education')}${renderEduBlocks()}`,
+        skills: skills.length ? `${erSec('Skills')}<p style="margin:0;color:#1F2937;line-height:1.5">${skills.map((s) => this.esc(s)).join(' &nbsp;|&nbsp; ')}</p>` : '',
+        certs: certs.length ? `${erSec('Certificates')}<p style="margin:0;color:#1F2937">${certs.map((ct) => this.esc(ct)).join(' &nbsp;|&nbsp; ')}</p>` : '',
+      })}${renderExtraSectionsHtml((t) => erSec(t))}${docFooterHtml}</div>`;
     }
 
-    // 9. SWISS GRAPHIC GRID (Flex architectural left-label / right-content grid)
+    // 9. MINIMAL SWISS (Clean Architectural Left-Rail Grid — Crisp Plain Typography, Zero Loud Pills)
     if (preset.layout === 'swiss_grid') {
       const row = (label: string, content: string) =>
         content
-          ? `<div style="display:flex;flex-direction:row;gap:14px;padding:10px 0;border-top:1.5px solid #e2e8f0"><div style="flex:0 0 22%;width:22%;font-family:${activeHeadingFont};font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.12em;color:${accent}">${label}</div><div style="flex:1;min-width:0">${content}</div></div>`
+          ? `<div style="display:flex;flex-direction:row;gap:18px;padding:12px 0;border-top:1px solid #e2e8f0"><div style="flex:0 0 22%;width:22%;font-family:${activeHeadingFont};font-size:${c.headingSizePx}px;font-weight:700;text-transform:${headingTextTransform};letter-spacing:.08em;color:${headingColor};padding-top:2px">${label}</div><div style="flex:1;min-width:0">${content}</div></div>`
           : '';
-      const hdr = `<div style="padding-bottom:10px"><div style="font-family:${activeHeadingFont};font-size:${c.nameSizePx}px;font-weight:900;letter-spacing:-.02em;color:#0f172a">${this.esc(fullName)}</div><div style="font-size:13px;font-weight:700;color:${accent};margin-top:2px">${this.esc(f.headline)}</div><div style="font-size:11px;color:#475569;margin-top:4px">${contact}</div></div>`;
-      return `<div style="${wrapStyle}">${hdr}${row('Summary', f.summary ? `<p style="margin:0;color:#334155">${this.esc(f.summary)}</p>` : '')}${row('Skills', renderSkillPills())}${row(expTitle, renderExpBlocks(false, false))}${row(projTitle, renderProjBlocks(false))}${row('Education', renderEduBlocks())}${row('Certs', certs.length ? certs.map((ct) => this.esc(ct)).join(' · ') : '')}${renderExtraSectionsHtml()}${docFooterHtml}</div>`;
+      const hdr = `<div style="padding-bottom:14px"><div style="font-family:${activeHeadingFont};font-size:${c.nameSizePx + 2}px;font-weight:800;letter-spacing:-.02em;color:#0f172a">${this.esc(fullName)}</div><div style="font-size:13px;font-weight:600;color:${c.accentOnTitle ? accent : '#475569'};margin-top:3px">${this.esc(f.headline)}</div><div style="font-size:10.5px;color:#64748b;margin-top:5px">${contact}</div></div>`;
+      return `<div style="${wrapStyle};padding:${c.marginY}px ${c.marginX}px;min-height:${isGalleryThumb ? '1123px' : '920px'};box-sizing:border-box">${hdr}${row('Profile', f.summary ? `<p style="margin:0;color:#334155;line-height:1.48">${this.esc(f.summary)}</p>` : '')}${row('Experience', renderExpBlocks(false, false))}${row(projTitle, renderProjBlocks(false))}${row('Education', renderEduBlocks())}${row('Skills', renderSkillsCustom('grid3', false))}${row('Certificates', certs.length ? certs.map((ct) => this.esc(ct)).join(' · ') : '')}${renderExtraSectionsHtml()}${docFooterHtml}</div>`;
     }
 
-    // 10. CREATIVE DEV STUDIO (Dark terminal window header + colored dots + tech stack badges)
-    const devHdr = `<div style="background:#0f172a;color:#f8fafc;border-radius:10px;padding:14px 16px;margin-bottom:12px;border-bottom:3px solid ${accent}">
-      <div style="display:flex;gap:5px;margin-bottom:8px"><span style="width:8px;height:8px;border-radius:999px;background:#fb7185"></span><span style="width:8px;height:8px;border-radius:999px;background:#fbbf24"></span><span style="width:8px;height:8px;border-radius:999px;background:#34d399"></span></div>
-      <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:${c.nameSizePx}px;font-weight:800">${this.esc(fullName)}</div>
-      <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#38bdf8;margin-top:2px">&gt; ${this.esc(f.headline)}</div>
-      <div style="font-size:10.5px;color:#94a3b8;margin-top:5px">${contact}</div>
+    // 10. FOREST SIDEBAR RIGHT (Full-Bleed 63% Crisp White Left Column + 37% Deep Forest Right Sidebar)
+    const frBanner = (label: string) =>
+      `<div style="background:rgba(255,255,255,0.12);padding:5px 10px;border-radius:2px;margin:18px 0 10px;font-family:${activeHeadingFont};font-size:${c.headingSizePx}px;font-weight:700;text-transform:${headingTextTransform};letter-spacing:.08em;color:#FFFFFF;text-align:center">${label}</div>`;
+    const flBanner = (label: string, first = false) =>
+      `<div style="border-bottom:1.5px solid ${accent};padding-bottom:3px;margin:${first ? '0' : '16px'} 0 10px;font-family:${activeHeadingFont};font-size:${c.headingSizePx}px;font-weight:700;text-transform:${headingTextTransform};letter-spacing:.08em;color:${headingColor}">${label}</div>`;
+    const frAvatar = f.showPhoto
+      ? safePhoto
+        ? `<div style="margin:0 auto 16px;width:${c.photoSizePx}px;height:${c.photoSizePx}px;border-radius:${photoRadius};border:${photoBorderCss};overflow:hidden"><img src="${safePhoto}" alt="" style="width:100%;height:100%;object-fit:cover;display:block" /></div>`
+        : `<div style="margin:0 auto 16px;width:${c.photoSizePx}px;height:${c.photoSizePx}px;border-radius:${photoRadius};background:rgba(255,255,255,0.14);border:${photoBorderCss};display:flex;align-items:center;justify-content:center;font-family:${activeHeadingFont};font-size:30px;font-weight:700;color:#FFFFFF">${this.esc(initials)}</div>`
+      : '';
+    const frContacts: Array<{ icon: string; val: string }> = [
+      { icon: 'mail', val: f.email.trim() },
+      { icon: 'phone', val: f.phone.trim() },
+      { icon: 'pin', val: f.location.trim() },
+      { icon: 'linkedin', val: f.linkedinUrl.trim().replace(/^https?:\/\/(www\.)?/i, '') },
+    ].filter((x) => Boolean(x.val));
+    const frLeft = `<div style="flex:1;min-width:0;box-sizing:border-box;padding:${c.marginY + 2}px ${c.marginX}px;background:#FFFFFF;color:#2F363D;display:flex;flex-direction:column;justify-content:space-between">
+      <div>
+        <div style="margin-bottom:16px">
+          <div style="font-family:${activeHeadingFont};font-size:${c.nameSizePx + 2}px;font-weight:700;color:#0f172a;line-height:1.15">${this.esc(fullName)}</div>
+          <div style="font-size:13.5px;font-weight:600;color:${accent};margin-top:3px">${this.esc(f.headline)}</div>
+        </div>
+        ${f.summary ? `${flBanner('Profile', true)}<p style="margin:0;color:#334155;line-height:1.5">${this.esc(f.summary)}</p>` : ''}
+        ${flBanner('Professional Experience', !f.summary)}${renderExpBlocks(false, false)}
+        ${visibleProjects.length ? `${flBanner(projTitle)}${renderProjBlocks(false)}` : ''}
+        ${flBanner('Education')}${renderEduBlocks()}
+        ${renderExtraSectionsHtml((t) => flBanner(t))}
+      </div>
+      ${docFooterHtml}
     </div>`;
-    return `<div style="${wrapStyle}">${devHdr}${skills.length ? `${secHeading('Tech Stack')}${renderSkillPills()}` : ''}${f.summary ? `${secHeading('Overview')}<p style="margin:0 0 6px;color:#334155">${this.esc(f.summary)}</p>` : ''}${f.experience.length ? `${secHeading(expTitle)}${renderExpBlocks(false, true)}` : ''}${visibleProjects.length ? `${secHeading(projTitle)}${renderProjBlocks(true)}` : ''}${f.education.length ? `${secHeading('Education')}${renderEduBlocks()}` : ''}${certsBlock}${renderExtraSectionsHtml()}${docFooterHtml}</div>`;
+    const frRight = `<div style="flex:0 0 37%;width:37%;box-sizing:border-box;background:${accent};color:#FFFFFF;padding:${c.marginY + 2}px 22px">
+      ${frAvatar}
+      ${frBanner('Contact')}
+      <div style="display:flex;flex-direction:column;gap:7px;font-size:10.5px;color:#DCE3EA">
+        ${frContacts.map((ct) => `<div style="display:flex;align-items:flex-start;gap:8px">${svgIcon(ct.icon, '#FFFFFF', 11.5)}<span style="word-break:break-word">${this.esc(ct.val)}</span></div>`).join('')}
+      </div>
+      ${skills.length ? `${frBanner('Skills')}${renderSkillsCustom('bullets', true)}` : ''}
+      ${langs.length ? `${frBanner('Languages')}<div style="display:flex;flex-direction:column;gap:8px">${langs.map((l) => `<div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#DCE3EA"><span>${this.esc(l.name)}</span>${renderLangDots(l.level, true)}</div>`).join('')}</div>` : ''}
+      ${certs.length ? `${frBanner('Certificates')}<div style="display:flex;flex-direction:column;gap:7px;font-size:10.5px;color:#FFFFFF">${certs.map((ct) => `<div>&bull; ${this.esc(ct)}</div>`).join('')}</div>` : ''}
+    </div>`;
+    return `<div style="${wrapStyle};display:flex;flex-direction:row;align-items:stretch;width:100%;min-height:${isGalleryThumb ? '1123px' : '920px'};box-sizing:border-box">${frLeft}${frRight}</div>`;
   }
 }
