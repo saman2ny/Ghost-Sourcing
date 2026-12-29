@@ -1,206 +1,565 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
-const PLANS = [
-  {
-    badge: 'Individual B2C',
-    badgeClass: 'pill pill-green',
-    name: 'Job Seeker Pro',
-    monthly: '$12',
-    annual: '$9',
-    sub: 'USD / month (excl. taxes) · 1 seat',
-    items: ['Full Industry Talent Markets access', 'ATS CV Studio (100K AI tokens/mo)', 'Global ATS, Indeed & regional queues', 'AI Interview Prep & alerts'],
-    cta: 'Get Started',
-    ctaClass: 'btn',
-    to: '/enquiry?plan=individual',
-  },
-  {
-    badge: 'B2B Starter',
-    badgeClass: 'pill',
-    name: 'Starter Institute',
-    monthly: '$99',
-    annual: '$79',
-    sub: 'USD / month (excl. taxes) · up to 25 seats',
-    items: ['25 active candidate seats', '500K monthly AI token wallet', 'Global ATS, Indeed & regional queues', 'Industry Talent Markets & Logs', 'Batches & Outcomes tracking'],
-    cta: 'Request Starter',
-    ctaClass: 'btn',
-    to: '/enquiry?plan=starter',
-  },
-  {
-    badge: 'Most Popular',
-    badgeClass: 'pill pill-orange',
-    name: 'Growth Academy',
-    monthly: '$249',
-    annual: '$199',
-    sub: 'USD / month (excl. taxes) · up to 100 seats',
-    items: ['100 active candidate seats', '2M monthly AI token wallet', 'ATS CV Studio & AI Interview Prep', 'JobScout MCP Server & AI Agent API', 'Offers, compensation & placement fees'],
-    cta: 'Book Growth Demo',
-    ctaClass: 'btn btn-primary',
-    to: '/enquiry?plan=growth',
-    highlight: true,
-  },
-  {
-    badge: 'Custom Scale',
-    badgeClass: 'pill pill-blue',
-    name: 'Enterprise',
-    monthly: 'Custom',
-    annual: 'Custom',
-    sub: '500+ seats · dedicated SLA',
-    items: ['Unlimited organizations & seats', 'White-Label domain & branding', 'Dedicated REST API, MCP & Webhooks', 'Custom ATS board connectors', 'Priority onboarding & support'],
-    cta: 'Contact Sales',
-    ctaClass: 'btn btn-dark',
-    to: '/enquiry?plan=enterprise',
-  },
-];
+interface DbPlanRow {
+  code: string;
+  displayName: string;
+  audience: 'b2c' | 'b2b' | 'enterprise';
+  marketScope: 'india' | 'global' | 'all';
+  enabledPortals: string[];
+  portalModes: Record<string, string>;
+  monthlyApplyLimit: number | null;
+  monthlyTailorLimit: number | null;
+  maxSeats: number | null;
+  dailyRightSwipeLimit: number | null;
+  autoApplyEnabled: boolean;
+  remoteHighSurplusFilter: boolean;
+  factLockedTailoringEnabled: boolean;
+  watermarkFreeExport: boolean;
+  roiEmbedEnabled: boolean;
+  cohortDedupDashboard: boolean;
+  price: {
+    currency: 'INR' | 'USD';
+    amountMinor: number;
+    extraSeatPriceMinor: number | null;
+    formatted: string;
+    billingInterval: string;
+    provider: string;
+  };
+}
+
+const PORTAL_LABELS: Record<string, string> = {
+  naukri: 'Naukri',
+  indeed: 'Indeed',
+  shine: 'Shine',
+  company_direct: 'Direct Career Pages',
+  linkedin_copilot: 'LinkedIn Co-Pilot (Manual Review)',
+};
+
+function fmtCurrency(amountMinor: number, currency: 'INR' | 'USD'): string {
+  const major = amountMinor / 100;
+  return currency === 'INR'
+    ? `₹${Math.round(major).toLocaleString('en-IN')}`
+    : `$${major % 1 === 0 ? major.toLocaleString('en-US') : major.toFixed(2)}`;
+}
+
+function buildModuleSplit(p: DbPlanRow, marketScope: 'india' | 'global', selectedSeats: number): string[] {
+  if (p.code === 'enterprise') {
+    return [
+      '300+ seats & unlimited multi-campus workspaces',
+      'Full Institute Module Suite: Candidates, Batches & Outcomes',
+      'ATS CV Studio + AI Interview Prep + Strict L1 Screening',
+      'White-label institute branding & custom domain',
+      'Placement cell net-savings ROI dashboard & website embed',
+      'Avoid copy-paste resumes across students',
+      'Both India + Global tracks & custom invoice billing',
+      'Dedicated placement coordinator & priority SLA',
+    ];
+  }
+
+  if (p.code.startsWith('individual_starter')) {
+    return [
+      'Unlimited RealPay receipt calculator & watermark-free share cards',
+      'Unlimited job saves & sorting by money you keep',
+      `Up to ${p.monthlyApplyLimit || 100} paced applications / month`,
+      `ATS CV Studio: up to ${p.monthlyTailorLimit || 15} tailored resumes / month`,
+      'Review-before-send safety controls',
+    ];
+  }
+
+  if (p.code.startsWith('individual_pro')) {
+    const items = [
+      'Everything in Starter, plus:',
+      `Up to ${p.monthlyApplyLimit || 350} paced applications / month`,
+      `ATS CV Studio: up to ${p.monthlyTailorLimit || 60} tailored resumes / month (only real skills)`,
+      'Remote & high-savings filter',
+      'Recruiter Match Chat & .ics interview booking',
+    ];
+    if (marketScope === 'global') {
+      items.push('LinkedIn Co-Pilot: tailored resume + draft answers (manual submit)');
+    }
+    return items;
+  }
+
+  if (p.code.startsWith('individual_elite')) {
+    const items = [
+      'Everything in Individual Pro, plus:',
+      `Up to ${(p.monthlyApplyLimit || 1000).toLocaleString()} paced applications / month`,
+      `Up to ${(p.monthlyTailorLimit || 200).toLocaleString()} tailored resumes / month`,
+      'AI Interview Prep & domain mock rounds',
+      'Strict L1 Domain Screening practice & verified badge',
+      'Priority recruiter match visibility & direct chat',
+    ];
+    if (marketScope === 'global') {
+      items.push('LinkedIn Co-Pilot: full manual-review workflow');
+    }
+    return items;
+  }
+
+  // Institute Starter & Growth
+  const isGrowth = p.code.includes('growth');
+  const items = [
+    `${selectedSeats} active student seats (adjustable anytime)`,
+    `Up to ${p.monthlyApplyLimit || 250} paced applications / month per seat`,
+    `ATS CV Studio: up to ${p.monthlyTailorLimit || 40} tailored resumes / month per seat`,
+    'Organization Console: Candidates, Batches & Portal Onboarding',
+    'Placement cell net-savings tracker & website embed',
+    'Avoid copy-paste resumes across students',
+  ];
+  if (isGrowth) {
+    items.push('AI Interview Prep & Strict L1 Domain Screening module');
+    items.push('Multi-batch outcomes analytics & priority pacing support');
+  }
+  return items;
+}
 
 export default function PricingMfe() {
-  const [annual, setAnnual] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const initialMarket = params.get('marketScope') === 'global' ? 'global' : 'india';
+  const rawAud = params.get('audience');
+  const initialAudience: 'b2c' | 'b2b' | 'employer' =
+    rawAud === 'b2b' ? 'b2b' : rawAud === 'employer' ? 'employer' : 'b2c';
+
+  const [marketScope, setMarketScope] = useState<'india' | 'global'>(initialMarket);
+  const [audience, setAudience] = useState<'b2c' | 'b2b' | 'employer'>(initialAudience);
+  const [plans, setPlans] = useState<DbPlanRow[]>([]);
+  const [seatCounts, setSeatCounts] = useState<Record<string, number>>({
+    employer_starter: 1,
+    employer_pro: 3,
+  });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const currency: 'INR' | 'USD' = marketScope === 'global' ? 'USD' : 'INR';
 
   useEffect(() => {
     document.title = 'Pricing — JobScout Platform';
   }, []);
 
+  function changeMarket(next: 'india' | 'global') {
+    setMarketScope(next);
+    setParams({ marketScope: next, audience }, { replace: true });
+  }
+
+  function changeAudience(next: 'b2c' | 'b2b' | 'employer') {
+    setAudience(next);
+    setParams({ marketScope, audience: next }, { replace: true });
+  }
+
+  useEffect(() => {
+    if (audience === 'employer') {
+      setLoading(false);
+      setError(null);
+      return;
+    }
+    let alive = true;
+    setLoading(true);
+    setError(null);
+    fetch(`/api/v1/billing/plans?marketScope=${marketScope}&audience=${audience}&currency=${currency}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((data) => {
+        if (!alive) return;
+        const list: DbPlanRow[] = Array.isArray(data.plans) ? data.plans : [];
+        setPlans(list);
+        setSeatCounts((prev) => {
+          const next = { ...prev };
+          for (const p of list) {
+            if (p.maxSeats != null && !next[p.code]) next[p.code] = p.maxSeats;
+          }
+          return next;
+        });
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setError(err instanceof Error ? err.message : 'Unable to load live pricing');
+        setLoading(false);
+      });
+    return () => { alive = false; };
+  }, [marketScope, audience, currency]);
+
+  const employerPlans = [
+    {
+      code: 'employer_starter',
+      displayName: 'Hiring Starter',
+      badge: marketScope === 'india' ? 'India Hiring' : 'Global Hiring',
+      highlight: false,
+      isCustom: false,
+      baseSeats: 1,
+      maxSeats: 5,
+      step: 1,
+      baseMinor: currency === 'INR' ? 499900 : 5900,
+      extraSeatMinor: currency === 'INR' ? 149900 : 1900,
+      features: [
+        'Corporate work-email verification & branded careers page',
+        'Up to 5 active Direct Jobs & Hiring Drives',
+        'Browse L1 & ATS-verified talent across partner institutes',
+        'Up to 25 Recruiter Swipes & Interview Bookings / mo (.ics)',
+        '0% placement or agency commission',
+      ],
+    },
+    {
+      code: 'employer_pro',
+      displayName: 'Hiring Pro',
+      badge: marketScope === 'india' ? 'India Hiring' : 'Global Hiring',
+      highlight: true,
+      isCustom: false,
+      baseSeats: 3,
+      maxSeats: 15,
+      step: 1,
+      baseMinor: currency === 'INR' ? 1290000 : 14900,
+      extraSeatMinor: currency === 'INR' ? 119900 : 1500,
+      features: [
+        'Unlimited Direct Jobs & Hiring Drives',
+        'Unlimited Recruiter Swipe Deck, Match Chat & .ics booking',
+        'Strict L1 Domain Screening links & 6 AI Hiring Copilot tools',
+        'Adaptive Embeddable Careers Widget + Origin Lock & SSO',
+        'Zero IT / HRIS setup · 0% placement commission',
+      ],
+    },
+    {
+      code: 'employer_enterprise',
+      displayName: 'Custom Employer',
+      badge: 'Enterprise Hiring',
+      highlight: false,
+      isCustom: true,
+      baseSeats: 15,
+      maxSeats: 100,
+      step: 5,
+      baseMinor: 0,
+      extraSeatMinor: 0,
+      features: [
+        '15+ recruiter seats & multi-region hiring teams',
+        'Custom CNAME careers domain & live JSON Jobs Feed API',
+        'Bulk institute campus drives & dedicated coordinator',
+        'Custom SLA, SSO/SAML & Metered MCP/API credit bundle',
+        'Invoice billing · 0% agency commission',
+      ],
+    },
+  ];
+
   return (
-    <>
-      <section className="hero">
-        <span className="eyebrow">Simple, Seat-Based USD Pricing &middot; Excl. Taxes</span>
-        <h1>Plans built for <span>every stage of placement growth</span></h1>
-        <p>Every plan includes live worldwide Industry Talent Markets, deduplicated company career boards, and real-time audit logs. All prices are in USD and exclude GST or applicable taxes.</p>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={annual}
-          onClick={() => setAnnual((v) => !v)}
-          className="glass"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 12, padding: '10px 18px', borderRadius: 999, cursor: 'pointer', fontSize: 13.5, fontWeight: 700, marginTop: 6, color: 'var(--ink)' }}
-        >
-          <span style={{ color: !annual ? 'var(--accent)' : 'var(--ink-muted)', transition: 'color 200ms ease' }}>Monthly</span>
-          <span className={`switch-track${annual ? ' on' : ''}`} aria-hidden="true">
-            <span className="switch-thumb" />
-          </span>
-          <span style={{ color: annual ? 'var(--accent)' : 'var(--ink-muted)', transition: 'color 200ms ease' }}>
-            Annual <span className="pill pill-green" style={{ marginLeft: 4 }}>Save 20%</span>
-          </span>
-        </button>
-      </section>
+    <div style={{ paddingBottom: 48 }}>
+      <section className="hero" style={{ paddingTop: 32 }}>
+        <span className="eyebrow">3-Tier Paid Plans &middot; Flexible Seat Scaling</span>
+        <h1>Plans built for <span>real take-home outcomes</span></h1>
+        <p>
+          {marketScope === 'india'
+            ? 'Three focused B2C plans up to ₹4,999/mo and three Institute plans with flexible per-seat scaling across Naukri, Indeed & Shine.'
+            : 'Three focused B2C plans ($9–$59/mo) and three Institute plans with flexible per-seat scaling across Indeed, Direct Career Pages & LinkedIn Co-Pilot.'}
+        </p>
 
-      <section className="section" style={{ paddingTop: 0 }}>
-        <div className="glass-card" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16, borderColor: 'rgba(0,113,227,0.35)' }}>
-          <div>
-            <span className="pill pill-green">7-Day Free Institute Pilot &middot; 5 Seats</span>
-            <h3 className="card-title" style={{ marginTop: 8 }}>Try JobScout with your academy's logo before paying</h3>
-            <p className="card-desc">Our onboarding team provisions your isolated Organization Console, white-label branding, and 5 pilot student seats within 24 hours. Academies can also bundle student seats into course fees.</p>
-          </div>
-          <Link to="/enquiry?interest=7-Day+Free+Institute+Pilot" className="btn btn-primary">
-            Request Free 7-Day Pilot &rarr;
-          </Link>
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="grid-4">
-          {PLANS.map((p) => (
-            <div
-              key={p.name}
-              className="glass-card"
+        {/* Market Track + Audience Toggles */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 12, marginTop: 14 }}>
+          <div style={{ display: 'inline-flex', background: '#f1f5f9', padding: 4, borderRadius: 999, border: '1px solid var(--border-subtle)' }}>
+            <button
+              type="button"
+              onClick={() => changeMarket('india')}
               style={{
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                borderColor: p.highlight ? 'rgba(0,113,227,0.45)' : undefined,
+                padding: '8px 16px',
+                borderRadius: 999,
+                border: 'none',
+                fontWeight: 700,
+                fontSize: 13,
+                cursor: 'pointer',
+                background: marketScope === 'india' ? 'var(--brand-primary)' : 'transparent',
+                color: marketScope === 'india' ? '#ffffff' : 'var(--brand-navy)',
               }}
             >
-              <div>
-                <span className={p.badgeClass}>{p.badge}</span>
-                <h3 className="card-title">{p.name}</h3>
-                <div className="stat-val" style={{ margin: '10px 0 4px' }}>
-                  <span key={`${p.name}-${annual ? 'a' : 'm'}`} className="price-pop">
-                    {annual ? p.annual : p.monthly}
-                  </span>
-                </div>
-                <div className="stat-sub">{p.sub}</div>
-                <ul className="check-list">
-                  {p.items.map((item) => <li key={item}>{item}</li>)}
-                </ul>
-              </div>
-              <Link to={p.to} className={p.ctaClass}>{p.cta}</Link>
-            </div>
-          ))}
+              India Jobs (INR ₹)
+            </button>
+            <button
+              type="button"
+              onClick={() => changeMarket('global')}
+              style={{
+                padding: '8px 16px',
+                borderRadius: 999,
+                border: 'none',
+                fontWeight: 700,
+                fontSize: 13,
+                cursor: 'pointer',
+                background: marketScope === 'global' ? 'var(--brand-primary)' : 'transparent',
+                color: marketScope === 'global' ? '#ffffff' : 'var(--brand-navy)',
+              }}
+            >
+              Global Jobs (USD $)
+            </button>
+          </div>
+
+          <div style={{ display: 'inline-flex', background: '#f1f5f9', padding: 4, borderRadius: 999, border: '1px solid var(--border-subtle)' }}>
+            <button
+              type="button"
+              onClick={() => changeAudience('b2c')}
+              style={{
+                padding: '8px 16px',
+                borderRadius: 999,
+                border: 'none',
+                fontWeight: 700,
+                fontSize: 13,
+                cursor: 'pointer',
+                background: audience === 'b2c' ? 'var(--brand-navy)' : 'transparent',
+                color: audience === 'b2c' ? '#ffffff' : 'var(--brand-navy)',
+              }}
+            >
+              Individuals (B2C)
+            </button>
+            <button
+              type="button"
+              onClick={() => changeAudience('b2b')}
+              style={{
+                padding: '8px 16px',
+                borderRadius: 999,
+                border: 'none',
+                fontWeight: 700,
+                fontSize: 13,
+                cursor: 'pointer',
+                background: audience === 'b2b' ? 'var(--brand-navy)' : 'transparent',
+                color: audience === 'b2b' ? '#ffffff' : 'var(--brand-navy)',
+              }}
+            >
+              Institutes (B2B)
+            </button>
+            <button
+              type="button"
+              onClick={() => changeAudience('employer')}
+              style={{
+                padding: '8px 16px',
+                borderRadius: 999,
+                border: 'none',
+                fontWeight: 700,
+                fontSize: 13,
+                cursor: 'pointer',
+                background: audience === 'employer' ? 'var(--brand-navy)' : 'transparent',
+                color: audience === 'employer' ? '#ffffff' : 'var(--brand-navy)',
+              }}
+            >
+              Employers
+            </button>
+          </div>
         </div>
       </section>
 
-      <section className="section">
-        <div className="glass-card" style={{ borderColor: 'rgba(34,211,238,0.35)' }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-            <div>
-              <span className="pill pill-blue">For Employers &amp; Hiring Partners &middot; Zero-Setup Self-Serve</span>
-              <h3 className="card-title" style={{ margin: '8px 0 4px' }}>Hire pre-vetted talent in 60 seconds &mdash; no agency commissions or 6-month ATS setup</h3>
-              <p className="card-desc" style={{ margin: 0 }}>Transparent flat pricing vs. 8%&ndash;15% agency fees and opaque enterprise ATS contracts.</p>
-            </div>
-            <Link to="/enquiry?interest=Employer+Hiring+Console" className="btn btn-primary">
-              Request Employer Pilot &rarr;
-            </Link>
+      <section className="section" style={{ paddingTop: 8 }}>
+        {audience === 'employer' ? (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 20, alignItems: 'stretch' }}>
+            {employerPlans.map((ep) => {
+              const selectedSeats = seatCounts[ep.code] || ep.baseSeats;
+              const extraSeats = Math.max(0, selectedSeats - ep.baseSeats);
+              const totalMinor = ep.baseMinor + extraSeats * ep.extraSeatMinor;
+              return (
+                <div
+                  key={ep.code}
+                  className="glass-card"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    borderColor: ep.highlight ? 'var(--brand-primary)' : ep.isCustom ? 'var(--brand-navy)' : undefined,
+                    borderWidth: ep.highlight || ep.isCustom ? '2px' : undefined,
+                  }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span className="pill pill-blue">{ep.badge}</span>
+                      {ep.highlight && <span className="pill pill-green">Most Popular</span>}
+                    </div>
+                    <h3 className="card-title" style={{ marginTop: 10 }}>{ep.displayName}</h3>
+                    <div className="stat-val" style={{ margin: '10px 0 4px' }}>
+                      {ep.isCustom ? 'Custom' : fmtCurrency(totalMinor, currency)}
+                    </div>
+                    <div className="stat-sub">
+                      {ep.isCustom ? 'Custom contract · Invoice billing' : `${currency} / month (excl. taxes) · 0% commission`}
+                    </div>
+
+                    {!ep.isCustom && (
+                      <div style={{ marginTop: 12, padding: '10px 12px', borderRadius: 10, background: '#f8fafc', border: '1px solid var(--border-subtle)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, fontWeight: 700, color: 'var(--brand-navy)', marginBottom: 6 }}>
+                          <span>Recruiter Seats: {selectedSeats}</span>
+                          <span className="mono" style={{ fontSize: 11, color: 'var(--brand-primary-ink)' }}>
+                            +{fmtCurrency(ep.extraSeatMinor, currency)}/seat
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={ep.baseSeats}
+                          max={ep.maxSeats}
+                          step={ep.step}
+                          value={selectedSeats}
+                          aria-label={`Adjust recruiter seats for ${ep.displayName}`}
+                          onChange={(e) => setSeatCounts((prev) => ({ ...prev, [ep.code]: Number(e.target.value) }))}
+                          style={{ width: '100%', accentColor: 'var(--brand-primary)', cursor: 'pointer', padding: 0, border: 'none' }}
+                        />
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                          <span>{ep.baseSeats} base</span>
+                          <span>{ep.maxSeats} max</span>
+                        </div>
+                      </div>
+                    )}
+
+                    <ul className="check-list" style={{ marginTop: 14 }}>
+                      {ep.features.map((f) => <li key={f}>{f}</li>)}
+                    </ul>
+                  </div>
+                  <Link
+                    to={`/enquiry?interest=Employer+Hiring+Console&plan=${encodeURIComponent(ep.code)}${!ep.isCustom ? `&seats=${selectedSeats}` : ''}`}
+                    className={ep.highlight ? 'btn btn-primary' : ep.isCustom ? 'btn btn-dark' : 'btn'}
+                    style={{ marginTop: 18, minHeight: 44 }}
+                  >
+                    {ep.isCustom ? 'Contact Sales for Enterprise Hiring' : `Choose ${ep.displayName} (${selectedSeats} seat${selectedSeats > 1 ? 's' : ''})`}
+                  </Link>
+                </div>
+              );
+            })}
           </div>
-          <div className="grid-3">
-            <div style={{ padding: 16, borderRadius: 12, background: '#f8fafc', border: '1px solid var(--line)' }}>
-              <span className="pill pill-green">Free Pilot</span>
-              <div style={{ fontSize: 22, fontWeight: 800, margin: '8px 0 2px' }}>$0 <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--ink-muted)' }}>/ forever</span></div>
-              <ul className="check-list">
-                <li>60-second self-serve signup (work email auto-verified)</li>
-                <li>Browse ATS-verified talent across partner institutes</li>
-                <li>Up to 3 active Direct Jobs &amp; 10 Interview Requests/mo</li>
-                <li>0% placement or agency commission</li>
-              </ul>
-            </div>
-            <div style={{ padding: 16, borderRadius: 12, background: '#f0f9ff', border: '1.5px solid #7dd3fc' }}>
-              <span className="pill pill-orange">Hiring Pro</span>
-              <div style={{ fontSize: 22, fontWeight: 800, margin: '8px 0 2px' }}>{annual ? '$63' : '$79'} <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--ink-muted)' }}>USD / mo excl. tax</span></div>
-              <ul className="check-list">
-                <li>Unlimited Direct Jobs &amp; Hiring Drives</li>
-                <li>Unlimited 1-click Interview Requests</li>
-                <li>Verified Institute Shortlist access &amp; instant contact unlock</li>
-                <li>Zero IT / HRIS integration required</li>
-              </ul>
-            </div>
-            <div style={{ padding: 16, borderRadius: 12, background: '#f8fafc', border: '1px solid var(--line)' }}>
-              <span className="pill pill-blue">Hiring Scale</span>
-              <div style={{ fontSize: 22, fontWeight: 800, margin: '8px 0 2px' }}>{annual ? '$159' : '$199'} <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--ink-muted)' }}>USD / mo excl. tax</span></div>
-              <ul className="check-list">
-                <li>Multi-recruiter seats &amp; bulk institute drives</li>
-                <li>Direct webhook / ATS export (Greenhouse, Lever, Workday)</li>
-                <li>Dedicated institute placement coordinator</li>
-                <li>Transparent flat billing &mdash; no hidden enterprise lock-in</li>
-              </ul>
-            </div>
+        ) : loading ? (
+          <div className="glass-card" style={{ textAlign: 'center', padding: 36, color: 'var(--text-muted)' }}>
+            Loading live {currency} plans...
           </div>
-        </div>
+        ) : error ? (
+          <div className="glass-card" style={{ textAlign: 'center', padding: 36, color: 'var(--badge-high-ink)' }}>
+            Unable to load live plans ({error}).
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 20, alignItems: 'stretch' }}>
+            {plans.map((p) => {
+              const isCustom = p.code === 'enterprise';
+              const isB2bAdjustable = p.audience === 'b2b' && p.maxSeats != null && p.price.extraSeatPriceMinor != null;
+              const baseSeats = p.maxSeats || 25;
+              const step = baseSeats >= 100 ? 25 : 5;
+              const maxAdjustable = baseSeats >= 100 ? 300 : 75;
+              const selectedSeats = seatCounts[p.code] || baseSeats;
+              const extraSeats = Math.max(0, selectedSeats - baseSeats);
+              const totalMinor = p.price.amountMinor + extraSeats * (p.price.extraSeatPriceMinor || 0);
+
+              const highlight = p.code.includes('_pro_') || p.code.includes('_growth_');
+              const visiblePortals = (p.enabledPortals || []).filter((portal) =>
+                marketScope === 'global' ? portal !== 'naukri' && portal !== 'shine' : true
+              );
+
+              return (
+                <div
+                  key={p.code}
+                  className="glass-card"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    borderColor: highlight ? 'var(--brand-primary)' : isCustom ? 'var(--brand-navy)' : undefined,
+                    borderWidth: highlight || isCustom ? '2px' : undefined,
+                  }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span className="pill pill-blue">
+                        {isCustom ? 'Custom Institute' : marketScope === 'india' ? 'India Jobs' : 'Global Jobs'}
+                      </span>
+                      {highlight && <span className="pill pill-green">Most Popular</span>}
+                      {p.code.includes('elite') && (
+                        <span className="pill" style={{ background: 'var(--brand-navy)', color: '#ffffff', borderColor: 'var(--brand-navy)' }}>
+                          All Modules
+                        </span>
+                      )}
+                    </div>
+
+                    <h3 className="card-title" style={{ marginTop: 10 }}>{p.displayName}</h3>
+                    <div className="stat-val" style={{ margin: '10px 0 4px' }}>
+                      {isCustom ? 'Custom' : fmtCurrency(totalMinor, p.price.currency)}
+                    </div>
+                    <div className="stat-sub">
+                      {isCustom
+                        ? 'Custom contract · Invoice billing'
+                        : `${p.price.currency} / month (excl. taxes)`}
+                    </div>
+
+                    {/* Interactive B2B Seat Adjuster */}
+                    {isB2bAdjustable && (
+                      <div
+                        style={{
+                          marginTop: 12,
+                          padding: '10px 12px',
+                          borderRadius: 10,
+                          background: '#f8fafc',
+                          border: '1px solid var(--border-subtle)',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, fontWeight: 700, color: 'var(--brand-navy)', marginBottom: 6 }}>
+                          <span>Active Seats: {selectedSeats}</span>
+                          <span className="mono" style={{ fontSize: 11, color: 'var(--brand-primary-ink)' }}>
+                            +{fmtCurrency(p.price.extraSeatPriceMinor!, p.price.currency)}/seat
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={baseSeats}
+                          max={maxAdjustable}
+                          step={step}
+                          value={selectedSeats}
+                          aria-label={`Adjust seats for ${p.displayName}`}
+                          onChange={(e) =>
+                            setSeatCounts((prev) => ({ ...prev, [p.code]: Number(e.target.value) }))
+                          }
+                          style={{ width: '100%', accentColor: 'var(--brand-primary)', cursor: 'pointer', padding: 0, border: 'none' }}
+                        />
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                          <span>{baseSeats} base</span>
+                          <span>{maxAdjustable} max</span>
+                        </div>
+                      </div>
+                    )}
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
+                      {visiblePortals.map((portal) => (
+                        <span
+                          key={portal}
+                          className="mono"
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 700,
+                            padding: '3px 9px',
+                            borderRadius: 999,
+                            background: 'var(--brand-primary-soft)',
+                            color: 'var(--brand-primary-ink)',
+                          }}
+                        >
+                          {PORTAL_LABELS[portal] || portal}
+                        </span>
+                      ))}
+                    </div>
+
+                    <ul className="check-list" style={{ marginTop: 14 }}>
+                      {buildModuleSplit(p, marketScope, selectedSeats).map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <Link
+                    to={`/enquiry?plan=${encodeURIComponent(p.code)}${isB2bAdjustable ? `&seats=${selectedSeats}` : ''}`}
+                    className={highlight ? 'btn btn-primary' : isCustom ? 'btn btn-dark' : 'btn'}
+                    style={{ marginTop: 18, minHeight: 44 }}
+                  >
+                    {isCustom
+                      ? 'Contact Sales for Custom Plan'
+                      : isB2bAdjustable
+                        ? `Choose ${p.displayName} (${selectedSeats} seats)`
+                        : `Choose ${p.displayName}`}
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       <section className="section">
         <div className="glass-card">
-          <h3 className="card-title" style={{ marginTop: 0 }}>Add-On Top-Ups (USD, Excl. Taxes)</h3>
-          <div className="grid-3" style={{ marginTop: 14 }}>
-            <div>
-              <div className="stat-label">+10 Candidate Seats</div>
-              <div style={{ fontSize: 20, fontWeight: 800, margin: '4px 0' }}>$59 <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--ink-muted)' }}>excl. tax</span></div>
-              <p className="card-desc">Instant seat expansion activated on demand for your organization.</p>
-            </div>
-            <div>
-              <div className="stat-label">+500K AI Tokens</div>
-              <div style={{ fontSize: 20, fontWeight: 800, margin: '4px 0' }}>$29 <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--ink-muted)' }}>excl. tax</span></div>
-              <p className="card-desc">Power extra CV tailoring, keyword radar, and mock interviews.</p>
-            </div>
-            <div>
-              <div className="stat-label">White-Label Setup</div>
-              <div style={{ fontSize: 20, fontWeight: 800, margin: '4px 0' }}>Included in Enterprise</div>
-              <p className="card-desc">Custom organization logo, accent color, and branded candidate login.</p>
-            </div>
-          </div>
-          <p className="card-desc" style={{ marginTop: 16, fontSize: 12.5, color: 'var(--ink-muted)' }}>
-            * All prices listed are in US Dollars (USD) and exclude GST, VAT, or local sales taxes.
+          <span className="pill pill-blue">Decoupled Add-On</span>
+          <h3 className="card-title" style={{ marginTop: 8 }}>Metered API &amp; MCP Credits</h3>
+          <p className="card-desc">
+            Standalone Bearer API keys for AI assistants and custom workflows — billed independently of seat plans with pay-as-you-go credit packs.
           </p>
         </div>
       </section>
-    </>
+    </div>
   );
 }

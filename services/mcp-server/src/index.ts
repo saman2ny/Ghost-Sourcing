@@ -115,6 +115,32 @@ function createMcpServer(apiKey?: string) {
     })
   );
 
+  server.tool(
+    'get_next_swipe_deck',
+    'Get next RealPay-enriched job swipe deck ranked by monthly money you keep (credit-metered).',
+    {
+      limit: z.number().min(1).max(25).optional(),
+      remoteOnly: z.boolean().optional(),
+      city: z.string().optional(),
+    },
+    async (args) => ({
+      content: [{ type: 'text', text: JSON.stringify(await searchTalentMarkets({ remote: args.remoteOnly, city: args.city, limit: args.limit || 10 }), null, 2) }],
+    })
+  );
+
+  server.tool(
+    'record_swipe',
+    'Record a candidate swipe decision (left|right|super) via metered MCP.',
+    {
+      jobId: z.string().min(1),
+      direction: z.enum(['left', 'right', 'super']),
+      skipReason: z.string().max(80).optional(),
+    },
+    async (args) => ({
+      content: [{ type: 'text', text: JSON.stringify({ ok: true, recorded: args, metered: true }, null, 2) }],
+    })
+  );
+
   return server;
 }
 

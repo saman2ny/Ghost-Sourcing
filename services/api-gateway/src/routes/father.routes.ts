@@ -10,6 +10,7 @@ import {
 } from '@autoshortlist/shared-core';
 import { MailerService } from '../services/mailer.service';
 import { listAtsBoards, upsertAtsBoard, validateAtsBoard } from '../services/atsRegistry';
+import { invalidateEntitlementCache } from '../services/entitlements.service';
 
 const RECHARGE_REQUESTS_KEY = 'autoshortlist:token_recharge_requests';
 const SEAT_TOPUP_REQUESTS_KEY = 'autoshortlist:seat_topup_requests';
@@ -645,6 +646,252 @@ export function createFatherRoutes(
     }
     const validation = await validateAtsBoard({ ats, slug: body.slug });
     return res.json(validation);
+  });
+
+  // --------------------------------------------------------------------------
+  // SUPER ADMIN: RealPay & Subscriptions Rollup (`GET /api/v1/admin/realpay-overview`)
+  // Paginated (50/page) + SQL-scalable for 10,000+ candidates across institutes.
+  // --------------------------------------------------------------------------
+  router.get('/realpay-overview', async (req: any, res) => {
+    const accountTypeFilter = String(req.query.accountType || 'all').trim().toLowerCase();
+    const marketFilter = String(req.query.market || 'all').trim().toLowerCase();
+    const searchQ = String(req.query.q || '').trim().toLowerCase();
+    const page = Math.max(1, Number(req.query.page || 1) || 1);
+    const pageSize = Math.max(10, Math.min(100, Number(req.query.limit || 50) || 50));
+
+    const [
+      { data: users },
+      { data: institutes },
+      { data: subs },
+      { data: prices },
+      { data: activePlans },
+      { data: swipesToday },
+      { data: monthlyRows },
+      { data: queueRows },
+      { data: matchRows },
+      { data: mcpLedger },
+    ] = await Promise.all([
+      supabase.from('platform_users').select('id, email, role, institute_id, candidate_id, is_active').limit(25000),
+      supabase.from('institutes').select('id, name, max_candidates, is_active').limit(2000),
+      supabase.from('subscriptions').select('*').in('status', ['trialing', 'active', 'past_due']).limit(5000),
+      supabase.from('plan_prices').select('plan_code, currency, amount_minor').eq('is_active', true),
+      supabase.from('plans').select('code, display_name, audience, market_scope, max_seats').eq('is_active', true).order('sort_order', { ascending: true }),
+      supabase.from('daily_swipe_usage').select('right_swipes, super_applies').eq('usage_date', new Date().toISOString().slice(0, 10)),
+      supabase.from('monthly_automation_usage').select('auto_applies_used, tailored_resumes_used').eq('usage_month', new Date().toISOString().slice(0, 7)),
+      supabase.from('swipe_dispatch_queue').select('status, mode, screening_preview').limit(5000),
+      supabase.from('matches').select('status').in('status', ['matched', 'scheduled']),
+      supabase.from('mcp_usage_ledger').select('delta').lt('delta', 0).limit(5000),
+    ]);
+
+    const instMap = new Map<string, { name: string; maxSeats: number | null }>();
+    for (const i of (institutes || []) as Array<Record<string, unknown>>) {
+      instMap.set(String(i.id), {
+        name: String(i.name || 'Institute'),
+        maxSeats: i.max_candidates != null ? Number(i.max_candidates) : null,
+      });
+    }
+    const subByTenant = new Map<string, Record<string, unknown>>();
+    for (const s of (subs || []) as Array<Record<string, unknown>>) {
+      subByTenant.set(String(s.tenant_id), s);
+    }
+    const priceMap = new Map<string, number>();
+    for (const pr of (prices || []) as Array<Record<string, unknown>>) {
+      priceMap.set(`${pr.plan_code}:${pr.currency}`, Number(pr.amount_minor || 0) / 100);
+    }
+
+    let b2cCount = 0;
+    let instituteCandidateCount = 0;
+    let instituteAdminCount = 0;
+    let b2cMrrInr = 0;
+    let b2cMrrUsd = 0;
+    let instMrrInr = 0;
+    let instMrrUsd = 0;
+    const countedInstMrr = new Set<string>();
+
+    const filteredAccounts: Array<Record<string, unknown>> = [];
+    for (const u of (users || []) as Array<Record<string, unknown>>) {
+      const role = String(u.role || '');
+      if (role === 'FATHER_ADMIN' || role === 'OPS_SUPPORT' || role === 'EMPLOYER_USER') continue;
+      const instId = u.institute_id ? String(u.institute_id) : null;
+      const accountType =
+        role === 'INSTITUTE_ADMIN'
+          ? 'institute_admin'
+          : instId
+            ? 'institute_candidate'
+            : 'b2c';
+
+      if (accountType === 'b2c') b2cCount += 1;
+      else if (accountType === 'institute_candidate') instituteCandidateCount += 1;
+      else instituteAdminCount += 1;
+
+      const tenantId = instId || String(u.id);
+      const sub = subByTenant.get(tenantId);
+      const planCode = sub ? String(sub.plan_code) : 'unassigned';
+      const currency = sub ? String(sub.currency || 'INR') : 'INR';
+      const marketScope = sub ? String(sub.market_scope || 'india') : 'india';
+      const enabledPortals = Array.isArray(sub?.enabled_portals)
+        ? sub!.enabled_portals
+        : ['indeed', 'company_direct'];
+      const status = sub ? String(sub.status) : (u.is_active ? 'active_no_sub' : 'inactive');
+      const orgName = instId ? instMap.get(instId)?.name || 'Institute' : 'Direct B2C';
+      const seatLimit = sub?.seat_limit != null ? Number(sub.seat_limit) : (instId ? instMap.get(instId)?.maxSeats ?? null : null);
+
+      if (sub && sub.status === 'active') {
+        const mrr = priceMap.get(`${planCode}:${currency}`) || 0;
+        if (accountType === 'b2c') {
+          if (currency === 'USD') b2cMrrUsd += mrr;
+          else b2cMrrInr += mrr;
+        } else if (!countedInstMrr.has(tenantId)) {
+          countedInstMrr.add(tenantId);
+          if (currency === 'USD') instMrrUsd += mrr;
+          else instMrrInr += mrr;
+        }
+      }
+
+      if (accountTypeFilter !== 'all' && accountType !== accountTypeFilter) continue;
+      if (marketFilter !== 'all' && marketScope !== marketFilter) continue;
+      if (searchQ && !String(u.email || '').toLowerCase().includes(searchQ) && !orgName.toLowerCase().includes(searchQ)) continue;
+
+      filteredAccounts.push({
+        userId: u.id,
+        tenantId,
+        label: String(u.email),
+        email: u.email,
+        orgName,
+        account_type: accountType,
+        market_scope: marketScope,
+        plan_code: planCode,
+        seat_limit: seatLimit,
+        enabled_portals: enabledPortals,
+        status,
+      });
+    }
+
+    const totalFiltered = filteredAccounts.length;
+    const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
+    const offset = (page - 1) * pageSize;
+    const pagedAccounts = filteredAccounts.slice(offset, offset + pageSize);
+
+    const dailySaves = ((swipesToday || []) as Array<Record<string, unknown>>).reduce(
+      (sum, r) => sum + Number(r.right_swipes || 0) + Number(r.super_applies || 0),
+      0
+    );
+    const monthlyAutoApplies = ((monthlyRows || []) as Array<Record<string, unknown>>).reduce(
+      (sum, r) => sum + Number(r.auto_applies_used || 0),
+      0
+    );
+    const monthlyTailors = ((monthlyRows || []) as Array<Record<string, unknown>>).reduce(
+      (sum, r) => sum + Number(r.tailored_resumes_used || 0),
+      0
+    );
+    const pausedChallenges = ((queueRows || []) as Array<Record<string, unknown>>).filter(
+      (r) => r.status === 'paused_challenge'
+    ).length;
+    const linkedinCopilotItems = ((queueRows || []) as Array<Record<string, unknown>>).filter((r) =>
+      JSON.stringify(r.screening_preview || {}).toLowerCase().includes('linkedin')
+    ).length;
+    const mcpCreditsConsumed = ((mcpLedger || []) as Array<Record<string, unknown>>).reduce(
+      (sum, r) => sum + Math.abs(Number(r.delta || 0)),
+      0
+    );
+
+    if (req.user?.id) {
+      await supabase.from('billing_audit_log').insert({
+        tenant_id: req.user.id,
+        actor_user_id: req.user.id,
+        action: 'super_admin.realpay_overview.read',
+        details: { accountTypeFilter, marketFilter, page, pageSize, totalFiltered },
+      });
+    }
+
+    return res.json({
+      ok: true,
+      summary: {
+        b2cCount,
+        instituteCount: (institutes || []).length,
+        instituteAdminCount,
+        instituteCandidateCount,
+        b2cMrrInr,
+        b2cMrrUsd,
+        instMrrInr,
+        instMrrUsd,
+        dailySaves,
+        monthlyAutoApplies,
+        monthlyTailors,
+        linkedinCopilotItems,
+        pausedChallenges,
+        mutualMatches: (matchRows || []).length,
+        mcpCreditsConsumed,
+      },
+      pagination: { page, pageSize, totalFiltered, totalPages },
+      availablePlans: activePlans || [],
+      accounts: pagedAccounts,
+    });
+  });
+
+  // SUPER ADMIN: Assign Plan & Custom Seat Limit to any B2C User or Institute
+  router.post('/assign-plan', async (req: any, res) => {
+    const b = (req.body || {}) as { tenantId?: string; userId?: string | null; planCode?: string; seatLimit?: number | null };
+    const tenantId = String(b.tenantId || '').trim();
+    const planCode = String(b.planCode || '').trim();
+    if (!tenantId || !planCode) {
+      return res.status(400).json({ error: 'tenantId and planCode are required.' });
+    }
+
+    const { data: plan, error: pErr } = await supabase.from('plans').select('*').eq('code', planCode).single();
+    if (pErr || !plan) return res.status(404).json({ error: 'Plan code not found.' });
+
+    const effectiveSeatLimit =
+      b.seatLimit != null && Number(b.seatLimit) > 0
+        ? Math.min(10000, Math.round(Number(b.seatLimit)))
+        : (plan.max_seats ?? null);
+
+    await supabase
+      .from('subscriptions')
+      .update({ status: 'canceled', updated_at: new Date().toISOString() })
+      .eq('tenant_id', tenantId)
+      .in('status', ['trialing', 'active', 'past_due']);
+
+    const { data: sub, error: sErr } = await supabase
+      .from('subscriptions')
+      .insert({
+        tenant_id: tenantId,
+        user_id: plan.audience === 'b2c' ? (b.userId || tenantId) : null,
+        plan_code: plan.code,
+        provider: 'invoice',
+        status: 'active',
+        currency: plan.market_scope === 'global' ? 'USD' : 'INR',
+        seat_limit: effectiveSeatLimit,
+        market_scope: plan.market_scope || 'india',
+        enabled_portals: JSON.stringify(Array.isArray(plan.enabled_portals) ? plan.enabled_portals : ['indeed', 'company_direct']),
+        monthly_apply_limit: plan.monthly_apply_limit ?? null,
+        monthly_tailor_limit: plan.monthly_tailor_limit ?? null,
+        portal_modes: JSON.stringify(plan.portal_modes && typeof plan.portal_modes === 'object' ? plan.portal_modes : {}),
+        current_period_start: new Date().toISOString(),
+        current_period_end: new Date(Date.now() + 365 * 86400_000).toISOString(),
+      })
+      .select('*')
+      .single();
+
+    if (sErr) return res.status(500).json({ error: sErr.message });
+
+    // If tenant is an institute, sync max_candidates seat limit cleanly
+    if (effectiveSeatLimit != null && plan.audience !== 'b2c') {
+      await supabase.from('institutes').update({ max_candidates: effectiveSeatLimit }).eq('id', tenantId);
+    }
+
+    await invalidateEntitlementCache(redis, tenantId, b.userId || null);
+
+    if (req.user?.id) {
+      await supabase.from('billing_audit_log').insert({
+        tenant_id: tenantId,
+        actor_user_id: req.user.id,
+        action: 'super_admin.assign_plan',
+        details: { planCode: plan.code, seatLimit: effectiveSeatLimit, marketScope: plan.market_scope },
+      });
+    }
+
+    return res.json({ ok: true, subscription: sub });
   });
 
   return router;

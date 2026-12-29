@@ -261,12 +261,12 @@ p code, li code {
 .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: #ffffff; }
 
 .btn-lime {
-  background: #f59e0b;
-  color: #0f172a;
-  border-color: #d97706;
-  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.24);
+  background: var(--brand-primary, #0284c7);
+  color: #ffffff;
+  border-color: var(--brand-primary, #0284c7);
+  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.25);
 }
-.btn-lime:hover { background: #fbbf24; color: #0f172a; border-color: #d97706; }
+.btn-lime:hover { background: var(--brand-primary-hover, #0369a1); color: #ffffff; border-color: var(--brand-primary-hover, #0369a1); }
 
 .btn-dark {
   background: var(--obsidian);
@@ -914,11 +914,36 @@ input.invalid, select.invalid, textarea.invalid {
   white-space: nowrap;
 }
 
+h1, h2, h3, section { scroll-margin-top: calc(var(--sticky-nav-height, 64px) + 20px); }
+
+/* Interactive Tool Route Shell (RealPay & Swipe) */
+.tool-page-shell {
+  padding: 28px 0 64px;
+  min-height: 78vh;
+}
+.realpay-receipt-card {
+  background: var(--surface-receipt, #ffffff);
+  color: var(--brand-navy, #0f172a);
+  border: 1.5px dashed var(--border-strong, #cbd5e1);
+  border-top: 6px solid var(--brand-primary, #0284c7);
+  border-radius: 18px;
+  padding: 24px 26px;
+  box-shadow: 0 18px 36px rgba(15, 23, 42, 0.08);
+  transform: rotate(-1deg);
+  transition: transform 200ms var(--ease-spring), box-shadow 200ms var(--ease-smooth);
+}
+.realpay-receipt-card:hover {
+  transform: rotate(0deg);
+}
+@media (max-width: 900px) {
+  .realpay-receipt-card { transform: none; }
+}
+
 /* Footer */
 .footer {
   background: var(--obsidian);
   color: #f8fafc;
-  padding: 54px 0 96px;
+  padding: 54px 0 var(--float-bar-clearance, 96px);
   margin-top: 40px;
 }
 .footer-grid { display: grid; grid-template-columns: 1.5fr repeat(4, 1fr); gap: 28px; margin-bottom: 36px; }

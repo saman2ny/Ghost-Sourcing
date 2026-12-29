@@ -18,6 +18,7 @@
 import crypto from 'node:crypto';
 import express, { Request, RequestHandler } from 'express';
 import type { SupabaseClient } from '@autoshortlist/shared-core';
+import { requireEntitlement } from '../services/entitlements.service';
 import type Redis from 'ioredis';
 import type { Queue } from 'bullmq';
 import { reservePortalAccountSlot } from './portalAccounts.routes';
@@ -342,7 +343,7 @@ export function createMultiChannelApplyRoutes(
   });
 
   // POST /api/apply-channels/:channel/run
-  router.post('/:channel/run', async (req: AuthedRequest, res) => {
+  router.post('/:channel/run', requireEntitlement(supabase, redis, 'autoApplyEnabled', 'Background Auto-Apply'), async (req: AuthedRequest, res) => {
     const channel = parseChannel(req.params.channel);
     if (!channel) return res.status(400).json({ error: 'Invalid apply channel' });
     const orgId = resolveOrgId(req);

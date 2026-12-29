@@ -4,6 +4,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 const NAV = [
   { to: '/', label: 'Home', end: true },
   { to: '/features', label: 'Features' },
+  { to: '/realpay', label: 'RealPay' },
   { to: '/pricing', label: 'Pricing' },
   { to: '/developers', label: 'API & MCP' },
   { to: '/faq', label: 'FAQ' },
@@ -13,6 +14,12 @@ const NAV = [
 export function Layout({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const location = useLocation();
+  const isInteractiveToolRoute =
+    location.pathname === '/realpay' ||
+    location.pathname.startsWith('/realpay/') ||
+    location.pathname === '/swipe' ||
+    location.pathname.startsWith('/swipe/') ||
+    location.pathname === '/pricing';
 
   return (
     <>
@@ -21,7 +28,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <div className="announce-bar">
         <span className="live-dot" />
         <span>
-          2027 GLOBAL PLACEMENT OS &middot; STRICT L1 DOMAIN SCREENING + ZERO-SETUP EMPLOYER HIRING &middot; 7-DAY FREE PILOT OPEN
+          2027 GLOBAL PLACEMENT OS &middot; STRICT L1 DOMAIN SCREENING + ZERO-SETUP EMPLOYER HIRING &middot; FLEXIBLE SEAT SCALING
         </span>
       </div>
 
@@ -46,9 +53,6 @@ export function Layout({ children }: { children: ReactNode }) {
           </nav>
 
           <div className="nav-ctas">
-            <Link to="/pricing" className="btn">
-              Pricing
-            </Link>
             <Link to="/enquiry" className="btn btn-primary">
               Book Live Demo &rarr;
             </Link>
@@ -81,8 +85,8 @@ export function Layout({ children }: { children: ReactNode }) {
           <Link to="/enquiry?interest=Employer+Hiring+Console" onClick={() => setOpen(false)}>
             Request Employer Access &rarr;
           </Link>
-          <Link to="/enquiry?interest=7-Day+Free+Institute+Pilot" onClick={() => setOpen(false)} style={{ color: 'var(--violet)' }}>
-            Start 7-Day Free Pilot &rarr;
+          <Link to="/pricing" onClick={() => setOpen(false)} style={{ color: 'var(--brand-primary)' }}>
+            View Plans &amp; Pricing &rarr;
           </Link>
         </div>
       </div>
@@ -156,15 +160,17 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
       </footer>
 
-      <div className="float-bar" role="region" aria-label="Quick Launch">
-        <div className="float-meta">
-          <span className="live-dot" />
-          <span>LIVE: 27,000+ ROLES &middot; 6 L1 TRACKS &middot; $0 EMPLOYER PILOT</span>
+      {!isInteractiveToolRoute && (
+        <div className="float-bar" role="region" aria-label="Quick Launch">
+          <div className="float-meta">
+            <span className="live-dot" />
+            <span>LIVE: 27,000+ ROLES &middot; 6 L1 TRACKS &middot; 0% PLACEMENT COMMISSION</span>
+          </div>
+          <Link to="/enquiry?interest=Book+Live+Demo" className="btn btn-primary" style={{ padding: '7px 16px', fontSize: 12 }}>
+            Book Live Demo &rarr;
+          </Link>
         </div>
-        <Link to="/enquiry?interest=Book+Live+Demo" className="btn btn-lime" style={{ padding: '7px 16px', fontSize: 12 }}>
-          Book Live Demo &rarr;
-        </Link>
-      </div>
+      )}
     </>
   );
 }

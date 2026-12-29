@@ -152,10 +152,21 @@ export function createAuthRoutes(
 
   router.get('/me', requireAuth, (req: AuthedRequest, res) => {
     const user = req.user!;
+    const account_type =
+      user.role === 'FATHER_ADMIN' || user.role === 'OPS_SUPPORT'
+        ? 'super_admin'
+        : user.role === 'INSTITUTE_ADMIN'
+          ? 'institute_admin'
+          : user.role === 'EMPLOYER_USER'
+            ? 'employer'
+            : user.institute_id
+              ? 'institute_candidate'
+              : 'b2c';
     return res.json({
       id: user.id,
       email: user.email,
       role: user.role,
+      account_type,
       instituteId: user.institute_id,
       candidateId: user.candidate_id,
       employerId: user.employer_id || null,

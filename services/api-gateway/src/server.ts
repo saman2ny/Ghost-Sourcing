@@ -25,12 +25,19 @@ import { createPortalAccountsRoutes } from './routes/portalAccounts.routes';
 import { createEmployerRoutes } from './routes/employer.routes';
 import { createL1ScreeningRoutes } from './routes/l1Screening.routes';
 import { createMcpKeyRoutes } from './routes/mcpKeys.routes';
+import { createBillingRoutes } from './routes/billing.routes';
+import { createRealPayRoutes } from './routes/realpay.routes';
+import { createSwipeDeckRoutes } from './routes/swipeDeck.routes';
+import { createNotificationRoutes } from './routes/notifications.routes';
+import { createMatchesRoutes } from './routes/matches.routes';
 import {
   createGlobalErrorHandler,
   createRequestLoggerMiddleware,
   createSystemLogRoutes,
 } from './routes/systemLogs.routes';
 import { startAtsSyncScheduler } from './workers/atsSyncScheduler';
+import { startScheduledRentSync } from './services/rentSync.service';
+import { ensureGlobalGeoSeeded } from './services/geoSeed.service';
 
 const WEB_CONSOLE_DIR = path.resolve(__dirname, '../../../apps/web-console');
 
@@ -199,11 +206,42 @@ async function start() {
   app.use('/api/l1-screening', createL1ScreeningRoutes(supabase, requireAuth));
   // Paid MCP API Keys & Per-Call Credit Metering
   app.use('/api/mcp-keys', createMcpKeyRoutes(env, supabase, requireAuth));
+  // Phase 4 Self-Serve Billing, DB-Driven Plans (INR/USD), Entitlements, Swipe Quotas & Institute ROI
+  const billingRouter = createBillingRoutes(supabase, redis, requireAuth);
+  app.use('/api/billing', billingRouter);
+  app.use('/api/v1/billing', billingRouter);
+  app.get('/api/entitlements/me', (req, res, next) => {
+    req.url = '/entitlements/me';
+    billingRouter(req, res, next);
+  });
+  app.get('/api/v1/billing/entitlements', (req, res, next) => {
+    req.url = '/entitlements/me';
+    billingRouter(req, res, next);
+  });
+  app.post('/api/swipes/record', (req, res, next) => {
+    req.url = '/swipes/record';
+    billingRouter(req, res, next);
+  });
+  // Phase 1 RealPay Calculator & Rent Benchmarks (Public, Redis-cached + rate-limited)
+  const realpayRouter = createRealPayRoutes(supabase, redis);
+  app.use('/api/realpay', realpayRouter);
+  app.use('/api/v1/realpay', realpayRouter);
+  // Phase 2 & 3 Swipe Deck, RealPay Matching & Safe BullMQ Auto-Apply Dispatch
+  const swipeRouter = createSwipeDeckRoutes(supabase, redis, globalQueue, requireAuth);
+  app.use('/api/swipe', swipeRouter);
+  app.use('/api/v1/swipe', swipeRouter);
+  // Notifications (SSE + Email/Push Outbox) & Recruiter Swipe / Match Chat / Interview Booking (.ics)
+  app.use('/api/v1/notifications', createNotificationRoutes(supabase, redis, requireAuth));
+  const matchesRouter = createMatchesRoutes(supabase, redis, requireAuth);
+  app.use('/api/v1/matches', matchesRouter);
+  app.use('/api/v1/recruiter', matchesRouter);
   // Unified Backend & Frontend System Logs (strict multi-tenant institute & employer isolation)
   app.use('/api/system-logs', createSystemLogRoutes(env, supabase, requireAuth));
 
   // API routes
-  app.use('/api/auth', createAuthRoutes(env, supabase, requireAuth));
+  const authRouter = createAuthRoutes(env, supabase, requireAuth);
+  app.use('/api/auth', authRouter);
+  app.use('/api/v1/auth', authRouter);
   app.use('/api/invite', createInviteRoutes(env, supabase, redis, { naukri: naukriQueue }));
   app.use('/api/extension', (req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -224,6 +262,7 @@ async function start() {
   );
   const fatherMw = [requireAuth, requirePasswordResetCompleted, requireRole('FATHER_ADMIN', 'OPS_SUPPORT')] as const;
   app.use('/api/admin', ...fatherMw, fatherRouter);
+  app.use('/api/v1/admin', ...fatherMw, fatherRouter);
   app.use('/api/father', ...fatherMw, fatherRouter);
   const instituteMw = [requireAuth, requirePasswordResetCompleted, antiTamper, requireRole('INSTITUTE_ADMIN')] as const;
   const instituteRoutes = createInstituteRoutes(env, supabase, { naukri: naukriQueue, global: globalQueue }, redis);
@@ -252,6 +291,9 @@ async function start() {
 
   // Global 4-arg Express Error Handler (captures uncaught 5xx into system_logs)
   app.use(createGlobalErrorHandler(env, supabase));
+
+  startScheduledRentSync(supabase, redis);
+  void ensureGlobalGeoSeeded();
 
   app.listen(env.PORT, () => {
     console.log(`[api-gateway] Listening on http://localhost:${env.PORT}`);

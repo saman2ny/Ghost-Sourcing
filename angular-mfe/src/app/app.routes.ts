@@ -175,6 +175,30 @@ export const APP_ROUTES: Routes = [
     loadComponent: () => import('@mfe/talent-markets').then((m) => m.TalentMarketsMfeComponent),
   },
   {
+    path: 'swipe',
+    loadComponent: () => import('./swipe/swipe-deck.component').then((m) => m.SwipeDeckComponent),
+  },
+  {
+    path: 'super-admin/realpay',
+    loadComponent: () => import('./admin/realpay-overview.component').then((m) => m.AdminRealpayOverviewComponent),
+  },
+  {
+    path: 'matches',
+    loadComponent: () => import('./matches/matches-hub.component').then((m) => m.MatchesHubComponent),
+  },
+  {
+    path: 'employer/matches',
+    loadComponent: () => import('./matches/matches-hub.component').then((m) => m.MatchesHubComponent),
+  },
+  {
+    path: 'recruiter/swipe',
+    loadComponent: () => import('./matches/matches-hub.component').then((m) => m.MatchesHubComponent),
+  },
+  {
+    path: 'recruiter/matches',
+    loadComponent: () => import('./matches/matches-hub.component').then((m) => m.MatchesHubComponent),
+  },
+  {
     path: 'cv-builder',
     loadComponent: () => import('@mfe/cv-studio').then((m) => m.CvStudioMfeComponent),
   },

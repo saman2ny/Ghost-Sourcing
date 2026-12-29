@@ -22,18 +22,36 @@ function nextBusinessDate(): string {
   return d.toISOString().slice(0, 10);
 }
 
+const PLAN_LABELS: Record<string, string> = {
+  individual_starter_in: 'B2C Starter — ₹499/mo (India)',
+  individual_pro_in: 'B2C Individual Pro — ₹1,999/mo (India)',
+  individual_elite_in: 'B2C Career Accelerator — ₹4,999/mo (India)',
+  individual_starter_global: 'B2C Starter — $9/mo (Global)',
+  individual_pro_global: 'B2C Individual Pro — $29/mo (Global)',
+  individual_elite_global: 'B2C Career Accelerator — $59/mo (Global)',
+  institute_starter_in: 'Institute Starter — ₹14,900/mo base (25–75 seats)',
+  institute_growth_in: 'Institute Growth — ₹34,900/mo base (100–300 seats)',
+  institute_starter_global: 'Institute Starter — $149/mo base (25–75 seats)',
+  institute_growth_global: 'Institute Growth — $399/mo base (100–300 seats)',
+  enterprise: 'Custom Institute — 300+ seats / Multi-Campus',
+  employer_starter: 'Employer Hiring Starter — ₹4,999/mo ($59/mo)',
+  employer_pro: 'Employer Hiring Pro — ₹12,900/mo ($149/mo)',
+  employer_enterprise: 'Custom Employer — 15+ Recruiter Seats',
+  api: 'Metered API & MCP Credits',
+};
+
 export default function EnquiryMfe() {
   const { notify } = useToast();
   const [params] = useSearchParams();
+  const urlPlan = params.get('plan') || '';
+  const urlSeats = params.get('seats') || '';
   const initialInterest =
+    (urlPlan && PLAN_LABELS[urlPlan]) ||
     params.get('interest') ||
-    (params.get('plan') === 'enterprise'
-      ? 'Enterprise & White-Label'
-      : params.get('plan') === 'api'
-        ? 'API & Data Partnership'
-        : 'Book Live Demo');
+    'Book Live Demo';
 
   const [interest, setInterest] = useState(initialInterest);
+  const [seatsNeeded, setSeatsNeeded] = useState(urlSeats || (urlPlan.startsWith('individual_') ? '1' : '25'));
   const [preferredDate, setPreferredDate] = useState(nextBusinessDate());
   const [preferredSlot, setPreferredSlot] = useState(TIME_SLOTS[1]);
   const [consent, setConsent] = useState(true);
@@ -43,7 +61,8 @@ export default function EnquiryMfe() {
   useEffect(() => {
     document.title = 'Schedule Live Demo — JobScout Platform';
     setInterest(initialInterest);
-  }, [initialInterest]);
+    if (urlSeats) setSeatsNeeded(urlSeats);
+  }, [initialInterest, urlSeats]);
 
   function validate(p: Record<string, string>) {
     const errs: Record<string, string> = {};
@@ -67,7 +86,7 @@ export default function EnquiryMfe() {
       return;
     }
 
-    const slotNote = `Preferred Demo Slot: ${preferredDate} (${preferredSlot})`;
+    const slotNote = `Preferred Demo Slot: ${preferredDate} (${preferredSlot}) | Plan: ${interest} | Seats: ${seatsNeeded}`;
     payload.message = payload.message ? `${slotNote}\n\n${payload.message}` : slotNote;
 
     setBusy(true);
@@ -168,9 +187,14 @@ export default function EnquiryMfe() {
           {/* RIGHT: ELEVATED BOOK DEMO CARD WITH REAL DATE/TIME SLOT PICKER */}
           <div className="glass-card" style={{ borderColor: 'rgba(2, 132, 199, 0.35)' }}>
             <div style={{ marginBottom: 16 }}>
-              <span className="pill pill-blue">Live Demo + Free Pilot</span>
+              <span className="pill pill-blue">20-Min Live Walkthrough &amp; Onboarding</span>
               <h2 style={{ fontSize: 23, fontWeight: 800, margin: '8px 0 4px' }}>Schedule Your Walkthrough</h2>
-              <p className="card-desc" style={{ marginBottom: 0 }}>Pick a preferred date &amp; 30-minute slot. We'll demo live on your exact target roles.</p>
+              <p className="card-desc" style={{ marginBottom: 0 }}>Pick your plan, seat count, and preferred 30-minute slot. We&apos;ll demo live on your exact target roles.</p>
+              {urlPlan && PLAN_LABELS[urlPlan] && (
+                <div style={{ marginTop: 10, padding: '8px 12px', borderRadius: 10, background: 'var(--brand-primary-soft)', color: 'var(--brand-primary-ink)', fontSize: 12.5, fontWeight: 700 }}>
+                  Selected from Pricing: {PLAN_LABELS[urlPlan]}{urlSeats ? ` · ${urlSeats} seats` : ''}
+                </div>
+              )}
             </div>
 
             <form className="form-stack" noValidate onSubmit={onSubmit}>
@@ -210,23 +234,44 @@ export default function EnquiryMfe() {
               </div>
 
               <div className="form-row-2">
-                <label className="field">Monthly Active Candidates / Hires
-                  <select name="volume" defaultValue="26-100">
-                    <option value="1-25">1 – 25 (Starter / Small Team)</option>
-                    <option value="26-100">26 – 100 (Growth Academy)</option>
-                    <option value="101-500">101 – 500 (Scale / Staffing)</option>
-                    <option value="500+">500+ (Enterprise)</option>
-                    <option value="Individual">Individual Job Seeker</option>
+                <label className="field">Selected Plan / Interest
+                  <select name="interest" value={interest} onChange={(e) => setInterest(e.target.value)}>
+                    <option value="Book Live Demo">General Live Demo</option>
+                    <optgroup label="Individuals (B2C — Paid Plans)">
+                      <option value={PLAN_LABELS.individual_starter_in}>{PLAN_LABELS.individual_starter_in}</option>
+                      <option value={PLAN_LABELS.individual_pro_in}>{PLAN_LABELS.individual_pro_in}</option>
+                      <option value={PLAN_LABELS.individual_elite_in}>{PLAN_LABELS.individual_elite_in}</option>
+                      <option value={PLAN_LABELS.individual_starter_global}>{PLAN_LABELS.individual_starter_global}</option>
+                      <option value={PLAN_LABELS.individual_pro_global}>{PLAN_LABELS.individual_pro_global}</option>
+                      <option value={PLAN_LABELS.individual_elite_global}>{PLAN_LABELS.individual_elite_global}</option>
+                    </optgroup>
+                    <optgroup label="Institutes (B2B — Flexible Seats)">
+                      <option value={PLAN_LABELS.institute_starter_in}>{PLAN_LABELS.institute_starter_in}</option>
+                      <option value={PLAN_LABELS.institute_growth_in}>{PLAN_LABELS.institute_growth_in}</option>
+                      <option value={PLAN_LABELS.institute_starter_global}>{PLAN_LABELS.institute_starter_global}</option>
+                      <option value={PLAN_LABELS.institute_growth_global}>{PLAN_LABELS.institute_growth_global}</option>
+                      <option value={PLAN_LABELS.enterprise}>{PLAN_LABELS.enterprise}</option>
+                    </optgroup>
+                    <optgroup label="Employers (Hiring Console)">
+                      <option value={PLAN_LABELS.employer_starter}>{PLAN_LABELS.employer_starter}</option>
+                      <option value={PLAN_LABELS.employer_pro}>{PLAN_LABELS.employer_pro}</option>
+                      <option value={PLAN_LABELS.employer_enterprise}>{PLAN_LABELS.employer_enterprise}</option>
+                    </optgroup>
+                    <optgroup label="Developers">
+                      <option value={PLAN_LABELS.api}>{PLAN_LABELS.api}</option>
+                    </optgroup>
                   </select>
                 </label>
-                <label className="field">I'm Interested In
-                  <select name="interest" value={interest} onChange={(e) => setInterest(e.target.value)}>
-                    <option value="7-Day Free Institute Pilot">7-Day Free Institute Pilot (5 Seats)</option>
-                    <option value="Book Live Demo">Book a Live Demo</option>
-                    <option value="Employer Hiring Console">Employer Hiring Console ($0 Pilot)</option>
-                    <option value="Enterprise & White-Label">Enterprise &amp; White-Label</option>
-                    <option value="API & Data Partnership">API &amp; MCP Partnership</option>
-                  </select>
+                <label className="field">Seats Needed (Students / Recruiters)
+                  <input
+                    type="number"
+                    name="volume"
+                    min={1}
+                    max={5000}
+                    value={seatsNeeded}
+                    onChange={(e) => setSeatsNeeded(e.target.value)}
+                    placeholder="e.g. 25"
+                  />
                 </label>
               </div>
 
@@ -283,10 +328,10 @@ export default function EnquiryMfe() {
               </p>
             </div>
             <div className="glass-card">
-              <span className="pill pill-orange">03 &middot; INSTANT LAUNCH</span>
-              <h3 className="card-title">7-Day Pilot &amp; Shortlist Links</h3>
+              <span className="pill pill-blue">03 &middot; INSTANT LAUNCH</span>
+              <h3 className="card-title">Custom Seat Plan &amp; Rollout</h3>
               <p className="card-desc" style={{ marginBottom: 0 }}>
-                Walk away with a clear rollout plan: your 5-seat Free Institute Pilot, white-label branding, or \$0 Forever Employer Console.
+                Walk away with a clear rollout plan: your tailored B2C, Institute (25–300+ seats), or Employer Hiring workspace with white-label branding.
               </p>
             </div>
           </div>

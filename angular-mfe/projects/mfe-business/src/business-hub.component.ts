@@ -250,8 +250,45 @@ const ROUTE_TO_FEATURE: Record<BizModuleRoute, FeatureKey> = {
             </div>
             <div class="kpi-box">
               <div class="kpi-lbl">ACTIVE PLAN</div>
-              <div class="kpi-val">{{ store.institutePlanTier() }}</div>
-              <div class="muted sub">Managed by Super Admin</div>
+              <div class="kpi-val">{{ entitlement()?.displayName || store.institutePlanTier() }}</div>
+              <div class="muted sub">{{ entitlement()?.status || 'active' }} &middot; {{ billingCurrency() }}</div>
+            </div>
+          </div>
+
+          <!-- PHASE 4 SELF-SERVE SUBSCRIPTION & PLAN CHECKOUT (DB-DRIVEN INR/USD) -->
+          <div style="border:1px solid #e2e8f0;border-radius:12px;padding:14px;background:#f8fafc;display:flex;flex-direction:column;gap:12px">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
+              <div>
+                <strong style="font-size:14px">Self-Serve Plan &amp; Billing ({{ billingCurrency() }})</strong>
+                <div class="muted" style="font-size:12px">Upgrade seats instantly or downgrade to Free with zero data loss.</div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <select class="mini-sel" [ngModel]="billingCurrency()" (ngModelChange)="billingCurrency.set($event); loadBillingPlans()">
+                  <option value="INR">India (INR ₹)</option>
+                  <option value="USD">Global (USD $)</option>
+                </select>
+                <input type="text" placeholder="GSTIN (Optional)" [ngModel]="billingGstin()" (ngModelChange)="billingGstin.set($event)" style="height:32px;font-size:12px;width:160px" />
+                @if (entitlement()?.planCode && entitlement()!.planCode !== 'free') {
+                  <button type="button" class="btn btn-sm" (click)="cancelSelfServePlan()" [disabled]="busy()">Downgrade to Free</button>
+                }
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
+              @for (pl of b2bPlans(); track pl.code) {
+                <div style="background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:6px">
+                  <div style="display:flex;justify-content:space-between;align-items:center">
+                    <strong>{{ pl.displayName }}</strong>
+                    @if (entitlement()?.planCode === pl.code) {
+                      <span class="badge badge-green">Current</span>
+                    }
+                  </div>
+                  <div style="font-size:18px;font-weight:800;color:#0284c7">{{ pl.price.formatted }}<span class="muted" style="font-size:11px;font-weight:600"> / {{ pl.price.billingInterval }}</span></div>
+                  <div class="muted" style="font-size:11.5px">{{ pl.maxSeats ? ('Up to ' + pl.maxSeats + ' seats') : 'Custom seats' }} &middot; ROI Embed {{ pl.roiEmbedEnabled ? '✓' : '—' }}</div>
+                  <button type="button" class="btn btn-sm btn-accent" style="margin-top:auto" [disabled]="busy() || entitlement()?.planCode === pl.code" (click)="checkoutSelfServePlan(pl.code)">
+                    {{ entitlement()?.planCode === pl.code ? 'Active Plan' : 'Activate ' + pl.displayName }}
+                  </button>
+                </div>
+              }
             </div>
           </div>
 
@@ -358,6 +395,36 @@ const ROUTE_TO_FEATURE: Record<BizModuleRoute, FeatureKey> = {
                 }
               </tbody>
             </table>
+          </div>
+
+          <!-- PHASE 4 INSTITUTE REALPAY NET-SAVINGS ROI TRACKER & EMBED -->
+          <div style="border:1px solid #e2e8f0;border-radius:12px;padding:14px;background:#f8fafc;display:flex;flex-direction:column;gap:10px;margin-top:6px">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
+              <div>
+                <strong style="font-size:14px">RealPay Net-Savings ROI Tracker &amp; Embeddable Feed</strong>
+                <div class="muted" style="font-size:12px">
+                  Avg CTC: <strong>&#8377;{{ roiSummary().avgAnnualCtcInr.toLocaleString('en-IN') }}</strong> &middot;
+                  Avg Monthly Surplus: <strong style="color:#059669">&#8377;{{ roiSummary().avgMonthlySurplusInr.toLocaleString('en-IN') }}/mo</strong>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <a href="/api/v1/billing/offers/export.csv" class="btn btn-sm">Export Formula-Safe CSV &darr;</a>
+                <button type="button" class="btn btn-sm btn-accent" (click)="copyRoiEmbed()">Copy Signed ROI Embed &lt;iframe&gt;</button>
+              </div>
+            </div>
+            <form class="form-grid" (ngSubmit)="recordRoiOffer()">
+              <input type="text" name="rCohort" placeholder="Cohort (e.g. DevOps Q4) *" [ngModel]="rCohort()" (ngModelChange)="rCohort.set($event)" required />
+              <input type="text" name="rComp" placeholder="Company *" [ngModel]="rCompany()" (ngModelChange)="rCompany.set($event)" required />
+              <input type="text" name="rRole" placeholder="Role Title *" [ngModel]="rRole()" (ngModelChange)="rRole.set($event)" required />
+              <input type="text" name="rCity" placeholder="City Area (e.g. Bengaluru)" [ngModel]="rCity()" (ngModelChange)="rCity.set($event)" />
+              <select name="rMode" [ngModel]="rWorkMode()" (ngModelChange)="rWorkMode.set($event)">
+                <option value="hybrid">Hybrid</option>
+                <option value="onsite">On-site</option>
+                <option value="remote">Remote</option>
+              </select>
+              <input type="number" name="rCtc" min="100000" step="50000" placeholder="Annual CTC (INR) *" [ngModel]="rAnnualCtc()" (ngModelChange)="rAnnualCtc.set(+$event)" required />
+              <button type="submit" class="btn btn-accent" [disabled]="busy()">+ Record RealPay Offer</button>
+            </form>
           </div>
         </section>
       }
@@ -597,11 +664,23 @@ export class BusinessHubMfeComponent implements OnInit {
   readonly pRole = signal('');
   readonly pCompany = signal('');
 
-  // Module 4: Billing
+  // Module 4: Billing + Phase 4 Self-Serve Entitlements
   readonly billingLedger = signal<BillingLedgerEntry[]>([]);
+  readonly entitlement = signal<{ planCode: string; displayName: string; status: string; maxSeats: number | null; taxIdGstin: string | null } | null>(null);
+  readonly billingCurrency = signal<'INR' | 'USD'>('INR');
+  readonly billingGstin = signal('');
+  readonly b2bPlans = signal<Array<{ code: string; displayName: string; audience: string; maxSeats: number | null; roiEmbedEnabled: boolean; price: { formatted: string; billingInterval: string } }>>([]);
 
-  // Module 5: Offers
+  // Module 5: Offers + Phase 4 RealPay ROI Tracker
   readonly offerList = signal<OfferRecord[]>([]);
+  readonly roiSummary = signal<{ totalOffers: number; avgAnnualCtcInr: number; avgMonthlySurplusInr: number }>({ totalOffers: 0, avgAnnualCtcInr: 0, avgMonthlySurplusInr: 0 });
+  readonly roiTenantId = signal('');
+  readonly rCohort = signal('');
+  readonly rCompany = signal('');
+  readonly rRole = signal('');
+  readonly rCity = signal('Bengaluru');
+  readonly rWorkMode = signal<'onsite' | 'hybrid' | 'remote'>('hybrid');
+  readonly rAnnualCtc = signal(800000);
   readonly ofCand = signal('');
   readonly ofCompany = signal('');
   readonly ofRole = signal('');
@@ -669,6 +748,104 @@ export class BusinessHubMfeComponent implements OnInit {
     }
   }
 
+  async loadEntitlement(): Promise<void> {
+    try {
+      const res = await this.store.api<{ entitlement: any }>('/api/entitlements/me');
+      if (res?.entitlement) {
+        this.entitlement.set(res.entitlement);
+        if (res.entitlement.taxIdGstin) this.billingGstin.set(res.entitlement.taxIdGstin);
+      }
+    } catch { /* non-fatal */ }
+  }
+
+  async loadBillingPlans(): Promise<void> {
+    try {
+      const res = await this.store.api<{ plans: Array<any> }>(`/api/billing/plans?currency=${this.billingCurrency()}`);
+      this.b2bPlans.set((res.plans || []).filter((p) => p.audience === 'b2b' || p.audience === 'enterprise'));
+    } catch { /* non-fatal */ }
+  }
+
+  async checkoutSelfServePlan(planCode: string): Promise<void> {
+    this.busy.set(true);
+    try {
+      const res = await this.store.api<{ entitlement: any }>('/api/billing/checkout', {
+        method: 'POST',
+        body: JSON.stringify({ planCode, currency: this.billingCurrency(), taxIdGstin: this.billingGstin() || null }),
+      });
+      if (res?.entitlement) this.entitlement.set(res.entitlement);
+      this.store.showToast(`Activated ${res?.entitlement?.displayName || planCode}!`);
+      await this.store.refreshOverview();
+    } catch (err) {
+      this.store.showToast(err instanceof Error ? err.message : 'Checkout failed');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async cancelSelfServePlan(): Promise<void> {
+    this.busy.set(true);
+    try {
+      const res = await this.store.api<{ entitlement: any }>('/api/billing/cancel', {
+        method: 'POST',
+        body: JSON.stringify({ immediate: true }),
+      });
+      if (res?.entitlement) this.entitlement.set(res.entitlement);
+      this.store.showToast('Downgraded to Free (all resumes & records preserved).');
+    } catch (err) {
+      this.store.showToast(err instanceof Error ? err.message : 'Cancel failed');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async loadRoiOffers(): Promise<void> {
+    try {
+      const res = await this.store.api<{ tenantId: string; summary: any }>('/api/billing/offers');
+      if (res?.tenantId) this.roiTenantId.set(res.tenantId);
+      if (res?.summary) this.roiSummary.set(res.summary);
+    } catch { /* non-fatal */ }
+  }
+
+  async recordRoiOffer(): Promise<void> {
+    if (!this.rCohort().trim() || !this.rCompany().trim() || !this.rRole().trim()) return;
+    this.busy.set(true);
+    try {
+      await this.store.api('/api/billing/offers', {
+        method: 'POST',
+        body: JSON.stringify({
+          cohortName: this.rCohort(),
+          companyName: this.rCompany(),
+          roleTitle: this.rRole(),
+          cityArea: this.rCity(),
+          workMode: this.rWorkMode(),
+          annualCtcInr: this.rAnnualCtc(),
+          status: 'accepted',
+        }),
+      });
+      this.rCohort.set('');
+      this.rCompany.set('');
+      this.rRole.set('');
+      this.store.showToast('RealPay offer recorded in ROI tracker!');
+      await this.loadRoiOffers();
+    } catch (err) {
+      this.store.showToast(err instanceof Error ? err.message : 'Failed to record offer');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async copyRoiEmbed(): Promise<void> {
+    try {
+      const res = await this.store.api<{ embedPath: string }>('/api/v1/billing/roi/embed-token');
+      const url = `${window.location.origin}${res.embedPath}`;
+      const iframe = `<iframe src="${url}" width="100%" height="360" style="border:0;border-radius:12px;" title="Placement ROI"></iframe>`;
+      await navigator.clipboard?.writeText(iframe).catch(() => {});
+      this.store.showToast('Copied signed 7-day ROI embed <iframe> (zero PII)!');
+    } catch (err) {
+      this.store.showToast(err instanceof Error ? err.message : 'Failed to mint ROI embed token');
+    }
+  }
+
   toggleCand(sig: typeof this.bSelectedCands, id: string): void {
     const cur = sig();
     sig.set(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
@@ -685,9 +862,11 @@ export class BusinessHubMfeComponent implements OnInit {
       } else if (mod === 'billing') {
         const res = await this.store.api<{ ledger: BillingLedgerEntry[] }>('/api/business/billing');
         this.billingLedger.set(res.ledger || []);
+        await Promise.all([this.loadEntitlement(), this.loadBillingPlans()]);
       } else if (mod === 'offers') {
         const res = await this.store.api<{ items: OfferRecord[] }>('/api/business/offers');
         this.offerList.set(res.items || []);
+        await this.loadRoiOffers();
       } else if (mod === 'team') {
         const res = await this.store.api<{ members: TeamMember[] }>('/api/business/team');
         this.teamList.set(res.members || []);

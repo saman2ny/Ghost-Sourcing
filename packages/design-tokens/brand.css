@@ -1,0 +1,47 @@
+/* ============================================================================
+ * JobScout — Single Source of Truth Brand Design Tokens (`brand.css`)
+ * Derived directly from the JobScout `JS` logo badge & `Book Live Demo` CTA.
+ * Imported by both `landing-web` (React 19) and `angular-shell` (Angular 19).
+ * ============================================================================ */
+
+:root {
+  /* Core Brand Palette */
+  --brand-navy: #0f172a;
+  --brand-navy-hover: #1e293b;
+  --brand-logo-accent: #38bdf8;
+  --brand-primary: #0284c7;
+  --brand-primary-hover: #0369a1;
+  --brand-primary-soft: #e0f2fe;
+  --brand-primary-ink: #075985;
+
+  /* Surfaces & Borders */
+  --surface-page: #f8fafc;
+  --surface-page-alt: #eef2f7;
+  --surface-card: #ffffff;
+  --surface-receipt: #ffffff;
+  --surface-receipt-paper: #f8fafc;
+  --border-subtle: #dbe2ec;
+  --border-strong: #cbd5e1;
+
+  /* Text Hierarchy */
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  /* Accessible Semantic Savings Badges (WCAG AA >= 4.5:1) */
+  --badge-strong-bg: #d1fae5;
+  --badge-strong-ink: #065f46;
+  --badge-strong-border: #6ee7b7;
+
+  --badge-tight-bg: #fef3c7;
+  --badge-tight-ink: #92400e;
+  --badge-tight-border: #fcd34d;
+
+  --badge-high-bg: #ffe4e6;
+  --badge-high-ink: #9f1239;
+  --badge-high-border: #fda4af;
+
+  /* Shared Layout Clearances */
+  --sticky-nav-height: 64px;
+  --float-bar-clearance: calc(96px + env(safe-area-inset-bottom, 0px));
+}

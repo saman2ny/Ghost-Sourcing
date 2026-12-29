@@ -395,6 +395,15 @@ services:
         - action: rebuild
           path: ./services/jobspy-worker/Dockerfile
 
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: jobscout-mailpit
+    profiles: ["dev"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
 volumes:
   jobscout_pgdata:
   jobscout_minio_data:

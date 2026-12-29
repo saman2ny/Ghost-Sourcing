@@ -114,6 +114,33 @@ import { Candidate, InstituteStore } from '@mfe/shared-api';
           </section>
 
           <section class="saas-card">
+            <div class="section-head" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
+              <div>
+                <h3>Plan Entitlement &amp; Daily Swipe Quota</h3>
+                <p class="muted">
+                  Active Plan: <strong>{{ entitlement()?.displayName || 'Free' }}</strong> &middot;
+                  Right-Swipes Today:
+                  <strong>
+                    {{ (swipeUsage()?.rightSwipes || 0) + (swipeUsage()?.superApplies || 0) }} /
+                    {{ swipeUsage()?.dailyLimit != null ? swipeUsage()!.dailyLimit : 'Unlimited' }}
+                  </strong>
+                </p>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center">
+                @if (!me.institute_id && entitlement()?.planCode === 'free') {
+                  <button type="button" class="btn btn-sm btn-accent" (click)="upgradeToPro()" [disabled]="upgrading()">
+                    {{ upgrading() ? 'Upgrading…' : 'Upgrade to Individual Pro' }}
+                  </button>
+                } @else if (!me.institute_id && entitlement()?.planCode === 'individual_pro') {
+                  <button type="button" class="btn btn-sm" (click)="downgradeToFree()" [disabled]="upgrading()">
+                    Downgrade to Free
+                  </button>
+                }
+              </div>
+            </div>
+          </section>
+
+          <section class="saas-card">
             <div class="section-head">
               <h3>Request AI Token Recharge</h3>
               <p class="muted">Running low on AI tokens? Send a recharge request directly to Platform Super Admin.</p>
@@ -401,14 +428,58 @@ export class PersonalMfeComponent implements OnInit {
   readonly rechargeAmt = signal(500000);
   readonly rechargeNote = signal('');
   readonly requesting = signal(false);
+  readonly upgrading = signal(false);
+  readonly entitlement = signal<{ planCode: string; displayName: string; autoApplyEnabled: boolean } | null>(null);
+  readonly swipeUsage = signal<{ rightSwipes: number; superApplies: number; dailyLimit: number | null; remaining: number | null } | null>(null);
   readonly regionPresets = ['Worldwide Remote', 'USA', 'UK', 'Europe', 'UAE', 'Singapore', 'Canada', 'Australia', 'India'];
 
   ngOnInit(): void {
     const sec = this.route.snapshot.data['section'] as 'dashboard' | 'usage' | undefined;
     if (sec) this.section.set(sec);
+    void this.loadEntitlement();
     this.route.data.subscribe((d) => {
       if (d['section']) this.section.set(d['section']);
     });
+  }
+
+  async loadEntitlement(): Promise<void> {
+    try {
+      const res = await this.store.api<{ entitlement: any; swipeUsage: any }>('/api/entitlements/me');
+      if (res?.entitlement) this.entitlement.set(res.entitlement);
+      if (res?.swipeUsage) this.swipeUsage.set(res.swipeUsage);
+    } catch { /* non-fatal */ }
+  }
+
+  async upgradeToPro(): Promise<void> {
+    this.upgrading.set(true);
+    try {
+      await this.store.api('/api/billing/checkout', {
+        method: 'POST',
+        body: JSON.stringify({ planCode: 'individual_pro', currency: 'INR' }),
+      });
+      this.store.showToast('Upgraded to Individual Pro! Unlimited swipes & auto-apply unlocked.');
+      await this.loadEntitlement();
+    } catch (err) {
+      this.store.showToast(err instanceof Error ? err.message : 'Upgrade failed');
+    } finally {
+      this.upgrading.set(false);
+    }
+  }
+
+  async downgradeToFree(): Promise<void> {
+    this.upgrading.set(true);
+    try {
+      await this.store.api('/api/billing/cancel', {
+        method: 'POST',
+        body: JSON.stringify({ immediate: true }),
+      });
+      this.store.showToast('Reverted to Free plan (all resumes & applications preserved).');
+      await this.loadEntitlement();
+    } catch (err) {
+      this.store.showToast(err instanceof Error ? err.message : 'Downgrade failed');
+    } finally {
+      this.upgrading.set(false);
+    }
   }
 
   readonly tokensUsed = computed(() => this.store.personalTokenUsage()?.used || 0);

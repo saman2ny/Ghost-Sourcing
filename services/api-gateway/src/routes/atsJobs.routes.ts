@@ -14,6 +14,7 @@ import { Router } from 'express';
 import { SupabaseClient } from '@autoshortlist/shared-core';
 import Redis from 'ioredis';
 import { AuthedRequest } from '../middleware/auth';
+import { requireEntitlement } from '../services/entitlements.service';
 import {
   ATS_ACTIVE_INDEX_KEY,
   JOBSPY_ACTIVE_INDEX_KEY,
@@ -471,7 +472,7 @@ export function createAtsJobsRoutes(
    * POST /api/ats/jobs/:id/apply
    * Logs an ATS application; returns 409 Conflict on duplicate unless overrideDuplicate=true.
    */
-  router.post('/ats/jobs/:id/apply', requireAuth, async (req: AuthedRequest, res) => {
+  router.post('/ats/jobs/:id/apply', requireAuth, requireEntitlement(supabase, redis, 'autoApplyEnabled', 'Background Auto-Apply'), async (req: AuthedRequest, res) => {
     const validated = validateAtsApplyPayload(req.body);
     if (!validated.ok) return res.status(400).json({ error: validated.error });
 

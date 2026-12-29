@@ -18,8 +18,8 @@ export const ALL_FAQS: FaqItem[] = [
   // 1. Institutes & Academies
   {
     category: 'Institutes & Academies',
-    q: 'How does the 7-Day Free Institute Pilot work?',
-    a: 'Book a 20-minute walkthrough on /enquiry. Our onboarding team provisions your isolated Organization Console with 5 active candidate seats, white-label branding (logo, accent color, custom header), ATS CV Studio, and 1-click Verified Shortlist Share Links within 24 hours — zero credit card required.',
+    q: 'How does Institute onboarding & flexible seat scaling work?',
+    a: 'Book a 20-minute walkthrough on /enquiry or select your seat count directly on /pricing. Our onboarding team provisions your isolated Organization Console with white-label branding (logo, accent color, custom header), ATS CV Studio, and 1-click Verified Shortlist Share Links within 24 hours. Scale seats anytime from 25 to 300+.',
   },
   {
     category: 'Institutes & Academies',
@@ -84,6 +84,21 @@ export const ALL_FAQS: FaqItem[] = [
   // 4. Candidates & Portals
   {
     category: 'Candidates & Portals',
+    q: 'How does the RealPay Swipe Deck calculate "Money you keep"?',
+    a: 'Every role on the RealPay Swipe Deck resolves country, currency, and local rent strictly from the job’s own location (e.g., Bengaluru in INR, Toronto in CAD, Austin in USD) across 250 countries and 148,000+ cities. When a listing includes salary, we show Likely In-Hand Pay minus Local Rent minus Local Commute = Money you keep. If a job or internship does not list pay, we honestly display "Pay not listed" instead of guessing.',
+  },
+  {
+    category: 'Candidates & Portals',
+    q: 'How does LinkedIn Co-Pilot work on Global plans?',
+    a: 'To protect candidate accounts, JobScout never stores LinkedIn passwords or session cookies and never runs unattended browser automation on LinkedIn. LinkedIn Co-Pilot prepares your tailored resume (using only your real skills) and draft screening answers in Review Queue so you can click Open & Apply Manually in your own browser and mark it submitted.',
+  },
+  {
+    category: 'Candidates & Portals',
+    q: 'How do Recruiter Swipe Deck, Match Chat & Interview Booking work?',
+    a: 'Partner recruiters browse anonymized candidate cards (skills, experience, city hub, L1 verified badge — zero personal email/phone pre-match). Once both sides match, identity unlocks, Match Chat opens, and either side can propose 1–3 interview slots and download an RFC 5545 .ics calendar invite.',
+  },
+  {
+    category: 'Candidates & Portals',
     q: 'How does ATS CV Studio calculate the 0–100 ATS Readiness score?',
     a: 'Unlike generic resume builders that inflate empty templates, ATS CV Studio starts at 0/100 and scores strictly on Target Keywords proven inside Projects/Experience (35 pts), Impact & Quantified Metrics (25 pts), Domain Fit (20 pts), Profile (10 pts), and Education (10 pts). CVs with zero projects/experience are hard-capped at <= 25/100 until real proof is added.',
   },
@@ -107,12 +122,12 @@ export const ALL_FAQS: FaqItem[] = [
   {
     category: 'Pricing & Pilots',
     q: 'Are all prices transparent and what currency are they billed in?',
-    a: 'Yes — every tier is published transparently in USD (excluding GST/VAT/applicable taxes): Job Seeker Pro ($12/mo), Starter Institute ($99/mo, 25 seats), Growth Academy ($249/mo, 100 seats), Enterprise (500+ seats), Employer Free Pilot ($0), Hiring Pro ($79/mo), and Hiring Scale ($199/mo). Annual billing saves 20%.',
+    a: 'Yes — every tier is published transparently in both INR and USD (excluding GST/VAT/applicable taxes): Individuals (B2C) at ₹499 / ₹1,999 / ₹4,999 per month ($9 / $29 / $59 Global); Institutes (B2B) with flexible seat scaling starting at ₹14,900/mo ($149/mo, 25–75 seats), ₹34,900/mo ($399/mo, 100–300 seats), and Custom Institute (300+ seats); and Employer Hiring Console at ₹4,999/mo ($59/mo), ₹12,900/mo ($149/mo), and Custom Employer — all with 0% placement commission.',
   },
   {
     category: 'Pricing & Pilots',
-    q: 'What happens when a 7-Day Free Institute Pilot expires?',
-    a: 'Your workspace displays a live countdown banner during the 7-day pilot. When the trial ends, new candidate enrollments pause cleanly while preserving all existing CVs, logs, and data until you convert to a paid plan.',
+    q: 'What happens if we downgrade or pause a paid plan?',
+    a: 'Zero data loss: all existing candidate CVs, swipe history, interview logs, and placement offer records remain safely preserved in PostgreSQL until you reactivate or adjust your seat tier.',
   },
   {
     category: 'Pricing & Pilots',
@@ -134,6 +149,6 @@ export const ALL_FAQS: FaqItem[] = [
   {
     category: 'Security, API & MCP',
     q: 'Can we connect Claude, ChatGPT, Cursor, or custom agents to JobScout? Is MCP free?',
-    a: 'JobScout ships with a paid, credit-metered Streamable HTTP MCP server (POST /mcp) requiring a scoped Bearer API key (js_mcp_live_...). Each tool call deducts 1–5 MCP credits (returning HTTP 402 Payment Required when exhausted) and is included in Growth Academy ($249/mo), Hiring Pro ($79/mo), Enterprise, or standalone credit packs ($29 / 10,000 credits).',
+    a: 'JobScout ships with a paid, credit-metered Streamable HTTP MCP server (POST /mcp) requiring a scoped Bearer API key (js_mcp_live_...). Each tool call deducts 1–5 MCP credits (returning HTTP 402 Payment Required when exhausted) and is available on Institute Growth (₹34,900/mo | $399/mo), Employer Hiring Pro (₹12,900/mo | $149/mo), Custom Enterprise, or standalone pay-as-you-go credit packs.',
   },
 ];

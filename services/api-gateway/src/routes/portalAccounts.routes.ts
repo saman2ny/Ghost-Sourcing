@@ -231,6 +231,18 @@ export function createPortalAccountsRoutes(
   const router = Router();
   router.use(requireAuth);
 
+  // Strict LinkedIn Safety Guard: never store LinkedIn cookies or credentials
+  router.use('/:portal', (req: AuthedRequest, res: Response, next) => {
+    const p = String(req.params.portal || '').toLowerCase();
+    if (p.includes('linkedin')) {
+      return res.status(400).json({
+        error: 'LinkedIn Co-Pilot is manual-review only; JobScout never stores LinkedIn passwords or session cookies.',
+        code: 'LINKEDIN_CREDENTIALS_FORBIDDEN',
+      });
+    }
+    return next();
+  });
+
   async function resolveCandidateId(req: AuthedRequest, requested?: string): Promise<string | null> {
     if (req.user?.role === 'INDIVIDUAL_USER') {
       return req.user.candidate_id || null;

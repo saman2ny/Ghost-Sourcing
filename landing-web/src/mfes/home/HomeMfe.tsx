@@ -30,7 +30,7 @@ const PERSONAS = [
     file: 'institute.diff',
     before: '- Spreadsheets, unverified resumes, manual portal chasing, 0 visibility',
     after: '+ Seat-tracked batches, Strict L1 Domain Gate, 1-click Employer Shortlists',
-    edge: ['Batch enrollment with global unique email & Argon2id logins', '150,000+ global city directory & ATS CV Studio (0-100 strict score)', '7-day free pilot with your academy white-label logo'],
+    edge: ['Batch enrollment with global unique email & Argon2id logins', '148,000+ global city directory & ATS CV Studio (0-100 strict score)', 'Flexible 25–300+ seat scaling with your academy white-label logo'],
     add: ['Share 1-click Verified Shortlist links with hiring managers', 'Track Naukri, Indeed & Shine queues (atomic 3/3 lifetime quota)', 'Prove real placement velocity with L1 Verified candidate badges'],
     cta: 'Request Institute Pilot →',
     href: '/enquiry?interest=7-Day+Free+Institute+Pilot',
@@ -42,7 +42,7 @@ const PERSONAS = [
     before: '- 8%–15% agency fees, 6-month enterprise ATS setup, fake AI resumes',
     after: '+ 60-second free signup, L1 Domain Verified talent pool, 0% commission',
     edge: ['Corporate work-email auto-verification (disposable emails blocked)', 'Filter exclusively for L1 Verified candidates who passed >= 75/100', 'Post Direct Jobs & Hiring Drives in under 2 minutes'],
-    add: ['1-click Interview Requests directly to institutes & candidates', 'Open zero-login Verified Shortlist links from partner academies', 'Transparent $0 Free Pilot & flat $79/mo Hiring Pro — zero lock-in'],
+    add: ['1-click Interview Requests directly to institutes & candidates', 'Open zero-login Verified Shortlist links from partner academies', 'Transparent flat Employer Hiring tiers from ₹4,999/mo ($59/mo) — 0% agency commission'],
     cta: 'Request Employer Access →',
     href: '/enquiry?interest=Employer+Hiring+Console',
   },
@@ -148,8 +148,8 @@ export default function HomeMfe() {
           </p>
 
           <div className="neo-hero-ctas">
-            <Link to="/enquiry?interest=7-Day+Free+Institute+Pilot" className="btn btn-primary">
-              Start 7-Day Free Pilot &rarr;
+            <Link to="/enquiry?interest=Book+Live+Demo" className="btn btn-primary">
+              Book Live Demo &rarr;
             </Link>
             <Link to="/enquiry?interest=Employer+Hiring+Console" className="btn btn-lime">
               Request Employer Access &rarr;
@@ -232,7 +232,7 @@ export default function HomeMfe() {
         <div className="stat-card">
           <div className="stat-label">Employer Setup Time</div>
           <div className="stat-val">60 sec</div>
-          <div className="stat-sub">Zero IT setup &middot; $0 Free Pilot</div>
+          <div className="stat-sub">Zero IT setup &middot; 0% Commission</div>
         </div>
       </section>
 
@@ -266,7 +266,7 @@ export default function HomeMfe() {
             </div>
             <div className="tilt-card">
               <div className="stat-label">Employer Cost vs Agencies</div>
-              <div className="stat-val" style={{ color: 'var(--coral)' }}>$0 Fee</div>
+              <div className="stat-val" style={{ color: 'var(--coral)' }}>0% Fee</div>
               <p className="card-desc" style={{ marginBottom: 8 }}>
                 Replace 8%–15% staffing commissions and ₹20L enterprise ATS contracts with instant self-serve hiring.
               </p>
@@ -440,7 +440,7 @@ export default function HomeMfe() {
                 FROM: Manual hiring chaos &rarr; TO: <span className="serif-it">Verified placements.</span>
               </h2>
               <p className="card-desc">
-                Start with a <strong>7-Day Free Institute Pilot (5 seats)</strong> or a <strong>$0 Forever Free Employer Pilot</strong>. Transparent USD pricing — no agency commissions, no opaque enterprise contracts.
+                Choose from <strong>3 B2C plans (₹499–₹4,999/mo)</strong>, <strong>3 Institute plans with flexible seat scaling</strong>, or <strong>Employer Hiring tiers</strong> — transparent INR &amp; USD pricing with 0% agency commission.
               </p>
               <ul className="check-list" style={{ marginBottom: 0 }}>
                 <li>Live Worldwide ATS Career Boards + Naukri / Indeed / Shine queues</li>
@@ -451,22 +451,22 @@ export default function HomeMfe() {
             </div>
             <div className="bp-stub">
               <div>
-                <span className="pill pill-lime">TRANSPARENT PRICING</span>
+                <span className="pill pill-blue">TRANSPARENT PRICING</span>
                 <div style={{ marginTop: 14 }}>
-                  <div className="stat-label">Employer Pilot</div>
-                  <div className="stat-val" style={{ color: 'var(--teal)' }}>$0 <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-muted)' }}>/ forever</span></div>
+                  <div className="stat-label">Individuals (B2C)</div>
+                  <div className="stat-val" style={{ color: 'var(--teal)' }}>₹499 <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-muted)' }}>/ mo ($9 Global)</span></div>
                 </div>
                 <div style={{ marginTop: 10 }}>
-                  <div className="stat-label">Institute Plans From</div>
-                  <div className="stat-val" style={{ color: 'var(--violet)' }}>$79 <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-muted)' }}>/ mo (annual)</span></div>
+                  <div className="stat-label">Institutes &amp; Employers From</div>
+                  <div className="stat-val" style={{ color: 'var(--violet)' }}>₹4,999 <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-muted)' }}>/ mo ($59 Global)</span></div>
                 </div>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <Link to="/pricing" className="btn btn-primary" style={{ width: '100%' }}>
                   View Full Pricing &rarr;
                 </Link>
-                <Link to="/enquiry?interest=7-Day+Free+Institute+Pilot" className="btn" style={{ width: '100%' }}>
-                  Request 7-Day Pilot
+                <Link to="/enquiry?interest=Book+Live+Demo" className="btn" style={{ width: '100%' }}>
+                  Book Live Demo
                 </Link>
               </div>
             </div>

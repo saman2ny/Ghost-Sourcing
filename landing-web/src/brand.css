@@ -1,0 +1,41 @@
+/* ============================================================================
+ * JobScout — Single Source of Truth Brand Design Tokens (`brand.css`)
+ * Mirrored from `packages/design-tokens/brand.css` for Docker build context.
+ * ============================================================================ */
+
+:root {
+  --brand-navy: #0f172a;
+  --brand-navy-hover: #1e293b;
+  --brand-logo-accent: #38bdf8;
+  --brand-primary: #0284c7;
+  --brand-primary-hover: #0369a1;
+  --brand-primary-soft: #e0f2fe;
+  --brand-primary-ink: #075985;
+
+  --surface-page: #f8fafc;
+  --surface-page-alt: #eef2f7;
+  --surface-card: #ffffff;
+  --surface-receipt: #ffffff;
+  --surface-receipt-paper: #f8fafc;
+  --border-subtle: #dbe2ec;
+  --border-strong: #cbd5e1;
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  --badge-strong-bg: #d1fae5;
+  --badge-strong-ink: #065f46;
+  --badge-strong-border: #6ee7b7;
+
+  --badge-tight-bg: #fef3c7;
+  --badge-tight-ink: #92400e;
+  --badge-tight-border: #fcd34d;
+
+  --badge-high-bg: #ffe4e6;
+  --badge-high-ink: #9f1239;
+  --badge-high-border: #fda4af;
+
+  --sticky-nav-height: 64px;
+  --float-bar-clearance: calc(96px + env(safe-area-inset-bottom, 0px));
+}

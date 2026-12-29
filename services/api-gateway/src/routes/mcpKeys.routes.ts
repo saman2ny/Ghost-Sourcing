@@ -25,6 +25,8 @@ const TOOL_CREDIT_COSTS: Record<string, number> = {
   search_talent_markets: 2,
   match_candidate_skills: 5,
   get_placement_insights: 5,
+  get_next_swipe_deck: 2,
+  record_swipe: 1,
   agent_ask: 5,
 };
 
@@ -103,6 +105,12 @@ export function createMcpKeyRoutes(
         tool_name: toolName,
         credits_charged: cost,
         status: 'ALLOWED',
+      });
+      await supabase.from('mcp_usage_ledger').insert({
+        api_key_id: row.id,
+        tenant_id: row.owner_id || null,
+        delta: -cost,
+        reason: `tool:${toolName}`,
       });
     }
 
@@ -206,9 +214,15 @@ export function createMcpKeyRoutes(
       .from('mcp_api_keys')
       .update({ credits_balance: next })
       .eq('id', req.params.id)
-      .select('id, key_prefix, credits_balance, credits_used')
+      .select('id, owner_id, key_prefix, credits_balance, credits_used')
       .single();
     if (error) return res.status(500).json({ error: error.message });
+    await supabase.from('mcp_usage_ledger').insert({
+      api_key_id: req.params.id,
+      tenant_id: data?.owner_id || null,
+      delta: addCredits,
+      reason: 'credit_pack_purchase',
+    });
     return res.json({ ok: true, key: data });
   });
 

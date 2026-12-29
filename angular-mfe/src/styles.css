@@ -1,16 +1,18 @@
+@import "./brand.css";
+
 /* ============================================================================
  * JobScout — iOS 27 Liquid Glass Global Design Tokens (`styles.css`)
  * ============================================================================
- * Pearl-Titanium translucent surface, Obsidian ink, Apple Sapphire accent.
+ * Pearl-Titanium translucent surface, Obsidian ink, JobScout Ocean Blue accent.
  * ============================================================================ */
 
 :root {
-  --ink: #0b0f19;
-  --ink-soft: #475569;
-  --ink-muted: #64748b;
-  --accent: #0071e3;
-  --accent-hover: #005bb5;
-  --obsidian: #0f172a;
+  --ink: var(--brand-navy, #0f172a);
+  --ink-soft: var(--text-secondary, #475569);
+  --ink-muted: var(--text-muted, #64748b);
+  --accent: var(--brand-primary, #0284c7);
+  --accent-hover: var(--brand-primary-hover, #0369a1);
+  --obsidian: var(--brand-navy, #0f172a);
   --glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.84), rgba(255, 255, 255, 0.62));
   --glass-bg-strong: linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.76));
   --glass-border: rgba(255, 255, 255, 0.9);

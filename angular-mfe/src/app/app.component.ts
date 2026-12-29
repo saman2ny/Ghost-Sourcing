@@ -17,11 +17,12 @@ import { FormsModule } from '@angular/forms';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs/operators';
 import { InstituteStore } from '@mfe/shared-api';
+import { NotificationBellComponent } from './shared/notification-bell.component';
 
 @Component({
   selector: 'as-root',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [CommonModule, FormsModule, RouterOutlet, RouterLink, RouterLinkActive, NotificationBellComponent],
   template: `
     @if (store.authenticated() === false && isPublicCareersRoute()) {
       <div class="shell-layout embed-mode">
@@ -89,11 +90,18 @@ import { InstituteStore } from '@mfe/shared-api';
             </div>
           </div>
 
+          <div style="margin: 10px 0 6px">
+            <js-notification-bell />
+          </div>
+
           <nav class="nav">
             @if (store.isFatherAdmin()) {
               <div class="nav-divider" style="margin-top:0;padding-top:4px">EXECUTIVE</div>
               <a routerLink="/super-admin" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="nav-link">
                 <span>Analytics &amp; Charts</span>
+              </a>
+              <a routerLink="/super-admin/realpay" routerLinkActive="active" class="nav-link">
+                <span>RealPay &amp; Subscriptions</span>
               </a>
               <a routerLink="/super-admin/leads" routerLinkActive="active" class="nav-link">
                 <span>Enquiries &amp; Leads</span>
@@ -148,12 +156,21 @@ import { InstituteStore } from '@mfe/shared-api';
               <a routerLink="/employer/careers" routerLinkActive="active" class="nav-link">
                 <span>Careers Portal &amp; Embed</span>
               </a>
+              <a routerLink="/employer/matches" routerLinkActive="active" class="nav-link">
+                <span>Recruiter Swipe &amp; Chat</span>
+              </a>
             } @else if (store.isPersonalUser()) {
               <a routerLink="/candidate" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="nav-link">
                 <span>My Dashboard</span>
               </a>
               <a routerLink="/markets" routerLinkActive="active" class="nav-link">
                 <span>Industry Talent Markets</span>
+              </a>
+              <a routerLink="/swipe" routerLinkActive="active" class="nav-link">
+                <span>RealPay Swipe Deck</span>
+              </a>
+              <a routerLink="/matches" routerLinkActive="active" class="nav-link">
+                <span>Matches &amp; Chat</span>
               </a>
               <a routerLink="/cv-builder" routerLinkActive="active" class="nav-link">
                 <span>ATS CV Studio</span>
@@ -256,6 +273,7 @@ import { InstituteStore } from '@mfe/shared-api';
               @if (store.hasFeature('markets')) {
                 <a routerLink="/markets" routerLinkActive="active" class="nav-link"><span>Industry Talent Markets</span></a>
               }
+              <a routerLink="/swipe" routerLinkActive="active" class="nav-link"><span>RealPay Swipe Deck</span></a>
               @if (store.hasFeature('naukri')) {
                 <div class="nav-group">
                   <button
@@ -692,10 +710,10 @@ export class AppComponent implements OnInit {
       return ['/employer', '/shortlist'].some((p) => clean.startsWith(p));
     }
     if (this.store.isPersonalUser()) {
-      return ['/candidate', '/markets', '/cv-builder', '/prep', '/naukri', '/indeed', '/shine', '/interviews', '/insights', '/logs', '/assess'].some((p) => clean.startsWith(p));
+      return ['/candidate', '/markets', '/swipe', '/cv-builder', '/prep', '/naukri', '/indeed', '/shine', '/interviews', '/insights', '/logs', '/assess'].some((p) => clean.startsWith(p));
     }
     // INSTITUTE_ADMIN
-    return ['/candidates', '/cv-builder', '/naukri', '/indeed', '/shine', '/markets', '/interviews', '/insights', '/logs', '/billing', '/batches', '/prep', '/shortlist', '/offers', '/team', '/alerts', '/branding'].some((p) => clean.startsWith(p));
+    return ['/candidates', '/cv-builder', '/naukri', '/indeed', '/shine', '/markets', '/swipe', '/interviews', '/insights', '/logs', '/billing', '/batches', '/prep', '/shortlist', '/offers', '/team', '/alerts', '/branding'].some((p) => clean.startsWith(p));
   }
   readonly autoApplyExpanded = signal(false);
   readonly copilotExpanded = signal(false);
