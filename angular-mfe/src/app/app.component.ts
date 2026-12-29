@@ -170,18 +170,23 @@ import { NotificationBellComponent } from './shared/notification-bell.component'
                 <span>RealPay Swipe Deck</span>
               </a>
               <a routerLink="/importer" routerLinkActive="active" class="nav-link">
-                <span>Hiring-Post Importer</span>
+                <span>Direct-to-HR Jobs</span>
               </a>
-              <a routerLink="/matches" routerLinkActive="active" class="nav-link">
-                <span>Matches &amp; Chat</span>
-              </a>
+              @if (hasMatchesAccess()) {
+                <a routerLink="/matches" routerLinkActive="active" class="nav-link">
+                  <span>Matches &amp; Chat</span>
+                </a>
+              }
               <a routerLink="/cv-builder" routerLinkActive="active" class="nav-link">
                 <span>ATS CV Studio</span>
               </a>
-              <a routerLink="/prep" routerLinkActive="active" class="nav-link">
-                <span>AI Interview Prep</span>
-              </a>
+              @if (hasPrepAccess()) {
+                <a routerLink="/prep" routerLinkActive="active" class="nav-link">
+                  <span>AI Interview Prep</span>
+                </a>
+              }
               <div class="nav-divider">JOB CHANNELS</div>
+              @if (hasPortal('naukri')) {
               <div class="nav-group">
                 <button
                   type="button"
@@ -202,6 +207,8 @@ import { NotificationBellComponent } from './shared/notification-bell.component'
                   </div>
                 </div>
               </div>
+              }
+              @if (hasPortal('indeed')) {
               <div class="nav-group">
                 <button
                   type="button"
@@ -222,6 +229,8 @@ import { NotificationBellComponent } from './shared/notification-bell.component'
                   </div>
                 </div>
               </div>
+              }
+              @if (hasPortal('shine')) {
               <div class="nav-group">
                 <button
                   type="button"
@@ -242,6 +251,7 @@ import { NotificationBellComponent } from './shared/notification-bell.component'
                   </div>
                 </div>
               </div>
+              }
               <a routerLink="/interviews" routerLinkActive="active" class="nav-link">
                 <span>My Interviews</span>
                 @if (store.interviewCount()) {
@@ -255,10 +265,12 @@ import { NotificationBellComponent } from './shared/notification-bell.component'
                 <span>My Logs</span>
                 <span class="badge badge-slate">{{ store.logCount() }}</span>
               </a>
-              <div class="nav-divider">WORKSPACE</div>
-              <a routerLink="/candidate/usage" routerLinkActive="active" class="nav-link">
-                <span>Seats &amp; Token Usage</span>
-              </a>
+              @if (!isInstituteStudent()) {
+                <div class="nav-divider">WORKSPACE</div>
+                <a routerLink="/candidate/usage" routerLinkActive="active" class="nav-link">
+                  <span>Plan &amp; Quota Usage</span>
+                </a>
+              }
             } @else {
               <div class="nav-divider" style="margin-top:0;padding-top:4px">TALENT &amp; PREP</div>
               <a routerLink="/candidates" routerLinkActive="active" class="nav-link">
@@ -277,7 +289,7 @@ import { NotificationBellComponent } from './shared/notification-bell.component'
                 <a routerLink="/markets" routerLinkActive="active" class="nav-link"><span>Industry Talent Markets</span></a>
               }
               <a routerLink="/swipe" routerLinkActive="active" class="nav-link"><span>RealPay Swipe Deck</span></a>
-              <a routerLink="/importer" routerLinkActive="active" class="nav-link"><span>Hiring-Post Importer</span></a>
+              <a routerLink="/importer" routerLinkActive="active" class="nav-link"><span>Direct-to-HR Jobs</span></a>
               @if (store.hasFeature('naukri')) {
                 <div class="nav-group">
                   <button
@@ -714,10 +726,77 @@ export class AppComponent implements OnInit {
       return ['/employer', '/shortlist'].some((p) => clean.startsWith(p));
     }
     if (this.store.isPersonalUser()) {
-      return ['/candidate', '/markets', '/swipe', '/importer', '/cv-builder', '/prep', '/naukri', '/indeed', '/shine', '/interviews', '/insights', '/logs', '/assess'].some((p) => clean.startsWith(p));
+      if (clean.startsWith('/naukri') && !this.hasPortal('naukri')) return false;
+      if (clean.startsWith('/indeed') && !this.hasPortal('indeed')) return false;
+      if (clean.startsWith('/shine') && !this.hasPortal('shine')) return false;
+      if (clean.startsWith('/matches') && !this.hasMatchesAccess()) return false;
+      if (clean.startsWith('/prep') && !this.hasPrepAccess()) return false;
+      if (clean.startsWith('/candidate/usage') && this.isInstituteStudent()) return false;
+      return ['/candidate', '/markets', '/swipe', '/importer', '/matches', '/cv-builder', '/prep', '/naukri', '/indeed', '/shine', '/interviews', '/insights', '/logs', '/assess'].some((p) => clean.startsWith(p));
+    }
+    if (clean.startsWith('/concierge')) {
+      return true;
     }
     // INSTITUTE_ADMIN
-    return ['/candidates', '/cv-builder', '/naukri', '/indeed', '/shine', '/markets', '/swipe', '/importer', '/interviews', '/insights', '/logs', '/billing', '/batches', '/prep', '/shortlist', '/offers', '/team', '/alerts', '/branding'].some((p) => clean.startsWith(p));
+    return ['/candidates', '/cv-builder', '/naukri', '/indeed', '/shine', '/markets', '/swipe', '/importer', '/matches', '/interviews', '/insights', '/logs', '/billing', '/batches', '/prep', '/shortlist', '/offers', '/team', '/alerts', '/branding'].some((p) => clean.startsWith(p));
+  }
+
+  readonly planEntitlement = signal<{
+    planCode: string;
+    marketScope: string;
+    accountType: string;
+    enabledPortals: string[];
+  } | null>(null);
+
+  hasPortal(portal: string): boolean {
+    const ent = this.planEntitlement();
+    if (!ent || !Array.isArray(ent.enabledPortals) || ent.enabledPortals.length === 0) {
+      return true;
+    }
+    return ent.enabledPortals.includes(portal);
+  }
+
+  hasPrepAccess(): boolean {
+    if (this.store.hasFeature('ai_interview_prep')) return true;
+    const code = this.planEntitlement()?.planCode || '';
+    if (!code) return true;
+    return (
+      code.startsWith('individual_elite') ||
+      code.startsWith('concierge_addon') ||
+      code.includes('growth') ||
+      code === 'enterprise'
+    );
+  }
+
+  hasMatchesAccess(): boolean {
+    const code = this.planEntitlement()?.planCode || '';
+    if (!code) return true;
+    return !code.startsWith('individual_starter') && !code.startsWith('free');
+  }
+
+  isInstituteStudent(): boolean {
+    return (
+      this.planEntitlement()?.accountType === 'institute_candidate' ||
+      Boolean(this.store.personalCandidate()?.institute_id)
+    );
+  }
+
+  async loadPlanEntitlement(): Promise<void> {
+    try {
+      const r = await fetch('/api/v1/billing/entitlements', { credentials: 'include' });
+      if (!r.ok) return;
+      const d = await r.json();
+      if (d?.entitlement) {
+        this.planEntitlement.set({
+          planCode: String(d.entitlement.planCode || ''),
+          marketScope: String(d.entitlement.marketScope || 'india'),
+          accountType: String(d.accountType || d.entitlement.accountType || 'b2c'),
+          enabledPortals: Array.isArray(d.entitlement.enabledPortals) ? d.entitlement.enabledPortals : [],
+        });
+      }
+    } catch {
+      // Ignore transient entitlement load error
+    }
   }
   readonly autoApplyExpanded = signal(false);
   readonly copilotExpanded = signal(false);
@@ -833,6 +912,7 @@ export class AppComponent implements OnInit {
       this.loginError.set(ssoErr);
     }
     const retParam = qp.get('returnUrl');
+    void this.loadPlanEntitlement();
     if (retParam && retParam.startsWith('/')) {
       this.pendingReturnUrl.set(retParam);
     } else if (initialPath && initialPath !== '/' && initialPath !== '/login' && !initialPath.startsWith('/?ssoError=')) {

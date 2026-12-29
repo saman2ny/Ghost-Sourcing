@@ -46,69 +46,77 @@ function fmtCurrency(amountMinor: number, currency: 'INR' | 'USD'): string {
 function buildModuleSplit(p: DbPlanRow, marketScope: 'india' | 'global', selectedSeats: number): string[] {
   if (p.code === 'enterprise') {
     return [
-      '300+ seats & unlimited multi-campus workspaces',
-      'Full Institute Module Suite: Candidates, Batches & Outcomes',
-      'ATS CV Studio + AI Interview Prep + Strict L1 Screening',
-      'White-label institute branding & custom domain',
-      'Placement cell net-savings ROI dashboard & website embed',
-      'Avoid copy-paste resumes across students',
-      'Both India + Global tracks & custom invoice billing',
-      'Dedicated placement coordinator & priority SLA',
+      '300+ student seats across unlimited campuses & placement cells',
+      'Complete Organization Console: Candidates, Batches, Outcomes & Offers',
+      'ATS CV Studio, AI Mock Interview Prep & Employer-linked L1 readiness',
+      'White-label institute branding, custom domain & embeddable ROI widget',
+      'Cohort anti-duplication guardrails so student resumes stay unique',
+      'Both India & Global hiring tracks with custom invoice billing & SLA',
     ];
   }
 
   if (p.code.startsWith('individual_starter')) {
     return [
-      'Unlimited RealPay receipt calculator & watermark-free share cards',
-      'Unlimited job saves & sorting by money you keep',
-      `Up to ${p.monthlyApplyLimit || 100} paced applications / month`,
-      `ATS CV Studio: up to ${p.monthlyTailorLimit || 15} tailored resumes / month`,
-      'Review-before-send safety controls',
+      'Full RealPay take-home, tax & rent breakdown across 250 countries',
+      'Curated Corporate-MX Verified Direct-to-HR Openings inside your console',
+      `Up to ${p.monthlyApplyLimit || 100} paced portal applications / month with manual review`,
+      `Up to ${p.monthlyTailorLimit || 15} ATS resume checks & fact-locked drafts / month`,
+      'Hiring-Post Importer (paste text or screenshot) + Direct-Email Co-Pilot',
     ];
   }
 
   if (p.code.startsWith('individual_pro')) {
     const items = [
-      'Everything in Starter, plus:',
-      `Up to ${p.monthlyApplyLimit || 350} paced applications / month`,
-      `ATS CV Studio: up to ${p.monthlyTailorLimit || 60} tailored resumes / month (only real skills)`,
-      'Remote & high-savings filter',
-      'Recruiter Match Chat & .ics interview booking',
+      `Higher daily outreach: up to ${p.monthlyApplyLimit || 350} paced applications / month`,
+      `Up to ${p.monthlyTailorLimit || 60} fact-locked tailored resumes / month built from your real skills`,
+      'Verified Direct-to-HR Openings + Direct-Email Co-Pilot with pre-filled HR outreach',
+      'Remote & high-savings deck filters plus clean watermark-free RealPay cards',
+      'Direct chat & .ics interview booking with verified JobScout hiring partners',
     ];
     if (marketScope === 'global') {
-      items.push('LinkedIn Co-Pilot: tailored resume + draft answers (manual submit)');
+      items.push('LinkedIn Co-Pilot: tailored resume & answer drafts for manual review');
+    } else {
+      items.push('Safe multi-channel pacing across Naukri, Indeed & Shine');
     }
     return items;
   }
 
   if (p.code.startsWith('individual_elite')) {
     const items = [
-      'Everything in Individual Pro, plus:',
-      `Up to ${(p.monthlyApplyLimit || 1000).toLocaleString()} paced applications / month`,
-      `Up to ${(p.monthlyTailorLimit || 200).toLocaleString()} tailored resumes / month`,
-      'AI Interview Prep & domain mock rounds',
-      'Strict L1 Domain Screening practice & verified badge',
-      'Priority recruiter match visibility & direct chat',
+      `High-velocity outreach: up to ${(p.monthlyApplyLimit || 1000).toLocaleString()} paced applications / month`,
+      `Up to ${(p.monthlyTailorLimit || 200).toLocaleString()} fact-locked tailored resumes / month across target roles`,
+      'AI Mock Interview Prep with role-specific technical & behavioral practice',
+      'Priority visibility with verified JobScout hiring partners (anonymous until match)',
+      'Full Hiring-Post Importer + Direct-Email Co-Pilot & calendar sync',
     ];
     if (marketScope === 'global') {
-      items.push('LinkedIn Co-Pilot: full manual-review workflow');
+      items.push('Complete LinkedIn Co-Pilot & Direct Career Page assisted workflow');
     }
     return items;
+  }
+
+  if (p.code.startsWith('concierge_addon')) {
+    return [
+      'Dedicated human Concierge Operator assigned strictly to your account',
+      'Explicit candidate consent controls with one-click pause or revocation',
+      `Up to ${p.monthlyApplyLimit || 450} assisted applications & ${p.monthlyTailorLimit || 120} tailored CVs / month`,
+      'Dedicated forwarding alias email & full audit log of every submission',
+    ];
   }
 
   // Institute Starter & Growth
   const isGrowth = p.code.includes('growth');
   const items = [
-    `${selectedSeats} active student seats (adjustable anytime)`,
-    `Up to ${p.monthlyApplyLimit || 250} paced applications / month per seat`,
-    `ATS CV Studio: up to ${p.monthlyTailorLimit || 40} tailored resumes / month per seat`,
-    'Organization Console: Candidates, Batches & Portal Onboarding',
-    'Placement cell net-savings tracker & website embed',
-    'Avoid copy-paste resumes across students',
+    `${selectedSeats} active student seats (scale up or down anytime)`,
+    `Up to ${p.monthlyApplyLimit || 250} paced applications & ${p.monthlyTailorLimit || 40} tailored CVs / month per seat`,
+    'Verified Direct-to-HR Openings & Cohort Hiring-Post Importer + Email Co-Pilot',
+    'Organization Console: Candidates, Batches, Portal Onboarding & Run Logs',
+    'Placement cell net-savings ROI tracker & embeddable outcomes widget',
+    'Cohort similarity guardrails to prevent duplicate resumes across students',
   ];
   if (isGrowth) {
-    items.push('AI Interview Prep & Strict L1 Domain Screening module');
-    items.push('Multi-batch outcomes analytics & priority pacing support');
+    items.push('AI Mock Interview Prep & multi-batch placement analytics');
+    items.push('Priority queue pacing & dedicated onboarding support');
   }
   return items;
 }
@@ -245,8 +253,8 @@ export default function PricingMfe() {
         <h1>Plans built for <span>real take-home outcomes</span></h1>
         <p>
           {marketScope === 'india'
-            ? 'Three focused B2C plans up to ₹4,999/mo and three Institute plans with flexible per-seat scaling across Naukri, Indeed & Shine.'
-            : 'Three focused B2C plans ($9–$59/mo) and three Institute plans with flexible per-seat scaling across Indeed, Direct Career Pages & LinkedIn Co-Pilot.'}
+            ? 'Three focused B2C plans (₹799–₹5,999/mo) and three Institute plans with flexible per-seat scaling, Verified Direct-to-HR Openings & multi-portal outreach.'
+            : 'Three focused B2C plans ($15–$79/mo) and three Institute plans with flexible per-seat scaling, Verified Direct-to-HR Openings & global multi-portal outreach.'}
         </p>
 
         {/* Market Track + Audience Toggles */}

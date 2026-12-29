@@ -29,7 +29,7 @@ import Redis from 'ioredis';
 import { SupabaseClient } from '@autoshortlist/shared-core';
 import { AuthedRequest } from '../middleware/auth';
 import { sanitizeText } from '../utils/jobSanitizer';
-import { resolveEntitlement } from '../services/entitlements.service';
+import { consumeMonthlyAutomationQuota, resolveEntitlement } from '../services/entitlements.service';
 import {
   resolveLocationGlobally,
   searchGlobalCitiesForPicker,
@@ -45,7 +45,24 @@ import {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+const SLUG_RE = /^[a-z0-9-]+$/;
 const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const DIRECT_JOBS_CACHE_PREFIX = 'public:direct_jobs:';
+
+async function invalidateDirectJobsCache(redis: Redis): Promise<void> {
+  try {
+    let cursor = '0';
+    do {
+      const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', `${DIRECT_JOBS_CACHE_PREFIX}*`, 'COUNT', 100);
+      cursor = nextCursor;
+      if (keys.length > 0) {
+        await redis.del(...keys);
+      }
+    } while (cursor !== '0');
+  } catch {
+    // Non-fatal cache invalidation error
+  }
+}
 
 const uploadScreenshot = multer({
   storage: multer.memoryStorage(),
@@ -350,6 +367,10 @@ export function createHiringImporterRoutes(
         ]
       );
 
+      if (visibility === 'community_shared') {
+        await invalidateDirectJobsCache(redis);
+      }
+
       return res.status(201).json({
         ok: true,
         post: ins.rows[0],
@@ -365,7 +386,9 @@ export function createHiringImporterRoutes(
   });
 
   // --------------------------------------------------------------------------
-  // 4. GET /api/v1/hiring-importer/posts (Tenant-Scoped + Approved Community)
+  // 4. GET /api/v1/hiring-importer/posts (Unified Verified Direct-to-HR Feed)
+  //    Returns all approved corporate-MX community openings + tenant's own imports
+  //    with server-side search and pagination.
   // --------------------------------------------------------------------------
   router.get('/hiring-importer/posts', requireAuth, async (req: AuthedRequest, res) => {
     try {
@@ -373,33 +396,202 @@ export function createHiringImporterRoutes(
       const tenantId = req.user?.institute_id || req.user?.employer_id || req.user?.id;
       if (!userId || !tenantId) return res.status(401).json({ error: 'Authentication required' });
 
-      const limit = Math.max(1, Math.min(Number(req.query.limit || 30), 50));
-      const scope = req.query.scope === 'community' ? 'community' : 'workspace';
+      const limit = Math.max(1, Math.min(Number(req.query.limit || 25), 50));
+      const page = Math.max(1, Number(req.query.page || 1));
+      const offset = (page - 1) * limit;
+      const q = sanitizeText(req.query.q || '', 80).toLowerCase() || null;
+      const countryFilter = sanitizeText(req.query.country || '', 80).toLowerCase() || null;
+      const cityFilter = sanitizeText(req.query.city || '', 80).toLowerCase() || null;
+      const domainFilter = sanitizeText(req.query.domain || '', 80).toLowerCase() || null;
+      const skillFilter = sanitizeText(req.query.skill || '', 60).toLowerCase() || null;
+      const workModeFilter = ['remote', 'hybrid', 'onsite'].includes(String(req.query.workMode || '').toLowerCase())
+        ? String(req.query.workMode).toLowerCase()
+        : null;
 
-      const query =
-        scope === 'community'
-          ? `SELECT p.*, c.name AS city_name, c.state_name, co.name AS country_name,
-                    a.status AS my_apply_status, a.marked_applied_at
-             FROM imported_hiring_posts p
-             LEFT JOIN geo_cities c ON c.id = p.city_id
-             LEFT JOIN geo_countries co ON co.iso2 = p.country_iso2
-             LEFT JOIN direct_email_applications a ON a.post_id = p.id AND a.user_id = $2
-             WHERE p.visibility = 'community_shared' AND p.moderation_status = 'approved'
-             ORDER BY p.created_at DESC
-             LIMIT $1`
-          : `SELECT p.*, c.name AS city_name, c.state_name, co.name AS country_name,
-                    a.status AS my_apply_status, a.marked_applied_at
-             FROM imported_hiring_posts p
-             LEFT JOIN geo_cities c ON c.id = p.city_id
-             LEFT JOIN geo_countries co ON co.iso2 = p.country_iso2
-             LEFT JOIN direct_email_applications a ON a.post_id = p.id AND a.user_id = $2
-             WHERE p.tenant_id = $3 AND p.moderation_status = 'approved'
-             ORDER BY p.created_at DESC
-             LIMIT $1`;
+      // Dynamic SQL expression for country (last comma segment or geo_countries.name)
+      // and city/region (first comma segment or geo_cities.name) — zero hardcoding.
+      const baseWhere = `
+        p.moderation_status = 'approved'
+        AND coalesce(p.listing_status, 'active') = 'active'
+        AND (p.visibility = 'community_shared' OR p.tenant_id = $1)
+      `;
+      const filterWhere = `
+        AND (
+          $2::text IS NULL
+          OR lower(p.title) LIKE '%' || $2 || '%'
+          OR lower(coalesce(p.company_name, '')) LIKE '%' || $2 || '%'
+          OR lower(coalesce(p.raw_location_text, '')) LIKE '%' || $2 || '%'
+          OR lower(coalesce(c.name, '')) LIKE '%' || $2 || '%'
+          OR lower(coalesce(p.summary_text, '')) LIKE '%' || $2 || '%'
+        )
+        AND (
+          $3::text IS NULL
+          OR lower(coalesce(co.name, trim(split_part(p.raw_location_text, ',', array_length(string_to_array(p.raw_location_text, ','), 1))))) = $3
+        )
+        AND (
+          $4::text IS NULL
+          OR lower(coalesce(c.name, trim(split_part(p.raw_location_text, ',', 1)))) = $4
+        )
+        AND (
+          $5::text IS NULL
+          OR lower(coalesce(p.department, '')) = $5
+        )
+        AND (
+          $6::text IS NULL
+          OR EXISTS (
+            SELECT 1 FROM jsonb_array_elements_text(coalesce(p.skills, '[]'::jsonb)) sk
+            WHERE lower(sk) = $6
+          )
+          OR lower(p.title || ' ' || coalesce(p.summary_text, '')) LIKE '%' || $6 || '%'
+        )
+        AND (
+          $7::text IS NULL
+          OR lower(coalesce(p.work_mode, 'unknown')) = $7
+        )
+      `;
 
-      const params = scope === 'community' ? [limit, userId] : [limit, userId, tenantId];
-      const rows = await pool.query(query, params);
-      return res.json({ ok: true, posts: rows.rows });
+      const [rows, countRes, countriesRes, citiesRes, domainsRes, skillsRes, candRes] = await Promise.all([
+        pool.query(
+          `SELECT p.*, c.name AS city_name, c.state_name, co.name AS country_name,
+                  a.status AS my_apply_status, a.marked_applied_at
+           FROM imported_hiring_posts p
+           LEFT JOIN geo_cities c ON c.id = p.city_id
+           LEFT JOIN geo_countries co ON co.iso2 = p.country_iso2
+           LEFT JOIN direct_email_applications a ON a.post_id = p.id AND a.user_id = $8
+           WHERE ${baseWhere} ${filterWhere}
+           ORDER BY p.created_at DESC
+           LIMIT $9 OFFSET $10`,
+          [tenantId, q, countryFilter, cityFilter, domainFilter, skillFilter, workModeFilter, userId, limit, offset]
+        ),
+        pool.query<{ total: string }>(
+          `SELECT count(*)::text AS total
+           FROM imported_hiring_posts p
+           LEFT JOIN geo_cities c ON c.id = p.city_id
+           LEFT JOIN geo_countries co ON co.iso2 = p.country_iso2
+           WHERE ${baseWhere} ${filterWhere}`,
+          [tenantId, q, countryFilter, cityFilter, domainFilter, skillFilter, workModeFilter]
+        ),
+        pool.query<{ label: string; cnt: string }>(
+          `SELECT
+             coalesce(co.name, trim(split_part(p.raw_location_text, ',', array_length(string_to_array(p.raw_location_text, ','), 1)))) AS label,
+             count(*)::text AS cnt
+           FROM imported_hiring_posts p
+           LEFT JOIN geo_countries co ON co.iso2 = p.country_iso2
+           WHERE ${baseWhere}
+             AND coalesce(co.name, nullif(trim(p.raw_location_text), '')) IS NOT NULL
+           GROUP BY label
+           ORDER BY count(*) DESC, label ASC
+           LIMIT 80`,
+          [tenantId]
+        ),
+        pool.query<{ label: string; cnt: string }>(
+          `SELECT
+             coalesce(c.name, trim(split_part(p.raw_location_text, ',', 1))) AS label,
+             count(*)::text AS cnt
+           FROM imported_hiring_posts p
+           LEFT JOIN geo_cities c ON c.id = p.city_id
+           LEFT JOIN geo_countries co ON co.iso2 = p.country_iso2
+           WHERE ${baseWhere}
+             AND coalesce(c.name, nullif(trim(p.raw_location_text), '')) IS NOT NULL
+             AND (
+               $2::text IS NULL
+               OR lower(coalesce(co.name, trim(split_part(p.raw_location_text, ',', array_length(string_to_array(p.raw_location_text, ','), 1))))) = $2
+             )
+           GROUP BY label
+           ORDER BY count(*) DESC, label ASC
+           LIMIT 120`,
+          [tenantId, countryFilter]
+        ),
+        pool.query<{ label: string; cnt: string }>(
+          `SELECT p.department AS label, count(*)::text AS cnt
+           FROM imported_hiring_posts p
+           WHERE ${baseWhere} AND nullif(trim(p.department), '') IS NOT NULL
+           GROUP BY p.department
+           ORDER BY count(*) DESC, p.department ASC
+           LIMIT 40`,
+          [tenantId]
+        ),
+        pool.query<{ label: string; cnt: string }>(
+          `SELECT sk AS label, count(*)::text AS cnt
+           FROM imported_hiring_posts p,
+                jsonb_array_elements_text(coalesce(p.skills, '[]'::jsonb)) sk
+           WHERE ${baseWhere}
+           GROUP BY sk
+           ORDER BY count(*) DESC, sk ASC
+           LIMIT 60`,
+          [tenantId]
+        ),
+        pool.query<{ approved_keywords: unknown; target_roles: unknown }>(
+          `SELECT approved_keywords, target_roles
+           FROM candidates
+           WHERE id = $1 OR lower(email) = lower($2)
+           LIMIT 1`,
+          [req.user?.candidate_id || userId, req.user?.email || '']
+        ).catch(() => ({ rows: [] })),
+      ]);
+
+      // Build candidate skill/role token set for honest CV match scoring
+      const candRow = candRes.rows[0];
+      const rawCandTerms: string[] = [];
+      if (candRow) {
+        if (Array.isArray(candRow.approved_keywords)) {
+          for (const k of candRow.approved_keywords) rawCandTerms.push(String(k || ''));
+        }
+        if (Array.isArray(candRow.target_roles)) {
+          for (const r of candRow.target_roles) rawCandTerms.push(String(r || ''));
+        }
+      }
+      const candTokens = Array.from(
+        new Set(
+          rawCandTerms
+            .flatMap((t) => t.toLowerCase().split(/[\s,/|+-]+/))
+            .map((t) => t.trim())
+            .filter((t) => t.length >= 2)
+        )
+      );
+
+      const enrichedPosts = rows.rows.map((p) => {
+        if (candTokens.length === 0) {
+          return { ...p, cv_match_score: null, matched_skills: [] };
+        }
+        const jobSkills: string[] = Array.isArray(p.skills) ? p.skills.map((s: unknown) => String(s)) : [];
+        const haystack = `${p.title || ''} ${jobSkills.join(' ')} ${p.summary_text || ''}`.toLowerCase();
+        const hits = candTokens.filter((tok) => haystack.includes(tok));
+        // Score relative to candidate's profile tokens (or job skills when listed)
+        const denom = Math.max(1, Math.min(candTokens.length, Math.max(jobSkills.length, 4)));
+        const score = Math.min(98, Math.max(15, Math.round((hits.length / denom) * 100)));
+        return {
+          ...p,
+          cv_match_score: hits.length > 0 ? score : 18,
+          matched_skills: hits.slice(0, 6),
+        };
+      });
+
+      const total = Number(countRes.rows[0]?.total || 0);
+      return res.json({
+        ok: true,
+        posts: enrichedPosts,
+        filters: {
+          countries: countriesRes.rows
+            .filter((r) => r.label && r.label.trim().length >= 2)
+            .map((r) => ({ label: r.label.trim(), count: Number(r.cnt || 0) })),
+          cities: citiesRes.rows
+            .filter((r) => r.label && r.label.trim().length >= 2)
+            .map((r) => ({ label: r.label.trim(), count: Number(r.cnt || 0) })),
+          domains: domainsRes.rows
+            .filter((r) => r.label && r.label.trim().length >= 2)
+            .map((r) => ({ label: r.label.trim(), count: Number(r.cnt || 0) })),
+          skills: skillsRes.rows
+            .filter((r) => r.label && r.label.trim().length >= 2)
+            .map((r) => ({ label: r.label.trim(), count: Number(r.cnt || 0) })),
+        },
+        pagination: {
+          page,
+          pageSize: limit,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / limit)),
+        },
+      });
     } catch {
       return res.status(500).json({ error: 'Failed to load imported hiring posts' });
     }
@@ -444,8 +636,9 @@ export function createHiringImporterRoutes(
           : [];
         const experienceSummary = sanitizeText(body.experienceSummary || '', 500);
 
-        // Check entitlement for fact-locked tailoring (fail closed on tailoring flag, still allow basic draft)
+        // Check entitlement + enforce monthly tailor cap (fail closed on tailoring, still allow basic draft)
         let tailoringEntitled = false;
+        let tailoringQuotaReached = false;
         try {
           const ent = await resolveEntitlement(db, redis, {
             userId,
@@ -453,7 +646,20 @@ export function createHiringImporterRoutes(
             instituteId: req.user?.institute_id || null,
             employerId: req.user?.employer_id || null,
           });
-          tailoringEntitled = Boolean(ent?.factLockedTailoringEnabled);
+          if (ent?.factLockedTailoringEnabled) {
+            const quota = await consumeMonthlyAutomationQuota(
+              db,
+              tenantId,
+              userId,
+              { tailors: 1 },
+              { monthlyApplyLimit: ent.monthlyApplyLimit, monthlyTailorLimit: ent.monthlyTailorLimit }
+            );
+            if (quota.ok) {
+              tailoringEntitled = true;
+            } else {
+              tailoringQuotaReached = true;
+            }
+          }
         } catch {
           tailoringEntitled = false;
         }
@@ -510,6 +716,7 @@ export function createHiringImporterRoutes(
           ok: true,
           mode: 'direct_email_copilot',
           tailoringEntitled,
+          tailoringQuotaReached,
           application: saved.rows[0],
           mailtoUri,
           notice:
@@ -678,19 +885,27 @@ export function createHiringImporterRoutes(
         });
       }
 
-      // Immediate automated suppression if requester email domain matches target post's application_domain
+      // Immediate automated suppression if requester email domain matches target post's application_domain;
+      // otherwise mark targeted post takedown_pending so JSON-LD and public listing drop immediately.
       let initialStatus: 'pending' | 'verified_removed' = 'pending';
       const requesterDomain = extractDomainFromEmail(requesterEmail);
       if (targetPostId && requesterDomain) {
         const suppressed = await pool.query(
           `UPDATE imported_hiring_posts
-           SET moderation_status = 'removed_takedown', updated_at = NOW()
+           SET moderation_status = 'removed_takedown', listing_status = 'removed', updated_at = NOW()
            WHERE id = $1 AND application_domain = $2
            RETURNING id`,
           [targetPostId, requesterDomain]
         );
         if (suppressed.rows.length > 0) {
           initialStatus = 'verified_removed';
+        } else {
+          await pool.query(
+            `UPDATE imported_hiring_posts
+             SET listing_status = 'takedown_pending', updated_at = NOW()
+             WHERE id = $1 AND listing_status = 'active'`,
+            [targetPostId]
+          );
         }
       }
 
@@ -701,6 +916,8 @@ export function createHiringImporterRoutes(
          RETURNING id, status, created_at`,
         [requesterEmail, targetPostId, targetDomainOrEmail, reason, initialStatus, hashIp(ip)]
       );
+
+      await invalidateDirectJobsCache(redis);
 
       return res.status(201).json({
         ok: true,
@@ -713,6 +930,174 @@ export function createHiringImporterRoutes(
     } catch (err) {
       console.error('[public/takedown-request] error:', (err as Error).message);
       return res.status(500).json({ error: 'Failed to submit takedown request' });
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // 9. POST /api/v1/hiring-importer/posts/:id/report-closed
+  //    Marks a listing filled/closed and invalidates public direct-jobs cache
+  // --------------------------------------------------------------------------
+  router.post(
+    '/hiring-importer/posts/:id/report-closed',
+    requireAuth,
+    async (req: AuthedRequest, res) => {
+      try {
+        const postId = String(req.params.id || '');
+        if (!UUID_RE.test(postId)) return res.status(400).json({ error: 'Invalid post ID' });
+
+        const upd = await pool.query(
+          `UPDATE imported_hiring_posts
+           SET listing_status = 'filled', updated_at = NOW()
+           WHERE id = $1
+             AND (tenant_id = $2 OR visibility = 'community_shared')
+           RETURNING id, listing_status`,
+          [postId, req.user?.institute_id || req.user?.employer_id || req.user?.id]
+        );
+        if (!upd.rows.length) return res.status(404).json({ error: 'Hiring post not found' });
+
+        await invalidateDirectJobsCache(redis);
+        return res.json({ ok: true, post: upd.rows[0] });
+      } catch {
+        return res.status(500).json({ error: 'Failed to report listing closed' });
+      }
+    }
+  );
+
+  // --------------------------------------------------------------------------
+  // 10. GET /api/v1/hiring-importer/direct-jobs (Authenticated Paid Console Feed)
+  //     Strictly gated behind login — never exposed on public marketing site.
+  // --------------------------------------------------------------------------
+  router.get('/hiring-importer/direct-jobs', requireAuth, async (req: AuthedRequest, res) => {
+    try {
+      const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
+      const allowed = await checkPublicRateLimit(redis, 'public_direct_jobs', ip, 120, 60);
+      if (!allowed) {
+        return res.status(429).json({ error: 'Rate limit exceeded. Please try again shortly.' });
+      }
+
+      const rawCitySlug = String(req.query.citySlug || '').trim().toLowerCase();
+      const citySlug = rawCitySlug && SLUG_RE.test(rawCitySlug) ? rawCitySlug : null;
+      const rawCountry = String(req.query.country || '').trim().toUpperCase();
+      const countryIso2 = rawCountry && /^[A-Z]{2}$/.test(rawCountry) ? rawCountry : null;
+      const q = sanitizeText(req.query.q || '', 80).toLowerCase() || null;
+      const limit = Math.max(1, Math.min(Number(req.query.limit || 30), 50));
+
+      const cacheKey = `${DIRECT_JOBS_CACHE_PREFIX}list:${citySlug || 'all'}:${countryIso2 || 'all'}:${q || ''}:${limit}`;
+      try {
+        const cached = await redis.get(cacheKey);
+        if (cached) {
+          res.setHeader('X-Cache', 'HIT');
+          return res.json(JSON.parse(cached));
+        }
+      } catch {
+        // Cache miss
+      }
+
+      const [postsRes, citiesRes] = await Promise.all([
+        pool.query(
+          `SELECT
+             p.id, p.title, p.department, p.company_name, p.skills,
+             p.area_text, p.work_mode, p.exp_min_years, p.exp_max_years,
+             p.salary_min, p.salary_max, p.salary_period, p.currency,
+             p.domain_classification, p.summary_text, p.listing_status,
+             p.created_at, p.expires_at,
+             c.name AS city_name, c.slug AS city_slug, c.state_name,
+             trim(co.iso2) AS country_iso2, co.name AS country_name, co.locale
+           FROM imported_hiring_posts p
+           LEFT JOIN geo_cities c ON c.id = p.city_id
+           LEFT JOIN geo_countries co ON co.iso2 = p.country_iso2
+           WHERE p.visibility = 'community_shared'
+             AND p.domain_classification = 'corporate_mx_ok'
+             AND p.moderation_status = 'approved'
+             AND p.listing_status = 'active'
+             AND (p.expires_at IS NULL OR p.expires_at > NOW())
+             AND ($1::text IS NULL OR lower(c.slug) = $1)
+             AND ($2::text IS NULL OR trim(p.country_iso2) = $2)
+             AND (
+               $3::text IS NULL
+               OR lower(p.title) LIKE '%' || $3 || '%'
+               OR lower(coalesce(p.company_name, '')) LIKE '%' || $3 || '%'
+               OR lower(coalesce(p.department, '')) LIKE '%' || $3 || '%'
+               OR lower(coalesce(c.name, '')) LIKE '%' || $3 || '%'
+             )
+           ORDER BY p.created_at DESC
+           LIMIT $4`,
+          [citySlug, countryIso2, q, limit]
+        ),
+        pool.query(
+          `SELECT
+             c.slug AS city_slug,
+             c.name AS city_name,
+             trim(co.iso2) AS country_iso2,
+             co.name AS country_name,
+             count(*)::int AS job_count
+           FROM imported_hiring_posts p
+           JOIN geo_cities c ON c.id = p.city_id
+           JOIN geo_countries co ON co.iso2 = p.country_iso2
+           WHERE p.visibility = 'community_shared'
+             AND p.domain_classification = 'corporate_mx_ok'
+             AND p.moderation_status = 'approved'
+             AND p.listing_status = 'active'
+             AND (p.expires_at IS NULL OR p.expires_at > NOW())
+           GROUP BY c.slug, c.name, co.iso2, co.name
+           ORDER BY job_count DESC, c.name ASC
+           LIMIT 50`
+        ),
+      ]);
+
+      const listings = postsRes.rows.map((r) => {
+        const payKnown =
+          (r.salary_min !== null || r.salary_max !== null) &&
+          typeof r.currency === 'string' &&
+          r.currency.trim().length === 3;
+        return {
+          id: r.id,
+          title: r.title,
+          department: r.department || null,
+          companyName: r.company_name || null,
+          skills: Array.isArray(r.skills) ? r.skills : [],
+          cityName: r.city_name || null,
+          citySlug: r.city_slug || null,
+          stateName: r.state_name || null,
+          countryIso2: r.country_iso2 || null,
+          countryName: r.country_name || null,
+          locale: r.locale || null,
+          areaText: r.area_text || null,
+          workMode: r.work_mode || 'unknown',
+          expMinYears: r.exp_min_years !== null ? Number(r.exp_min_years) : null,
+          expMaxYears: r.exp_max_years !== null ? Number(r.exp_max_years) : null,
+          payKnown,
+          salaryMin: payKnown && r.salary_min !== null ? Number(r.salary_min) : null,
+          salaryMax: payKnown && r.salary_max !== null ? Number(r.salary_max) : null,
+          salaryPeriod: payKnown ? r.salary_period || 'annual' : null,
+          currency: payKnown ? String(r.currency).trim().toUpperCase() : null,
+          domainTrustStatus: r.domain_classification,
+          summaryText: r.summary_text || null,
+          listingStatus: r.listing_status,
+          datePosted: r.created_at,
+          validThrough: r.expires_at || null,
+        };
+      });
+
+      const activeCities = citiesRes.rows.map((c) => ({
+        citySlug: c.city_slug,
+        cityName: c.city_name,
+        countryIso2: c.country_iso2,
+        countryName: c.country_name,
+        jobCount: Number(c.job_count || 0),
+      }));
+
+      const payload = { ok: true, listings, activeCities, total: listings.length };
+      try {
+        await redis.set(cacheKey, JSON.stringify(payload), 'EX', 90);
+      } catch {
+        // Non-fatal
+      }
+      res.setHeader('X-Cache', 'MISS');
+      return res.json(payload);
+    } catch (err) {
+      console.error('[public/direct-jobs] error:', (err as Error).message);
+      return res.status(500).json({ error: 'Failed to load direct jobs' });
     }
   });
 

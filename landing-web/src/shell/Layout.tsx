@@ -131,9 +131,11 @@ export function Layout({ children }: { children: ReactNode }) {
               <h4>Company &amp; Legal</h4>
               <ul>
                 <li><Link to="/careers">Careers</Link></li>
+                <li><Link to="/hiring-intake">Submit a Role (Recruiters)</Link></li>
                 <li><Link to="/enquiry?interest=Book+Live+Demo">Book a Demo</Link></li>
                 <li><Link to="/terms">Terms &amp; Conditions</Link></li>
                 <li><Link to="/privacy">Privacy Policy</Link></li>
+                <li><Link to="/takedown">Takedown / Opt-Out</Link></li>
                 <li><Link to="/sitemap">Sitemap</Link></li>
               </ul>
             </div>
@@ -154,6 +156,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <span>
               <Link to="/terms" style={{ marginRight: 14 }}>Terms &amp; Conditions</Link>
               <Link to="/privacy" style={{ marginRight: 14 }}>Privacy Policy</Link>
+              <Link to="/takedown" style={{ marginRight: 14 }}>Takedown / Opt-Out</Link>
               <Link to="/sitemap">Sitemap</Link>
             </span>
           </div>

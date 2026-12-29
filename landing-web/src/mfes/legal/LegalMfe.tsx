@@ -87,7 +87,8 @@ export function SitemapMfe() {
               <li><Link to="/developers" style={{ color: 'inherit', textDecoration: 'none' }}>REST API Reference</Link></li>
               <li><Link to="/developers#playground" style={{ color: 'inherit', textDecoration: 'none' }}>Live API Playground</Link></li>
               <li><Link to="/developers#webhooks" style={{ color: 'inherit', textDecoration: 'none' }}>Chunked Job Ingest</Link></li>
-              <li><a href="/sitemap.xml" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>XML Sitemap (sitemap.xml)</a></li>
+              <li><Link to="/hiring-intake" style={{ color: 'inherit', textDecoration: 'none' }}>Submit a Role (Recruiters)</Link></li>
+              <li><Link to="/takedown" style={{ color: 'inherit', textDecoration: 'none' }}>Takedown / Opt-Out</Link></li>
             </ul>
           </div>
 

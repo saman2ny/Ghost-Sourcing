@@ -21,6 +21,7 @@ import { SupabaseClient } from '@autoshortlist/shared-core';
 import { AuthedRequest } from '../middleware/auth';
 import { emitNotification } from '../services/notification.service';
 import { generateInterviewIcs, stripCrlf } from '../services/icsGenerator.service';
+import { resolveEntitlement } from '../services/entitlements.service';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -49,6 +50,32 @@ export function createMatchesRoutes(
 ): Router {
   const router = Router();
   router.use(requireAuth);
+
+  // Enforce B2C plan RBAC on candidate match chat & interview booking endpoints:
+  // Direct B2C accounts on Free or Starter receive 403 PLAN_UPGRADE_REQUIRED.
+  router.use(async (req: AuthedRequest, res: Response, next) => {
+    try {
+      if (req.user?.role === 'INDIVIDUAL_USER' && !req.user.institute_id) {
+        const ent = await resolveEntitlement(supabase, redis, {
+          userId: req.user.id,
+          role: req.user.role,
+          instituteId: null,
+          employerId: null,
+        });
+        const code = String(ent?.planCode || '');
+        if (!code || code.startsWith('free') || code.startsWith('individual_starter')) {
+          return res.status(403).json({
+            error: 'Direct partner-employer chat and .ics interview booking require Individual Pro or Career Accelerator.',
+            code: 'PLAN_UPGRADE_REQUIRED',
+            currentPlan: code || 'unassigned',
+          });
+        }
+      }
+      return next();
+    } catch {
+      return res.status(503).json({ error: 'Unable to verify plan entitlement' });
+    }
+  });
 
   // Helper: verify participant access to a match (strict tenant/user isolation)
   async function loadAuthorizedMatch(req: AuthedRequest, matchId: string) {
